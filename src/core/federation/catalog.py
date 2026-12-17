@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from ..models.visibility import is_shareable
+from ..models.visibility import VisibilityLevel, is_shareable
 from .identity import NodeIdentity, canonical_json_bytes
 from .merkle import merkle_root
 from .models import CatalogRecord, SignedManifestRecord, utc_now
@@ -68,7 +68,7 @@ async def _catalog_attestations(content_hash: str) -> list[Any]:
 async def _shareable_leaves(
     okh_service: OKHService,
     page_size: int,
-) -> list[tuple[Any, dict, str]]:
+) -> list[tuple[Any, dict, str, VisibilityLevel]]:
     """Select the manifests that may leave this node, with their content hashes.
 
     Membership, order and hashing all live here so the full index and the cheap
@@ -76,13 +76,20 @@ async def _shareable_leaves(
     or a peer's digest comparison silently disagrees with our own catalog.
     """
     manifests, _total = await okh_service.list(page=1, page_size=page_size)
-    leaves: list[tuple[Any, dict, str]] = []
+    leaves: list[tuple[Any, dict, str, VisibilityLevel]] = []
     for manifest in manifests:
         visibility = await okh_service.get_visibility(manifest.id)
         if not is_shareable(visibility):
             continue
         manifest_dict = manifest.to_dict()
-        leaves.append((manifest, manifest_dict, manifest_content_hash(manifest_dict)))
+        leaves.append(
+            (
+                manifest,
+                manifest_dict,
+                manifest_content_hash(manifest_dict),
+                visibility,
+            )
+        )
     return leaves
 
 
@@ -100,7 +107,9 @@ async def build_catalog_summary(
     so it gets the cheap path instead of a cache — no staleness to reason about.
     """
     leaves = await _shareable_leaves(okh_service, page_size)
-    return len(leaves), merkle_root([content_hash for _m, _d, content_hash in leaves])
+    return len(leaves), merkle_root(
+        [content_hash for _m, _d, content_hash, _v in leaves]
+    )
 
 
 async def build_catalog_index(
@@ -117,7 +126,7 @@ async def build_catalog_index(
     records: list[CatalogRecord] = []
     signed_by_hash: dict[str, SignedManifestRecord] = {}
 
-    for manifest, manifest_dict, content_hash in await _shareable_leaves(
+    for manifest, manifest_dict, content_hash, visibility in await _shareable_leaves(
         okh_service, page_size
     ):
         # Provenance rides the catalog record (its own plane), so it is signed by
@@ -140,6 +149,7 @@ async def build_catalog_index(
             publisher_did=identity.did,
             provenance=provenance,
             attestations=attestations or None,
+            visibility=visibility,
             package=package_ptr,
             signature="",
         )

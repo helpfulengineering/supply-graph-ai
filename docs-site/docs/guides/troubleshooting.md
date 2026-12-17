@@ -75,8 +75,9 @@ that cause the most confusion:
 
 - A **`404` on a design you know exists** can mean you aren't allowed to see it, not
   that it's gone. The node answers the same either way.
-- A **`403` on your own design**, after it came in from another node, can be
-  [ownership, not permissions](federation.md#what-arrives-and-who-can-see-it).
+- A **`403` on a design that came in from another node** can be
+  [ownership, not permissions](federation.md#what-arrives-and-who-can-see-it): the
+  node's root admin key owns it, and other accounts don't.
 
 **`429` with `Rate limit exceeded`** and a suggestion to `try again after` a time:
 you, or the address you're calling from, made too many requests in a minute. Wait

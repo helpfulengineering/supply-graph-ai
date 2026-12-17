@@ -17,10 +17,13 @@ from src.core.federation.ingest import (
 )
 from src.core.federation.models import CatalogRecord, SignedManifestRecord, utc_now
 from src.core.federation.store import FederationStore
+from src.core.models.visibility import VisibilityLevel
 from tests.federation.test_catalog import MINIMAL_MANIFEST
 
 
-def _signed_record(publisher=None, provenance=None) -> SignedManifestRecord:
+def _signed_record(
+    publisher=None, provenance=None, visibility=None
+) -> SignedManifestRecord:
     identity = publisher or generate_identity("Publisher")
     content_hash = manifest_content_hash(MINIMAL_MANIFEST)
     updated_at = utc_now()
@@ -32,6 +35,7 @@ def _signed_record(publisher=None, provenance=None) -> SignedManifestRecord:
         updated_at=updated_at,
         publisher_did=identity.did,
         provenance=provenance,
+        visibility=visibility,
         signature="",
     )
     # Sign the canonical payload (which includes provenance when present).
@@ -103,6 +107,56 @@ async def test_verify_and_store_persists_followed_record(tmp_path) -> None:
     # The publisher signed and hashed this record; local derivation (#562)
     # would make the stored copy diverge from it.
     assert okh_service.create.call_args.kwargs["verbatim"] is True
+
+
+async def _ingest(signed, tmp_path) -> AsyncMock:
+    """Ingest ``signed`` from a followed publisher; return the service it hit."""
+    store = FederationStore(tmp_path)
+    store.set_followed(signed.catalog_record.publisher_did, True)
+    okh_service = AsyncMock()
+    okh_service.get = AsyncMock(return_value=None)
+    with patch(
+        "src.core.federation.ingest.validate_okh_manifest",
+        return_value=MagicMock(valid=True, errors=[]),
+    ):
+        await verify_and_store(
+            signed,
+            publisher_did=signed.catalog_record.publisher_did,
+            store=store,
+            okh_service=okh_service,
+            local_content_hashes=set(),
+        )
+    return okh_service
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_a_pulled_design_is_owned_by_the_nodes_root_account(tmp_path) -> None:
+    """Unowned records can't be edited by anyone: ownership has no admin bypass (#667)."""
+    from src.core.models.account import ROOT_ACCOUNT_ID
+
+    okh_service = await _ingest(_signed_record(), tmp_path)
+
+    assert okh_service.create.call_args.kwargs["created_by"] == str(ROOT_ACCOUNT_ID)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "sent, stored",
+    [
+        (VisibilityLevel.PUBLIC, VisibilityLevel.PUBLIC),
+        (VisibilityLevel.FOLLOWERS, VisibilityLevel.FOLLOWERS),
+        (None, VisibilityLevel.FOLLOWERS),  # a record from a node that predates it
+    ],
+)
+async def test_a_pulled_design_keeps_the_visibility_its_publisher_gave_it(
+    tmp_path, sent, stored
+) -> None:
+    """Stored private, a pulled design vanished from every list but its owner's."""
+    okh_service = await _ingest(_signed_record(visibility=sent), tmp_path)
+
+    assert okh_service.create.call_args.kwargs["visibility"] == stored
 
 
 def _signed_provenance(on_behalf_of=None):

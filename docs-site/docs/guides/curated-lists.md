@@ -140,11 +140,10 @@ Your subscriptions are listed on the same page, each with an **Unsubscribe**
 button. The command is `ohm federation lists unsubscribe`. Unsubscribing stops
 the pull and leaves the designs you already have.
 
-!!! warning "What arrives is stored private, with no owner"
-
-    Designs pulled through a list are stored the same way as designs pulled by
-    following a node. That limit is explained in
-    [Connect to other nodes](federation.md#what-arrives-and-who-can-see-it).
+Designs pulled through a list are stored the same way as designs pulled by
+following a node: shared as their publisher shares them, and owned by your node's
+root account. See
+[Connect to other nodes](federation.md#what-arrives-and-who-can-see-it).
 
 ## For organisations
 

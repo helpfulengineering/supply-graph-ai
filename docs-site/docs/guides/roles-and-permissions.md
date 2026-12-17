@@ -60,7 +60,8 @@ lets an admin read a single private design by id. In every other mode it is
 refused. See [security modes](security-modes.md).
 
 A record with **no owner** can be edited or deleted by nobody, an admin
-included. Designs pulled from a peer are stored this way. See
+included. Designs pulled from a peer by older versions are stored this way; newer
+ones are owned by the node's root account. See
 [connect to other nodes](federation.md#what-arrives-and-who-can-see-it).
 
 ### People and keys

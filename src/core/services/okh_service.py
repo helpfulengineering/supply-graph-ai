@@ -184,6 +184,7 @@ class OKHService(BaseService["OKHService"]):
         created_by_did: Optional[str] = None,
         provenance: Optional[RecordProvenance] = None,
         verbatim: bool = False,
+        visibility: VisibilityLevel = DEFAULT_VISIBILITY,
     ) -> OKHManifest:
         """Persist a new manifest under ``okh/`` when storage is available.
 
@@ -196,9 +197,10 @@ class OKHService(BaseService["OKHService"]):
             verbatim: Store the record as sent, without deriving its process
                 copies from its process list. For federation ingest only: the
                 record is the publisher's, signed and hashed by them.
-
-        New records stamp ``private`` visibility (Slice 4); promote with
-        :meth:`set_visibility` to share via the federation catalog.
+            visibility: Who the record is shared with. New records stamp
+                ``private`` (Slice 4) unless told otherwise; federation ingest
+                passes the visibility the publisher gave the design. Promote
+                later with :meth:`set_visibility`.
 
         Returns:
             The created ``OKHManifest`` instance (with generated id if applicable).
@@ -242,9 +244,7 @@ class OKHService(BaseService["OKHService"]):
                 # content hash). Visibility defaults to private — opt-in to share.
                 if provenance is not None:
                     await self._provenance_store().save(str(manifest.id), provenance)
-                await self._visibility_store().save(
-                    str(manifest.id), DEFAULT_VISIBILITY
-                )
+                await self._visibility_store().save(str(manifest.id), visibility)
 
             self._invalidate_catalog_cache()
             return manifest

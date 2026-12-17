@@ -339,7 +339,9 @@ class FederationService(BaseService["FederationService"]):
 
             okh = await OKHService.get_instance()
             leaves = await _shareable_leaves(okh, 10_000)
-            local_hashes = {content_hash for _manifest, _body, content_hash in leaves}
+            local_hashes = {
+                content_hash for _manifest, _body, content_hash, _v in leaves
+            }
             for result in await sync_subscribed_lists(store, okh, local_hashes):
                 self.record_sync_result(result, background=background)
                 results.append(result)

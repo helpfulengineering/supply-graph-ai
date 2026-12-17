@@ -115,26 +115,20 @@ it shares, use a [curated list](curated-lists.md).
 
 ## What arrives, and who can see it
 
-!!! warning "Current limit"
+A design pulled from a peer is stored on your node shared the way its publisher
+shares it: `followers` or `public`, which are listed alike for your members and
+visitors. It is verified, and attributed to the publisher in its provenance record.
+Look for it in **Designs**.
 
-    Designs pulled from a peer are stored on your node **private, with no owner**.
-    That is how ingest behaves today: a pulled record is stamped with the default
-    visibility, `private`, and the creator account and DID that other nodes use
-    to attribute it do not travel with it. A record that is private and has no
-    owner is not listed for any member or visitor through the web app or the API.
+Your node owns the copy, not the publisher. It is owned by the node's **root
+account**, the one the installer's admin key acts as. Changing its visibility,
+editing it, and deleting it all require being its owner, so those need that key. An
+account that has been granted admin through a role does not own it, and the check
+refuses it.
 
-    So following a peer puts their designs on your node, verified and
-    attributed to the publisher in the provenance record, but it does not yet put
-    them in front of your members. A sync that reports records pulled has worked.
-    Looking for them in **Designs** will not show them.
-
-    Nor can you fix that from the app. Changing a record's visibility, editing it,
-    and deleting it all require being its owner, and the check refuses a record
-    that has no owner, an admin included. Treat a pulled design as stored, not
-    managed.
-
-This is the part of federation to understand before you promise anyone
-anything. It will be worth re-reading this section after upgrades.
+Designs pulled before this changed are still stored private, with no owner, and
+nobody can list or manage them. Pulling again does not replace them, because the
+node already has that design.
 
 ## What leaves your node
 
@@ -167,10 +161,9 @@ that wants to know what you hold can learn that much from the hashes.
 
 - **Unfollow** a peer from its row in the panel, or with
   `ohm federation follow DID --unfollow`. Syncing stops.
-- Unfollowing does **not** remove anything already pulled, and nothing in the
-  app or the API will: deleting a record needs ownership, and a pulled record has
-  no owner. Decide whether you want a peer's designs on your node before you
-  follow them.
+- Unfollowing does **not** remove anything already pulled. Delete a pulled design
+  as you would any other, with the node's root admin key (see
+  [What arrives, and who can see it](#what-arrives-and-who-can-see-it)).
 - To stop federating altogether, unset `OHM_FEDERATION_ENABLED` and restart.
   The routes go back to `404` and the background sync stops. Your federation
   identity and follow list stay in the data directory, so turning it on again
