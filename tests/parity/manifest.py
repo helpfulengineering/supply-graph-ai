@@ -840,6 +840,12 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         requires_fe_call="/api/federation/lists",
     ),
     SiteDoc(
+        "selfhost",
+        "Upgrade and back up a node",
+        "deployed",
+        path="guides/upgrades-and-backups.md",
+    ),
+    SiteDoc(
         "identity",
         "Accounts, API keys, and record visibility",
         "deployed",

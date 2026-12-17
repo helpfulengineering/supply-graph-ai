@@ -41,6 +41,9 @@ section; [For designers](../guides/for-designers.md) is the short path.
   leaves your node.
 - **[Curated lists](../guides/curated-lists.md)** — share or subscribe to a named
   set of pinned designs, instead of following a whole node.
+- **[Upgrade and back up](../guides/upgrades-and-backups.md)** — what a node's
+  state is and where it lives, how to copy it, and why an installer node's secrets
+  need saving before you reinstall. Read before your first upgrade.
 
 ## Also relevant
 

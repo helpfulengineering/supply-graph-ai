@@ -144,6 +144,7 @@ nav:
       - Operate:
           - Connect to other nodes: guides/federation.md
           - Curated lists: guides/curated-lists.md
+          - Upgrade and back up: guides/upgrades-and-backups.md
   - Build on OHM:
       - build-on-ohm/index.md
       - Use the OHM API: guides/use-the-api.md
