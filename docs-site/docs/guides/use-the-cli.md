@@ -49,21 +49,20 @@ need to pass it each time. `--timeout` sets how long a request may take, in seco
 
 ### Checking that a node is up
 
-Use the node's own health endpoint, not the CLI:
+```bash
+uv run ohm system health
+```
+
+It asks the node's `/health` endpoint, prints `System is healthy` when it answers `ok`,
+and fails with a non-zero exit code if it can't reach the node. `ohm system ping` is
+the lighter check: it only tests that a TCP connection opens, on the port in
+`--server-url` (or on `--port`, if you give one), and exits non-zero if it can't. For
+the full answer, including which storage the node is using and how many records it
+finds there, read the endpoint itself:
 
 ```bash
 curl -s http://localhost:8001/health
 ```
-
-`ohm system health` and `ohm system ping` look like the right tools and aren't:
-
-- **`ohm system health` reports on whatever it can reach.** With the node down, it
-  falls back to checking itself in this process and prints `✅ System is healthy`,
-  after a warning line that is easy to miss.
-- **`ohm system ping` only tests that a TCP connection opens.** It takes the host
-  from `--server-url` but the port from its own `--port` option, which defaults to
-  `8001`, so it ignores the port in your URL. When it can't connect it prints an
-  error and still exits `0`.
 
 ## Signing in
 
@@ -139,7 +138,7 @@ the reference, since the set changes with releases. In outline:
 | `identity` | Accounts, keys, invites, grants, the security policy, `whoami` |
 | `asset` | Asset records for physical units, triage and repair |
 | `llm` | LLM operations and providers |
-| `system`, `utility`, `config` | Info, metrics, and the CLI's own settings. See [Checking that a node is up](#checking-that-a-node-is-up) before using `system health` or `ping` |
+| `system`, `utility`, `config` | Health, info, metrics, and the CLI's own settings. See [Checking that a node is up](#checking-that-a-node-is-up) |
 | `convert`, `taxonomy`, `file-types` | Format conversion, and the process and file-type taxonomies |
 
 `ohm version` prints the version. There's no command for [asking workshops for a
@@ -149,9 +148,8 @@ quote](request-a-quote.md); that is in the web interface and the API.
 
 `--json` prints JSON and `--table` prints a table. Give either before the command, and
 most commands accept them after it too. A script should use `--json` and check the
-exit code. Most commands exit non-zero when they fail, but not all do, as
-`system ping` above shows, so check the output of anything you depend on. `-v` adds
-diagnostic detail.
+exit code, which is non-zero for the failures we've tested; check the output of
+anything you depend on. `-v` adds diagnostic detail.
 
 The same flags, `--use-llm`, `--llm-provider`, `--llm-model` and `--quality-level`,
 turn on LLM help for the commands that support it. They need an LLM
