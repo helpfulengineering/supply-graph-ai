@@ -825,7 +825,13 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
     # and #500 holds the question of whether it earns a rebuild. Claiming it
     # ships would be the exact drift this table exists to catch.
     SiteDoc("supply-tree", "Visualize a supply tree", "roadmap"),
-    SiteDoc("federation", "Follow peers and sync catalogs", "deployed"),
+    SiteDoc(
+        "federation",
+        "Follow peers and sync catalogs",
+        "deployed",
+        path="guides/federation.md",
+        requires_fe_call="/api/federation/peers",
+    ),
     SiteDoc(
         "identity",
         "Accounts, API keys, and record visibility",

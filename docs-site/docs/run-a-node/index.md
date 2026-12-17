@@ -31,9 +31,13 @@ section; [For designers](../guides/for-designers.md) is the short path.
 - **[Enable the site layer](../guides/enable-the-site-layer.md)** — optional, off
   by default. A node that never enables it is not degraded.
 
+## Operate
+
+- **[Connect to other nodes](../guides/federation.md)** — federation is off by
+  default. Turn it on, follow a peer, and learn what a sync brings in and what
+  leaves your node.
+
 ## Also relevant
 
-- Federation is **off by default** on a new node. How to turn it on is in
-  [Run your own node](../guides/run-your-own-node.md#federation-is-off-by-default).
 - Who may join your node, and who coordinates it:
   [Manage people on a node](../guides/manage-people.md).
