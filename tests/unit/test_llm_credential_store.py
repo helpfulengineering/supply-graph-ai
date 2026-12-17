@@ -52,9 +52,13 @@ async def test_saved_credential_is_retrievable(store: LLMCredentialStore):
 
 @pytest.mark.asyncio
 async def test_refuses_to_store_under_default_encryption(monkeypatch):
-    monkeypatch.delenv("LLM_ENCRYPTION_KEY", raising=False)
-    monkeypatch.delenv("LLM_ENCRYPTION_SALT", raising=False)
-    monkeypatch.delenv("LLM_ENCRYPTION_PASSWORD", raising=False)
+    # Clear the preferred OHM_ names as well as the deprecated LLM_ ones: the
+    # app reads either (src/config/encryption_env.py), and OHM_ wins. Clearing
+    # only the legacy names made this pass in CI, where nothing is set, and fail
+    # on any machine whose shell or .env supplies real encryption values.
+    for suffix in ("KEY", "SALT", "PASSWORD"):
+        monkeypatch.delenv(f"OHM_ENCRYPTION_{suffix}", raising=False)
+        monkeypatch.delenv(f"LLM_ENCRYPTION_{suffix}", raising=False)
     monkeypatch.setenv("ENVIRONMENT", "development")
     store = LLMCredentialStore(_FakeStorageService(), CredentialManager())
     with pytest.raises(ValueError, match="default encryption"):
