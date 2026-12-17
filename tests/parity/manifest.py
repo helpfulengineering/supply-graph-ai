@@ -952,6 +952,12 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         path="guides/use-the-api.md",
     ),
     SiteDoc(
+        "selfhost",
+        "Use the ohm command-line tool",
+        "deployed",
+        path="guides/use-the-cli.md",
+    ),
+    SiteDoc(
         "okh",
         "Generate a design from a repository URL",
         "deployed",

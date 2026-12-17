@@ -149,6 +149,7 @@ nav:
   - Build on OHM:
       - build-on-ohm/index.md
       - Use the OHM API: guides/use-the-api.md
+      - Using the ohm CLI: guides/use-the-cli.md
   - Learn:
       - About:
           - What is OHM?: about/what-is-ohm.md
