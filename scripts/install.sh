@@ -39,6 +39,9 @@
 #   OHM_DATA_DIR  host directory for data and configuration
 #                 (default: ~/.ohm/node)
 #   OHM_NAME      name prefix for the containers (default: ohm)
+#   OHM_SECRETS_FILE
+#                 where the node's admin key and encryption secrets are kept,
+#                 and reused on a reinstall (default: ~/.ohm/<name>-secrets.env)
 
 set -eu
 
@@ -294,7 +297,8 @@ existing=$($DOCKER ps -a --format '{{.Names}}' 2>/dev/null || true)
 for n in "$API_NAME" "$WEB_NAME"; do
     if printf '%s' "$existing" | grep -qx "${n}"; then
         die "A container named '${n}' already exists." \
-            "Remove the old node if you meant to reinstall:" \
+            "Remove the old node if you meant to reinstall (its secrets are kept" \
+            "and reused, so its saved settings stay readable):" \
             "  docker rm -f ${API_NAME} ${WEB_NAME}" \
             "Or install alongside it under another name:" \
             "  OHM_NAME=ohm-2 OHM_PORT=9080 OHM_API_PORT=9001 sh install.sh"
@@ -319,15 +323,65 @@ say "Ports ${PORT} and ${API_PORT}: free"
 # Harmless on newer images: the resolver prefers OHM_ and only warns when it
 # falls back, which it will not do while both are set. Remove the LLM_ pair
 # once the oldest supported release understands OHM_.
-ADMIN_KEY="ohm_$(mint)"
-ENCRYPTION_SALT=$(mint)
-ENCRYPTION_PASSWORD=$(mint)
+#
+# Kept, and reused. Minted fresh on every run, the pair that encrypts the saved
+# storage settings changed whenever the node was reinstalled, and a node that
+# can no longer read its settings starts anyway on local disk (#665). The file
+# lives beside the data directory, not in it: the container mounts that, chowns
+# it on every start, and a backup of it would carry the keys next to the data
+# they encrypt.
+SECRETS_FILE="${OHM_SECRETS_FILE:-${HOME}/.ohm/${NAME}-secrets.env}"
 
-[ -n "$ADMIN_KEY" ] && [ -n "$ENCRYPTION_SALT" ] && [ -n "$ENCRYPTION_PASSWORD" ] || die \
-    "Failed to mint credentials." \
-    "Without them the node could not be configured after install."
+saved_secret() { sed -n "s/^$1=//p" "$SECRETS_FILE" | head -n 1; }
 
-say "Credentials: minted"
+if [ -f "$SECRETS_FILE" ]; then
+    ADMIN_KEY=$(saved_secret API_KEYS)
+    ENCRYPTION_SALT=$(saved_secret OHM_ENCRYPTION_SALT)
+    ENCRYPTION_PASSWORD=$(saved_secret OHM_ENCRYPTION_PASSWORD)
+    [ -n "$ADMIN_KEY" ] && [ -n "$ENCRYPTION_SALT" ] && [ -n "$ENCRYPTION_PASSWORD" ] || die \
+        "${SECRETS_FILE} is incomplete." \
+        "It must hold API_KEYS, OHM_ENCRYPTION_SALT and OHM_ENCRYPTION_PASSWORD." \
+        "Restore it from your backup. Do not delete it to get a fresh set: the" \
+        "node's saved storage settings could then no longer be read."
+    say "Credentials: reused from ${SECRETS_FILE}"
+else
+    # An operator bringing an existing node under this script passes the pair it
+    # already runs on (`docker inspect` shows it), once.
+    ADMIN_KEY="${API_KEYS:-}"
+    ENCRYPTION_SALT="${OHM_ENCRYPTION_SALT:-}"
+    ENCRYPTION_PASSWORD="${OHM_ENCRYPTION_PASSWORD:-}"
+
+    if [ -n "$ENCRYPTION_SALT" ] || [ -n "$ENCRYPTION_PASSWORD" ]; then
+        [ -n "$ENCRYPTION_SALT" ] && [ -n "$ENCRYPTION_PASSWORD" ] || die \
+            "OHM_ENCRYPTION_SALT and OHM_ENCRYPTION_PASSWORD go together." \
+            "Give both, or neither to mint a new pair."
+    else
+        if [ -e "${DATA_DIR}/config/storage-config.json" ]; then
+            die "${DATA_DIR} holds saved storage settings, and there are no saved secrets to read them." \
+                "A new set would make them unreadable, and the node would start on local disk." \
+                "Pass the pair this node already runs on, once:" \
+                "  docker inspect ${API_NAME}     (the Env section)" \
+                "  OHM_ENCRYPTION_SALT=... OHM_ENCRYPTION_PASSWORD=... API_KEYS=... sh install.sh"
+        fi
+        ENCRYPTION_SALT=$(mint)
+        ENCRYPTION_PASSWORD=$(mint)
+    fi
+    [ -n "$ADMIN_KEY" ] || ADMIN_KEY="ohm_$(mint)"
+
+    [ -n "$ADMIN_KEY" ] && [ -n "$ENCRYPTION_SALT" ] && [ -n "$ENCRYPTION_PASSWORD" ] || die \
+        "Failed to mint credentials." \
+        "Without them the node could not be configured after install."
+
+    (
+        umask 077
+        mkdir -p "$(dirname "$SECRETS_FILE")"
+        printf 'API_KEYS=%s\nOHM_ENCRYPTION_SALT=%s\nOHM_ENCRYPTION_PASSWORD=%s\n' \
+            "$ADMIN_KEY" "$ENCRYPTION_SALT" "$ENCRYPTION_PASSWORD" > "$SECRETS_FILE"
+    ) || die \
+        "Could not save the credentials to ${SECRETS_FILE}." \
+        "Without them a reinstall could not read this node's saved settings."
+    say "Credentials: minted, saved to ${SECRETS_FILE}"
+fi
 
 # --- Data directory -------------------------------------------------------
 mkdir -p "$DATA_DIR" || die \
@@ -471,8 +525,10 @@ cat <<EOF
     API         http://localhost:${API_PORT}  (${API_REACH})
     Admin key   ${ADMIN_KEY}
 
-  Save that key somewhere safe. It is shown once and is not stored anywhere
-  you can read it back from.
+  It is saved, with this node's encryption secrets, in
+    ${SECRETS_FILE}
+  (readable only by you). Keep that file with your backups: reinstalling reuses
+  it, and the node's saved settings cannot be read without it.
 
   Next: open http://localhost:${PORT}/settings/session and paste the key, then
   configure storage at http://localhost:${PORT}/settings/storage. The node

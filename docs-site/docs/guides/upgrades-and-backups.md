@@ -24,7 +24,7 @@ costs something different.
 | **Records**: designs, facilities, packages, and who may see them | `<data dir>/objects` | the `ohm-storage` volume, at `/app/storage` |
 | **Saved storage settings** (which backend, and its credentials) | `<data dir>/config/storage-config.json` | the same volume, under `config/` |
 | **The node's identity and its people's signing keys** | `<data dir>/federation` | the same volume, under `federation/` |
-| **Secrets**: the admin key and the encryption pair | **only on the running container** | your `.env` file |
+| **Secrets**: the admin key and the encryption pair | `~/.ohm/<name>-secrets.env` (`<name>` is `ohm` unless you set `OHM_NAME`), outside the data dir | your `.env` file |
 
 `<data dir>` is `~/.ohm/node` unless you set `OHM_DATA_DIR` when you installed.
 
@@ -74,23 +74,24 @@ and put the node back on your bucket (see [if the secrets are lost](#if-the-secr
 - **Compose:** `OHM_ENCRYPTION_SALT` and `OHM_ENCRYPTION_PASSWORD` are in your `.env`
   (and the admin key is `API_KEYS`). Copy that file with your backup. It is already
   stable across upgrades.
-- **Installer:** the installer generates all three and starts the container with
-  them as environment settings. It prints the admin key once. **It never shows you
-  the encryption pair and doesn't save it to a file.** They exist only on the
-  running API container.
+- **Installer:** the installer generates all three and saves them in
+  `~/.ohm/<name>-secrets.env`, readable only by you (`OHM_SECRETS_FILE` moves it).
+  It is kept **outside** the data directory on purpose: the container owns that
+  directory, and a backup of it would carry the keys next to the data they encrypt.
+  A reinstall reuses the file, so the node comes back with the same admin key and
+  the same encryption pair. Back it up, but not in the same place as the data.
 
-If you installed with the installer and want to be able to rebuild the node, read
-them off the container now, into a file only you can read:
+If you installed **before** the installer kept them, they exist only on the running
+container. Read them off once, and hand them to the installer the next time you run
+it (see [Upgrade an installer node](#upgrade-an-installer-node)):
 
 ```bash
-umask 077
 docker inspect ohm-api --format '{{range .Config.Env}}{{println .}}{{end}}' \
-  | grep -E '^(API_KEYS|OHM_ENCRYPTION_)' > ~/ohm-node-secrets.env
+  | grep -E '^(API_KEYS|OHM_ENCRYPTION_)'
 ```
 
-Treat that file like the admin key itself, and keep it with your backup but not in
-the same place as the data. If you named your node with `OHM_NAME`, replace `ohm-api`
-with `<name>-api`.
+Treat that output like the admin key itself. If you named your node with
+`OHM_NAME`, replace `ohm-api` with `<name>-api`.
 
 ## Back up
 
@@ -104,6 +105,9 @@ docker stop ohm-api ohm-web
 tar czf ohm-backup-$(date +%F).tgz -C ~/.ohm node
 docker start ohm-api ohm-web
 ```
+
+The secrets file, `~/.ohm/ohm-secrets.env`, is not in that archive on purpose. Copy it
+separately, somewhere else.
 
 Use your own path in place of `~/.ohm` if you set `OHM_DATA_DIR`. If `tar` reports
 permission errors, the files belong to the container's user, not yours. Run it with
@@ -177,34 +181,37 @@ Your `.env` is read again on each `up`, so the secrets carry over.
 ### Upgrade an installer node
 
 The installer is for installing. It has no upgrade mode: if it finds a container
-with the same name, it stops and tells you to remove the old node first.
+with the same name, it stops and tells you to remove the old node first. Removing
+the containers keeps your data, and the installer **keeps and reuses the node's
+secrets**, so what was saved with them stays readable.
 
-!!! warning "Reinstalling replaces the admin key and the encryption pair"
+```bash
+docker rm -f ohm-api ohm-web
+OHM_DATA_DIR=<your data dir> sh install.sh
+```
 
-    Every run of the installer generates a new admin key and a new encryption
-    pair. It can't be given your old ones. The data directory is kept, so your
-    records and your identity keys survive a reinstall. The encrypted credentials
-    do not survive it, for the reason in [the secrets section](#the-secrets-and-why-they-matter-more-than-the-data).
+The second run prints `Credentials: reused from …` and the same admin key.
 
-Whether that matters depends on what you have stored:
+!!! warning "A node installed by an older installer"
 
-- **Local storage and no LLM key:** it doesn't. Remove the old containers, run the
-  installer again with the same `OHM_DATA_DIR`, and save the new admin key.
+    Older installers kept nothing. If your data directory holds saved storage
+    settings (`config/storage-config.json`) and there is no secrets file, the
+    installer **refuses to run** rather than mint a new pair, because the new pair
+    could not read those settings and the node would start on local disk. Pass it the
+    pair the node already runs on, once. Read them as in
+    [Where yours are](#where-yours-are), then:
 
-  ```bash
-  docker rm -f ohm-api ohm-web
-  OHM_DATA_DIR=<your data dir> sh install.sh
-  ```
+    ```bash
+    docker rm -f ohm-api ohm-web
+    OHM_ENCRYPTION_SALT=<salt> OHM_ENCRYPTION_PASSWORD=<password> API_KEYS=<admin key> \
+      OHM_DATA_DIR=<your data dir> sh install.sh
+    ```
 
-- **An LLM key or cloud storage:** the new node can't read what the old one
-  saved. Plan to re-enter the credentials afterwards, as in
-  [if the secrets are lost](#if-the-secrets-are-lost). A saved copy of the old pair
-  (from [above](#where-yours-are)) is what you would need to keep those credentials
-  readable if you start the container yourself instead of through the installer. The
-  `docker run` flags it uses are in `install.sh`.
+    They are saved from then on. If you leave `API_KEYS` out, the installer mints a
+    new admin key and keeps your encryption pair.
 
-The installer can't currently keep your secrets across a reinstall, which is why
-this is more work than a Compose upgrade.
+If the secrets file is incomplete, the installer stops and says so. Restore it from
+your backup. Don't delete it to get a fresh set.
 
 Reinstalling takes the latest release unless you pin one: `OHM_VERSION=<version> sh install.sh`.
 
