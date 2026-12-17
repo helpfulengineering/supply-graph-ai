@@ -241,8 +241,6 @@ class GitHubExtractor(ProjectExtractor):
 
                     if license_data:
                         try:
-                            import base64
-
                             license_content = base64.b64decode(
                                 license_data["content"]
                             ).decode("utf-8")
@@ -271,8 +269,6 @@ class GitHubExtractor(ProjectExtractor):
 
                     if bom_data:
                         try:
-                            import base64
-
                             bom_content = base64.b64decode(bom_data["content"]).decode(
                                 "utf-8"
                             )
