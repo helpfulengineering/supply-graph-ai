@@ -21,9 +21,14 @@ if you run a lab, a workshop or an organisation, or design hardware.
 | Join a node and get an account | [Join a node](guides/join-a-node.md) |
 | Decide who can see my records | [Who can see your data](guides/who-can-see-your-data.md) |
 | Invite people and run a community | [Manage people on a node](guides/manage-people.md) |
+| Understand who may do what on a node | [Roles and permissions](guides/roles-and-permissions.md) |
 | Run my own node | [Run your own node](guides/run-your-own-node.md) |
-| Connect my node to others | [Federation and sovereignty](about/federation-and-sovereignty.md), then [how to turn it on](guides/run-your-own-node.md#federation-is-off-by-default) |
-| Use OHM from my own software | [Use the OHM API](guides/use-the-api.md) |
+| Choose how open or locked-down my node is | [Security modes](guides/security-modes.md) |
+| Connect my node to others | [Federation and sovereignty](about/federation-and-sovereignty.md), then [Connect to other nodes](guides/federation.md) |
+| Share a named set of designs | [Curated lists](guides/curated-lists.md) |
+| Upgrade or back up my node | [Upgrade and back up](guides/upgrades-and-backups.md) |
+| Fix something that isn't working | [Troubleshooting](guides/troubleshooting.md) |
+| Use OHM from my own software | [Use the OHM API](guides/use-the-api.md), or [the ohm CLI](guides/use-the-cli.md) |
 | Look up a word or a standard | [Glossary](reference/glossary.md) · [OKH and OKW](reference/okh-and-okw.md) |
 
 ## Where things are
@@ -34,7 +39,7 @@ The tabs above are organised by what you're trying to do:
 - **[Contribute](contribute/index.md)** — put your designs, your workshop, or your organisation's collection into OHM.
 - **[Accounts & access](accounts-and-access/index.md)** — join a node, choose who sees your records, manage who else can act.
 - **[Run a node](run-a-node/index.md)** — install, deploy and configure your own copy.
-- **[Build on OHM](build-on-ohm/index.md)** — use the API from your own software.
+- **[Build on OHM](build-on-ohm/index.md)** — use the API or the command line from your own software.
 - **Learn** — what OHM is, how it works, the glossary, and what's built today.
 
 ## Find yourself
