@@ -79,13 +79,12 @@ ohm federation follow did:key:z6Mk... --unfollow
 `sync --peer` is the shortcut when you know a URL but not a DID. It identifies
 the node, follows it, and syncs it in one step.
 
-!!! warning "The CLI sends no credentials for these commands"
+!!! note "These commands need a key on most nodes"
 
     `follow`, `sync` and `peers --discover` change state, and a node that requires
-    a key for writes refuses them. That is every installer-made node and any
-    node whose `ENVIRONMENT` is not `development` or `test`. Use the Settings
-    panel there, or call the [API](use-the-api.md) with a key. Only the
-    `ohm federation lists ...` commands read `OHM_API_KEY`.
+    a key for writes refuses them without one. That is every installer-made node and
+    any node whose `ENVIRONMENT` is not `development` or `test`. Set `OHM_API_KEY` to
+    a node admin's key and the CLI sends it, or use the Settings panel.
 
 ## What a sync does
 

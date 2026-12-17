@@ -8,8 +8,8 @@ the web app.
   find your way around, how to authenticate, and two things worth knowing before
   you build.
 - **[Using the ohm CLI](../guides/use-the-cli.md)** — the command-line tool, for
-  scripts and bulk work. Read its section on signing in first: most commands can't
-  send a key, so against a node that needs one, writes go through the API.
+  scripts and bulk work. Set `OHM_API_KEY` and it sends your key with every
+  request.
 
 Reading shared records needs no credential. Writing does:
 **[Get a write key](../guides/get-a-write-key.md)**.

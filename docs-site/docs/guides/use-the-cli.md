@@ -12,8 +12,8 @@ match, switching storage, checking health. It does what the web interface and th
 [API](use-the-api.md) do, from a shell, which makes it the right tool for scripts and
 for bulk work.
 
-**Read [Signing in](#signing-in) before you use it on a node you've installed.** The
-CLI does not send a key for most commands, and a node that needs one will refuse them.
+**On a node you've installed, set `OHM_API_KEY` first** ([Signing in](#signing-in)).
+Without a key, a node that needs one refuses the CLI's writes.
 
 ## Run it
 
@@ -67,40 +67,36 @@ curl -s http://localhost:8001/health
 
 ## Signing in
 
-**Most commands send no credentials at all.** The CLI's request to the API carries no
-`Authorization` header. Two groups are the exception, and they read the key from the
-`OHM_API_KEY` environment variable:
-
-| Sends `OHM_API_KEY` | Sends nothing |
-|---|---|
-| `ohm identity …`, and `ohm federation lists …` | everything else: `okh`, `okw`, `match`, `package`, `storage`, `asset`, `llm`, and the rest |
-
-What that means depends on the node:
-
-- **A node that needs a key for writes** (a node made by the installer does; see
-  [when writes need a key](roles-and-permissions.md#when-writes-need-a-key)) refuses
-  the CLI's writes. We ran `ohm okh create` against a node in that state and got:
-
-  ```text
-  API Error (401): Missing authentication token. Expected 'Authorization: Bearer <token>' header
-  ```
-
-  Setting `OHM_API_KEY` doesn't change that for `okh`: the variable is read by the two
-  groups above, and the rest never look at it.
-- **A Compose node left on its default** (`ENVIRONMENT=development`) accepts writes
-  without a key, so the CLI works there. That's a property of an unsecured node,
-  not something to rely on. [Security modes](security-modes.md) explains the setting.
-- **Reads** go through as an anonymous caller, so they show what an anonymous caller
-  may see, not your private records.
-
-For writes to a node that needs a key, use the web interface, or call the
-[API](use-the-api.md) with the key as a bearer token. The commands that do read the
-key:
+The CLI sends the key in the `OHM_API_KEY` environment variable, as a bearer token, with
+every request it makes to the node's API. With no variable set it sends nothing.
 
 ```bash
 export OHM_API_KEY=ohm_...
 uv run ohm identity whoami           # prints the permissions behind that key
 ```
+
+What the key changes depends on the node:
+
+- **A node that needs a key for writes** (a node made by the installer does; see
+  [when writes need a key](roles-and-permissions.md#when-writes-need-a-key)) refuses
+  the CLI's writes without one:
+
+  ```text
+  API Error (401): Missing authentication token. Expected 'Authorization: Bearer <token>' header
+  ```
+
+  With `OHM_API_KEY` set to a key that may write, the same command succeeds. What the
+  command may do is still decided by the key's [role](roles-and-permissions.md).
+- **A Compose node left on its default** (`ENVIRONMENT=development`) accepts writes
+  without a key, so the CLI works there with or without one. That's a property of an
+  unsecured node. [Security modes](security-modes.md) explains the setting.
+- **Without a key, reads** go through as an anonymous caller, so they show what an
+  anonymous caller may see, not your private records.
+
+Two commands don't work at all over HTTP at the moment, with or without a key:
+`ohm okh set-compatible-manifests` and `ohm package download-zip` fail before they
+reach the node. The commands that read the node's public health endpoint, such as
+`ohm system health`, don't need a key.
 
 ## When the node isn't there
 
