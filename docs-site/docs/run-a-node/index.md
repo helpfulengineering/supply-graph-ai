@@ -1,0 +1,39 @@
+# Run a node
+
+OHM was built to be self-hosted. The instance we run is a convenience for people
+who don't want to run software; it isn't the product, and nothing has to pass
+through it. Run your own when your records have to live on infrastructure you
+control. See [Federation and sovereignty](../about/federation-and-sovereignty.md)
+for what that means in practice.
+
+You don't need a node to use OHM, or to add a design. If that's you, skip this
+section; [For designers](../guides/for-designers.md) is the short path.
+
+## Install and deploy
+
+- **[Run your own node](../guides/run-your-own-node.md)** — start here. Install
+  with the supported Compose setup, configure it, and get the commitments of
+  running one stated plainly.
+- **[Deploy a node on Azure](../guides/deploy-a-node-on-azure.md)** — a managed
+  alternative on Azure Container Apps. One option, not the blessed path.
+- **[Deploy a cooking-domain instance](../guides/deploy-a-cooking-domain-instance.md)**
+  — the same deployment, pointed at recipe and kitchen data instead of hardware.
+
+## Configure
+
+- **[Configure storage](../guides/configure-storage.md)** — where a node keeps its
+  data, and how to move it.
+- **[Configure an LLM](../guides/configure-an-llm.md)** — optional; you don't
+  need one to use OHM. Without one, generating a design from a URL leaves a
+  single field, what the hardware does, for a person to write. The page says
+  when configuring one is worth it, and how to control who can spend your
+  budget.
+- **[Enable the site layer](../guides/enable-the-site-layer.md)** — optional, off
+  by default. A node that never enables it is not degraded.
+
+## Also relevant
+
+- Federation is **off by default** on a new node. How to turn it on is in
+  [Run your own node](../guides/run-your-own-node.md#federation-is-off-by-default).
+- Who may join your node, and who coordinates it:
+  [Manage people on a node](../guides/manage-people.md).

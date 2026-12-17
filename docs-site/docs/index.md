@@ -30,11 +30,11 @@ if you run a lab, a workshop or an organisation, or design hardware.
 
 The tabs above are organised by what you're trying to do:
 
-- **Find & build** — look for who can make something, and take the result with you.
-- **Contribute** — put your designs, your workshop, or your organisation's collection into OHM.
-- **Accounts & access** — join a node, choose who sees your records, manage who else can act.
-- **Run a node** — install, deploy and configure your own copy.
-- **Build on OHM** — use the API from your own software.
+- **[Find & build](find-and-build/index.md)** — look for who can make something, and take the result with you.
+- **[Contribute](contribute/index.md)** — put your designs, your workshop, or your organisation's collection into OHM.
+- **[Accounts & access](accounts-and-access/index.md)** — join a node, choose who sees your records, manage who else can act.
+- **[Run a node](run-a-node/index.md)** — install, deploy and configure your own copy.
+- **[Build on OHM](build-on-ohm/index.md)** — use the API from your own software.
 - **Learn** — what OHM is, how it works, the glossary, and what's built today.
 
 ## Find yourself

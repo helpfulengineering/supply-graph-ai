@@ -105,10 +105,12 @@ exclude_docs: |
 nav:
   - Home: index.md
   - Find & build:
+      - find-and-build/index.md
       - The web interface: guides/frontend.md
       - Find who can build a design: guides/find-who-can-build-it.md
       - Share a design as a package: guides/share-as-a-package.md
   - Contribute:
+      - contribute/index.md
       - Designs:
           - For designers: guides/for-designers.md
           - Add a design: guides/add-a-design.md
@@ -121,11 +123,13 @@ nav:
           - Publish for an organisation: guides/publish-for-an-organisation.md
           - Bring your collection: guides/bring-your-collection.md
   - Accounts & access:
+      - accounts-and-access/index.md
       - Join a node: guides/join-a-node.md
       - Who can see your data: guides/who-can-see-your-data.md
       - Manage people on a node: guides/manage-people.md
       - Get a write key: guides/get-a-write-key.md
   - Run a node:
+      - run-a-node/index.md
       - Install and deploy:
           - Run your own node: guides/run-your-own-node.md
           - Deploy a node on Azure: guides/deploy-a-node-on-azure.md
@@ -135,6 +139,7 @@ nav:
           - Configure an LLM: guides/configure-an-llm.md
           - Enable the site layer: guides/enable-the-site-layer.md
   - Build on OHM:
+      - build-on-ohm/index.md
       - Use the OHM API: guides/use-the-api.md
   - Learn:
       - About:
