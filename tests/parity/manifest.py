@@ -915,6 +915,12 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         requires_fe_call="/api/identity/affiliations/administered",
     ),
     SiteDoc(
+        "selfhost",
+        "Choose a security mode",
+        "deployed",
+        path="guides/security-modes.md",
+    ),
+    SiteDoc(
         "storage",
         "Configure where a node keeps its data",
         "deployed",

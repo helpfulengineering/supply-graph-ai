@@ -28,6 +28,9 @@ section; [For designers](../guides/for-designers.md) is the short path.
   single field, what the hardware does, for a person to write. The page says
   when configuring one is worth it, and how to control who can spend your
   budget.
+- **[Security modes](../guides/security-modes.md)** — `peacetime`, `crisis` or
+  `shielded`: signup, key lifetimes, break-glass, and how it differs from
+  `ENVIRONMENT`. Read before the node is reachable by anyone else.
 - **[Enable the site layer](../guides/enable-the-site-layer.md)** — optional, off
   by default. A node that never enables it is not degraded.
 

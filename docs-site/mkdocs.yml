@@ -139,6 +139,7 @@ nav:
       - Configure:
           - Configure storage: guides/configure-storage.md
           - Configure an LLM: guides/configure-an-llm.md
+          - Security modes: guides/security-modes.md
           - Enable the site layer: guides/enable-the-site-layer.md
       - Operate:
           - Connect to other nodes: guides/federation.md
