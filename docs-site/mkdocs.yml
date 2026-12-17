@@ -62,6 +62,7 @@ theme:
   # home — the docs are a section of the product, not a separate destination,
   # and a reader who wants out should not have to reach for the back button.
   features:
+    - navigation.tabs
     - navigation.sections
     - navigation.top
     - navigation.indexes
@@ -91,48 +92,68 @@ exclude_docs: |
   .gitkeep
 
 # Nav is declared explicitly rather than scanned, so a new page has to be
-# consciously placed. Entries are added as pages land (M3 -> M7).
+# consciously placed.
+#
+# Tabs are the reader's JOB, not the page's content type or its directory:
+# who is looking, and what do they want to do. Directory still decides the
+# parity contract (see above), so a page's tab and its `guides/` / `about/` /
+# `reference/` home are independent. Moving a page between tabs changes no URL;
+# URLs follow files, and the app, CI and repo docs all link by URL.
+#
+# A page has exactly one nav position. Where it serves two jobs (the write key
+# is created under Accounts, used under Build) the other tab links to it.
 nav:
   - Home: index.md
-  # External nav entry: an unmissable way back into the app from any page.
-  - ← Back to OHM: https://www.openhardwaremanager.org/
-  - About:
-      - What is OHM?: about/what-is-ohm.md
-      - The problem: about/the-problem.md
-      - How it works: about/how-it-works.md
-      - Is OHM for you?: about/is-ohm-for-me.md
-      - What OHM is not: about/what-ohm-is-not.md
-      - Federation and sovereignty: about/federation-and-sovereignty.md
-      - Meet people where they are: about/meet-people-where-they-are.md
-  - Guides:
+  - Find & build:
       - The web interface: guides/frontend.md
-      - Find your workshop: guides/find-your-space.md
-      - For designers: guides/for-designers.md
-      - Add a design: guides/add-a-design.md
-      - Import from a URL: guides/import-from-a-url.md
-      - List or enrich your facility: guides/list-or-enrich-your-facility.md
-      - Publish to Maps of Making: guides/publish-to-maps-of-making.md
-      - Who can see your data: guides/who-can-see-your-data.md
       - Find who can build a design: guides/find-who-can-build-it.md
       - Share a design as a package: guides/share-as-a-package.md
-      - Bring your collection: guides/bring-your-collection.md
-      - Configure an LLM: guides/configure-an-llm.md
-      - Enable the site layer: guides/enable-the-site-layer.md
-      - Run your own node: guides/run-your-own-node.md
-      - Deploy a node on Azure: guides/deploy-a-node-on-azure.md
-      - Deploy a cooking-domain instance: guides/deploy-a-cooking-domain-instance.md
+  - Contribute:
+      - Designs:
+          - For designers: guides/for-designers.md
+          - Add a design: guides/add-a-design.md
+          - Import from a URL: guides/import-from-a-url.md
+      - Workshops:
+          - Find your workshop: guides/find-your-space.md
+          - List or enrich your facility: guides/list-or-enrich-your-facility.md
+          - Publish to Maps of Making: guides/publish-to-maps-of-making.md
+      - Organisations and collections:
+          - Publish for an organisation: guides/publish-for-an-organisation.md
+          - Bring your collection: guides/bring-your-collection.md
+  - Accounts & access:
       - Join a node: guides/join-a-node.md
+      - Who can see your data: guides/who-can-see-your-data.md
       - Manage people on a node: guides/manage-people.md
-      - Publish for an organisation: guides/publish-for-an-organisation.md
       - Get a write key: guides/get-a-write-key.md
-      - Configure storage: guides/configure-storage.md
+  - Run a node:
+      - Install and deploy:
+          - Run your own node: guides/run-your-own-node.md
+          - Deploy a node on Azure: guides/deploy-a-node-on-azure.md
+          - Deploy a cooking-domain instance: guides/deploy-a-cooking-domain-instance.md
+      - Configure:
+          - Configure storage: guides/configure-storage.md
+          - Configure an LLM: guides/configure-an-llm.md
+          - Enable the site layer: guides/enable-the-site-layer.md
+  - Build on OHM:
       - Use the OHM API: guides/use-the-api.md
-  - Contact: contact.md
-  - Reference:
-      - Glossary: reference/glossary.md
-      - OKH and OKW: reference/okh-and-okw.md
-      - Standards and ecosystem: reference/standards-and-ecosystem.md
-      - What's built: reference/whats-built.md
+  - Learn:
+      - About:
+          - What is OHM?: about/what-is-ohm.md
+          - Is OHM for you?: about/is-ohm-for-me.md
+          - How it works: about/how-it-works.md
+          - The problem: about/the-problem.md
+          - What OHM is not: about/what-ohm-is-not.md
+          - Federation and sovereignty: about/federation-and-sovereignty.md
+          - Meet people where they are: about/meet-people-where-they-are.md
+      - Reference:
+          - Glossary: reference/glossary.md
+          - OKH and OKW: reference/okh-and-okw.md
+          - Standards and ecosystem: reference/standards-and-ecosystem.md
+          - What's built: reference/whats-built.md
+      - Help:
+          - Contact: contact.md
+  # External nav entry: an unmissable way back into the app from any page.
+  - ← Back to OHM: https://www.openhardwaremanager.org/
 
 extra:
   # Retargets the header logo/title (see the theme note above).

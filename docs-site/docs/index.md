@@ -26,6 +26,17 @@ if you run a lab, a workshop or an organisation, or design hardware.
 | Use OHM from my own software | [Use the OHM API](guides/use-the-api.md) |
 | Look up a word or a standard | [Glossary](reference/glossary.md) · [OKH and OKW](reference/okh-and-okw.md) |
 
+## Where things are
+
+The tabs above are organised by what you're trying to do:
+
+- **Find & build** — look for who can make something, and take the result with you.
+- **Contribute** — put your designs, your workshop, or your organisation's collection into OHM.
+- **Accounts & access** — join a node, choose who sees your records, manage who else can act.
+- **Run a node** — install, deploy and configure your own copy.
+- **Build on OHM** — use the API from your own software.
+- **Learn** — what OHM is, how it works, the glossary, and what's built today.
+
 ## Find yourself
 
 OHM is useful to different people for different reasons. If you'd rather start
