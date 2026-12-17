@@ -127,6 +127,7 @@ nav:
       - accounts-and-access/index.md
       - Join a node: guides/join-a-node.md
       - Who can see your data: guides/who-can-see-your-data.md
+      - Roles and permissions: guides/roles-and-permissions.md
       - Manage people on a node: guides/manage-people.md
       - Get a write key: guides/get-a-write-key.md
   - Run a node:

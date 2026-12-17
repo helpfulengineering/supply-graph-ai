@@ -12,9 +12,12 @@ Read in this order:
 2. **[Who can see your data](../guides/who-can-see-your-data.md)** — visibility
    per record, how much of a record is disclosed, and what leaves your node. If
    you're putting a workshop's address into someone's software, read this first.
-3. **[Get a write key](../guides/get-a-write-key.md)** — only if your own
+3. **[Roles and permissions](../guides/roles-and-permissions.md)** — who can do
+   what on a node, and what each refusal (`401`, `403`, `404`) means. The page
+   to read when the answer to a task is "why can't I?"
+4. **[Get a write key](../guides/get-a-write-key.md)** — only if your own
    software, rather than the web app, will write to a node.
-4. **[Manage people on a node](../guides/manage-people.md)** — for the people who
+5. **[Manage people on a node](../guides/manage-people.md)** — for the people who
    run a node or coordinate a community: who may join, who is already here, and
    who may act for an organisation.
 

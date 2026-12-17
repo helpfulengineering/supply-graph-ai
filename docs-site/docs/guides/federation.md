@@ -128,6 +128,11 @@ it shares, use a [curated list](curated-lists.md).
     them in front of your members. A sync that reports records pulled has worked.
     Looking for them in **Designs** will not show them.
 
+    Nor can you fix that from the app. Changing a record's visibility, editing it,
+    and deleting it all require being its owner, and the check refuses a record
+    that has no owner, an admin included. Treat a pulled design as stored, not
+    managed.
+
 This is the part of federation to understand before you promise anyone
 anything. It will be worth re-reading this section after upgrades.
 
@@ -162,9 +167,10 @@ that wants to know what you hold can learn that much from the hashes.
 
 - **Unfollow** a peer from its row in the panel, or with
   `ohm federation follow DID --unfollow`. Syncing stops.
-- Unfollowing does **not** remove anything already pulled. There is no command
-  that deletes a peer's designs from your node, so remove them as records,
-  one by one, if you must.
+- Unfollowing does **not** remove anything already pulled, and nothing in the
+  app or the API will: deleting a record needs ownership, and a pulled record has
+  no owner. Decide whether you want a peer's designs on your node before you
+  follow them.
 - To stop federating altogether, unset `OHM_FEDERATION_ENABLED` and restart.
   The routes go back to `404` and the background sync stops. Your federation
   identity and follow list stay in the data directory, so turning it on again

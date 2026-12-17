@@ -895,6 +895,13 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
     ),
     SiteDoc(
         "identity",
+        "Roles and permissions",
+        "deployed",
+        path="guides/roles-and-permissions.md",
+        requires_fe_call="/api/identity/whoami",
+    ),
+    SiteDoc(
+        "identity",
         "Manage people: invites, members, coordinators",
         "deployed",
         path="guides/manage-people.md",
