@@ -69,6 +69,8 @@ class GitHubExtractor(ProjectExtractor):
         # Authentication
         self.github_token = github_token or self._load_github_token_from_env()
         self.is_authenticated = bool(self.github_token)
+        # Why the last API request returned None, for the error that names it.
+        self.last_failure: Optional[str] = None
 
         # Update rate limit expectations based on authentication
         if self.is_authenticated:
@@ -187,7 +189,10 @@ class GitHubExtractor(ProjectExtractor):
                 )
 
                 if repo_data is None:
-                    raise Exception("GitHub API error: Unable to fetch repository data")
+                    raise ValueError(
+                        f"Could not read {owner}/{repo} on GitHub: "
+                        f"{self.last_failure or 'no data returned'}"
+                    )
 
                 # Get repository contents (files) (cached)
                 contents_url = f"{self.base_url}/repos/{owner}/{repo}/contents"
@@ -380,52 +385,10 @@ class GitHubExtractor(ProjectExtractor):
                     raw_content["LICENSE"] = license_content
 
         except Exception as e:
-            # Fallback to mock data if API fails
-            error_msg = f"GitHub API failed ({e}), using fallback data"
-            logger.warning(f"{error_msg}")
-            self.add_error(error_msg)
-
-            metadata = {
-                "name": repo,
-                "full_name": f"{owner}/{repo}",
-                "description": "Mock repository description",
-                "html_url": url,
-                "clone_url": f"{url}.git",
-                "default_branch": "main",
-                "license": {"name": "MIT License", "spdx_id": "MIT"},
-                "topics": ["hardware", "open-source"],
-                "created_at": "2023-01-01T00:00:00Z",
-                "updated_at": "2023-12-01T00:00:00Z",
-            }
-
-            files = [
-                FileInfo(
-                    path="README.md",
-                    size=1024,
-                    content="# Mock Project\n\nThis is a mock project for testing.",
-                    file_type="markdown",
-                ),
-                FileInfo(
-                    path="LICENSE",
-                    size=1024,
-                    content="MIT License\n\nCopyright (c) 2023",
-                    file_type="text",
-                ),
-            ]
-
-            documentation = [
-                DocumentInfo(
-                    title="README",
-                    path="README.md",
-                    doc_type="user-manual",
-                    content="# Mock Project\n\nThis is a mock project for testing.",
-                )
-            ]
-
-            raw_content = {
-                "README.md": "# Mock Project\n\nThis is a mock project for testing.",
-                "LICENSE": "MIT License\n\nCopyright (c) 2023",
-            }
+            # Never substitute invented data for a repository we couldn't read.
+            self.add_error(f"GitHub extraction failed: {e}")
+            self.end_extraction(success=False)
+            raise
 
         # Create ProjectData and end metrics tracking
         project_data = ProjectData(
@@ -733,16 +696,27 @@ class GitHubExtractor(ProjectExtractor):
                     logger.info(
                         "💡 Tip: Set GITHUB_TOKEN environment variable to increase rate limit from 60 to 5,000 requests/hour"
                     )
+                self.last_failure = (
+                    "GitHub refused the request (403): the API rate limit was "
+                    "reached or the repository needs access; set GITHUB_TOKEN "
+                    "to raise the limit"
+                )
                 return None
             elif response.status_code == 401:
                 logger.info("GitHub API authentication failed - check your token")
+                self.last_failure = (
+                    "GitHub rejected the token (401); check GITHUB_TOKEN"
+                )
                 return None
             elif response.status_code == 404:
                 # 404 is expected for non-existent directories/files - don't print as error
+                self.last_failure = "repository not found, or it is private (404)"
                 return None
             else:
                 logger.info(f"GitHub API error: {response.status_code}")
+                self.last_failure = f"GitHub answered {response.status_code}"
                 return None
         except Exception as e:
             logger.info(f"GitHub API request failed: {e}")
+            self.last_failure = f"could not reach GitHub ({e})"
             return None
