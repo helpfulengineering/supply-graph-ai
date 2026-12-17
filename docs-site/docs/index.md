@@ -1,18 +1,49 @@
 # Open Hardware Manager
 
-!!! note "Scaffold — copy not yet written"
-
-    This site is under construction. The landing page and narrative sections are
-    written in milestones M3–M4 (see `notes/docs-v2-spec.md`); this placeholder
-    exists so the site builds and the structure is reviewable.
-
-Open Hardware Manager helps you find out **who can actually build an open
+Open Hardware Manager (OHM) helps you find out **who can actually build an open
 hardware design** — and hands you the paperwork to go ask them.
 
-## Structure
+New here? [What is OHM?](about/what-is-ohm.md) is a short read with one real
+example, and [Is OHM for you?](about/is-ohm-for-me.md) is where to find yourself
+if you run a lab, a workshop or an organisation, or design hardware.
 
-| Section | Contents |
+## What do you want to do?
+
+| I want to… | Start with |
 |---|---|
-| **About** | What OHM is, the problem it solves, who it's for, and how federation and sovereignty work |
-| **Guides** | Task pages — find your space, list a facility, add a design, run your own node, use the API |
-| **Reference** | Glossary, OKH and OKW explained, the standards landscape, and what's built today |
+| Find out whether OHM is for me | [Is OHM for you?](about/is-ohm-for-me.md) |
+| Find who can build a design | [Find who can build a design](guides/find-who-can-build-it.md) |
+| Ask a workshop for a quote | [Asking for a quote](guides/find-who-can-build-it.md#asking-for-a-quote) |
+| Add my own design | [For designers](guides/for-designers.md), then [Import from a URL](guides/import-from-a-url.md) |
+| See whether my workshop is on the map | [Find your workshop on the map](guides/find-your-space.md) |
+| Describe my workshop so it matches real designs | [List or enrich your facility](guides/list-or-enrich-your-facility.md) |
+| Bring in my organisation's whole collection | [Bring your collection](guides/bring-your-collection.md) |
+| Join a node and get an account | [Join a node](guides/join-a-node.md) |
+| Decide who can see my records | [Who can see your data](guides/who-can-see-your-data.md) |
+| Invite people and run a community | [Manage people on a node](guides/manage-people.md) |
+| Run my own node | [Run your own node](guides/run-your-own-node.md) |
+| Connect my node to others | [Federation and sovereignty](about/federation-and-sovereignty.md), then [how to turn it on](guides/run-your-own-node.md#federation-is-off-by-default) |
+| Use OHM from my own software | [Use the OHM API](guides/use-the-api.md) |
+| Look up a word or a standard | [Glossary](reference/glossary.md) · [OKH and OKW](reference/okh-and-okw.md) |
+
+## Find yourself
+
+OHM is useful to different people for different reasons. If you'd rather start
+from who you are than from what you want to do:
+
+- **A university lab or FabLab** —
+  [the strongest fit today](about/is-ohm-for-me.md#university-labs-and-fablabs).
+- **A community workshop or makerspace** —
+  [being findable, and ready if it's needed](about/is-ohm-for-me.md#community-workshops-and-makerspaces).
+- **An organisation that has to run its own** —
+  [self-hosted, in your jurisdiction](about/is-ohm-for-me.md#organisations-that-need-to-run-their-own).
+- **A designer or engineer** —
+  [so someone who isn't you can build it](about/is-ohm-for-me.md#designers-and-engineers).
+- **A commercial manufacturer** —
+  [honestly, not yet](about/is-ohm-for-me.md#commercial-manufacturers).
+
+## What works today
+
+Some of what these pages describe is built, some is being built, and some is
+only planned. Every guide says which, and
+[What's built](reference/whats-built.md) lists all of it in one place.
