@@ -108,6 +108,7 @@ nav:
       - find-and-build/index.md
       - The web interface: guides/frontend.md
       - Find who can build a design: guides/find-who-can-build-it.md
+      - Ask workshops for a quote: guides/request-a-quote.md
       - Share a design as a package: guides/share-as-a-package.md
   - Contribute:
       - contribute/index.md

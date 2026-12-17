@@ -133,9 +133,10 @@ design package they refer to: everything to attach to an email and send. The
 recipient needs nothing from OHM. They have never heard of it, and the documents
 do not ask them to visit it — the design is in the attachment, not behind a link.
 
-Fill in your name and email when you generate, and the RFQ says who is asking
-and where the quote should go. Leave them out and it says to reply to your
-message, which is true anyway: you are the one sending it.
+The web app does not ask who you are. Each request ends by asking the workshop
+to reply to the message it arrived with, which is true anyway: you are the one
+sending it. Software calling the API can add a name, an email and a reply-by
+date. [Ask workshops for a quote](request-a-quote.md) has the whole flow.
 
 !!! note "Who may build a bundle"
 

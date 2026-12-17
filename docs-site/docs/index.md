@@ -13,7 +13,7 @@ if you run a lab, a workshop or an organisation, or design hardware.
 |---|---|
 | Find out whether OHM is for me | [Is OHM for you?](about/is-ohm-for-me.md) |
 | Find who can build a design | [Find who can build a design](guides/find-who-can-build-it.md) |
-| Ask a workshop for a quote | [Asking for a quote](guides/find-who-can-build-it.md#asking-for-a-quote) |
+| Ask a workshop for a quote | [Ask workshops for a quote](guides/request-a-quote.md) |
 | Add my own design | [For designers](guides/for-designers.md), then [Import from a URL](guides/import-from-a-url.md) |
 | See whether my workshop is on the map | [Find your workshop on the map](guides/find-your-space.md) |
 | Describe my workshop so it matches real designs | [List or enrich your facility](guides/list-or-enrich-your-facility.md) |

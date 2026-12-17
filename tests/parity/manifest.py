@@ -945,6 +945,7 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         "rfq",
         "Generate requests for quotation",
         "deployed",
+        path="guides/request-a-quote.md",
         requires_fe_call="/api/rfq/generate",
     ),
     SiteDoc(
