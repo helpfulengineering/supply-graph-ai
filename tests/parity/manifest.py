@@ -825,7 +825,32 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
     # and #500 holds the question of whether it earns a rebuild. Claiming it
     # ships would be the exact drift this table exists to catch.
     SiteDoc("supply-tree", "Visualize a supply tree", "roadmap"),
-    SiteDoc("federation", "Follow peers and sync catalogs", "deployed"),
+    SiteDoc(
+        "federation",
+        "Follow peers and sync catalogs",
+        "deployed",
+        path="guides/federation.md",
+        requires_fe_call="/api/federation/peers",
+    ),
+    SiteDoc(
+        "federation",
+        "Publish and subscribe to curated lists",
+        "deployed",
+        path="guides/curated-lists.md",
+        requires_fe_call="/api/federation/lists",
+    ),
+    SiteDoc(
+        "selfhost",
+        "Upgrade and back up a node",
+        "deployed",
+        path="guides/upgrades-and-backups.md",
+    ),
+    SiteDoc(
+        "selfhost",
+        "Troubleshoot a node",
+        "deployed",
+        path="guides/troubleshooting.md",
+    ),
     SiteDoc(
         "identity",
         "Accounts, API keys, and record visibility",
@@ -882,6 +907,13 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
     ),
     SiteDoc(
         "identity",
+        "Roles and permissions",
+        "deployed",
+        path="guides/roles-and-permissions.md",
+        requires_fe_call="/api/identity/whoami",
+    ),
+    SiteDoc(
+        "identity",
         "Manage people: invites, members, coordinators",
         "deployed",
         path="guides/manage-people.md",
@@ -893,6 +925,12 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         "deployed",
         path="guides/publish-for-an-organisation.md",
         requires_fe_call="/api/identity/affiliations/administered",
+    ),
+    SiteDoc(
+        "selfhost",
+        "Choose a security mode",
+        "deployed",
+        path="guides/security-modes.md",
     ),
     SiteDoc(
         "storage",
@@ -912,6 +950,12 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         "Use the OHM API from your own software",
         "deployed",
         path="guides/use-the-api.md",
+    ),
+    SiteDoc(
+        "selfhost",
+        "Use the ohm command-line tool",
+        "deployed",
+        path="guides/use-the-cli.md",
     ),
     SiteDoc(
         "okh",
@@ -939,6 +983,7 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         "rfq",
         "Generate requests for quotation",
         "deployed",
+        path="guides/request-a-quote.md",
         requires_fe_call="/api/rfq/generate",
     ),
     SiteDoc(

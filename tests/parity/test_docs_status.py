@@ -11,6 +11,10 @@ Coupling is decided by DIRECTORY, not by a frontmatter flag, because a flag like
     docs-site/docs/guides/      feature docs. Requires ``area:`` + ``surface:``.
     docs-site/docs/reference/   glossary, standards, generated pages.
 
+Any other top-level directory is a hub: ``<tab>/index.md``, the page a nav tab
+opens on. Hubs are navigation, not feature docs, so they carry no ``area:`` (R3
+rejects one) and no SiteDoc row. R10 keeps each hub listing everything in its tab.
+
 Enforced in both directions: you cannot park a feature page in ``about/`` to
 dodge the gate, and you cannot forget the exemption, because the directory IS
 the exemption.
@@ -30,6 +34,7 @@ Run directly with:  uv run pytest tests/parity/test_docs_status.py -q
 from __future__ import annotations
 
 import datetime as dt
+import re
 import warnings
 from pathlib import Path
 from typing import Optional
@@ -259,6 +264,69 @@ def test_r9_deployed_capabilities_are_actually_called_by_the_frontend():
         "Capabilities claiming deployment the frontend does not reach:\n  "
         + "\n  ".join(problems)
         + "\n    -> wire the frontend, or change the status to in_progress/roadmap."
+    )
+
+
+# --- R10: hub pages stay complete ----------------------------------------
+
+
+def _nav_pages(node) -> list[str]:
+    """Every local .md path named anywhere under a nav node, in order."""
+    if isinstance(node, str):
+        return [node] if node.endswith(".md") else []
+    if isinstance(node, list):
+        return [p for item in node for p in _nav_pages(item)]
+    if isinstance(node, dict):
+        return [p for value in node.values() for p in _nav_pages(value)]
+    return []
+
+
+def _linked_pages(hub: Path) -> set[str]:
+    """Pages a hub links to, as docs-relative posix paths (anchors dropped)."""
+    targets: set[str] = set()
+    for raw in re.findall(r"\]\(([^)\s]+)\)", hub.read_text(encoding="utf-8")):
+        target = raw.split("#", 1)[0]
+        if not target.endswith(".md") or "://" in target:
+            continue
+        resolved = (hub.parent / target).resolve()
+        try:
+            targets.add(resolved.relative_to(SITE_DOCS_DIR.resolve()).as_posix())
+        except ValueError:
+            continue
+    return targets
+
+
+def test_r10_every_page_in_a_task_tab_is_linked_from_its_hub():
+    """A tab that opens on a hub must list everything under it.
+
+    Nav makes a page reachable; the hub is what tells a reader which one to open
+    and in what order. Adding a page to the nav without adding it to the hub
+    leaves a hub that quietly stops being the answer to "what's in this
+    section?" — the same slow rot the flat Guides list had, one level up.
+
+    A tab opts in by listing an ``<dir>/index.md`` first. Tabs without one
+    (Home, Learn) are not hubs and are not checked.
+    """
+    config = yaml.safe_load(
+        (_REPO_ROOT / "docs-site" / "mkdocs.yml").read_text(encoding="utf-8")
+    )
+    problems: list[str] = []
+    for entry in config["nav"]:
+        if not isinstance(entry, dict):
+            continue
+        for tab, children in entry.items():
+            pages = _nav_pages(children)
+            if not pages or not pages[0].endswith("/index.md"):
+                continue
+            hub = SITE_DOCS_DIR / pages[0]
+            assert hub.is_file(), f"{tab!r} names a hub that does not exist: {pages[0]}"
+            missing = [p for p in pages[1:] if p not in _linked_pages(hub)]
+            if missing:
+                problems.append(f"{tab!r} hub ({pages[0]}) does not link: {missing}")
+    assert not problems, (
+        "Hub pages missing links to pages in their own tab:\n  "
+        + "\n  ".join(problems)
+        + "\n    -> add each page to its hub with a line saying what it is for."
     )
 
 

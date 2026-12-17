@@ -1,0 +1,132 @@
+---
+title: Troubleshooting
+description: Messages a node and its installer print, what each one means, and what to do about it.
+area: selfhost
+surface: selfhost
+---
+
+# Troubleshooting
+
+Find the message you were shown, or the symptom you're seeing. Messages are quoted
+exactly as the node prints them, so you can search this page for them.
+
+Problems with one feature have their own table, and this page links to it rather
+than repeating it: [configuring an LLM](configure-an-llm.md#troubleshooting),
+[the site layer](enable-the-site-layer.md#troubleshooting), and
+[federation](federation.md#when-it-does-not-work).
+
+## Start with three checks
+
+These answer most "is it up, and is it the node I think it is" questions.
+
+```bash
+docker logs ohm-api                          # what the API said; both install routes name it ohm-api
+curl -s http://localhost:8001/health         # version, build, which storage it is using, object counts
+curl -s http://localhost:8001/health/readiness   # "ready", or "not_ready" with the reason
+```
+
+`/health` answers `200` whenever the process is up, even if storage isn't. Read its
+`storage` block: it names the provider and container the node is *actually* using,
+and counts what it finds there. A node that "lost its data" is usually a node
+looking in the wrong place.
+
+## Installing
+
+These come from `install.sh`. It stops at the first problem and prints what to do.
+
+| You see | What it means | What to do |
+|---|---|---|
+| `Docker is not installed.` | The installer runs OHM as a container and found no Docker. | Install Docker, then run it again. |
+| `Docker is installed but not running.` | The Docker daemon isn't up. | Start Docker Desktop, or the `docker` service. |
+| `Port 8080 is already in use by another container.` | Another container publishes that port. | Free it, or pick others: `OHM_PORT=9080 OHM_API_PORT=9001 sh install.sh`. |
+| `The API container failed to start.` | Docker refused to run it. A process that isn't a container holding a port gives this too. | `docker logs ohm-api`. |
+| `A container named 'ohm-api' already exists.` | A node is already installed here. | To run a second one, give it another name and ports (`OHM_NAME=ohm-2 …`). **Do not remove the first and rerun without reading [Upgrade and back up](upgrades-and-backups.md#upgrade-an-installer-node):** a reinstall replaces the admin key and the encryption secrets. |
+| `Could not resolve the latest release.` | It couldn't reach `api.github.com`. | Check the network, or pin a version: `OHM_VERSION=<version> sh install.sh`. |
+| `Could not pull <image>.` | The version doesn't exist, or Docker Hub isn't reachable from this host. | Check the version, then the network. |
+| `The API did not become healthy within 180s.` | The API started and didn't answer `/health` in time. The installer has **removed** the container so you can run it again. | Run the image by hand to see why: `docker run --rm <image>`. On a slow machine, allow longer with `OHM_HEALTH_TIMEOUT=300`. |
+| `The API is healthy but the web interface did not answer on port 8080.` | The API is up at `http://localhost:8001`. The web container isn't answering. | `docker logs ohm-web`. |
+
+Compose fails to parse the file at all? It needs Docker Compose 2.24 or newer.
+`docker compose version` tells you what you have.
+
+## Starting
+
+| You see | What it means | What to do |
+|---|---|---|
+| `Invalid production configuration: AZURE_STORAGE_ACCOUNT is required when STORAGE_PROVIDER=azure_blob` (or `AZURE_STORAGE_CONTAINER`, `AZURE_STORAGE_KEY`) | The node is in a production-like environment, you chose Azure Blob storage, and a required setting is missing. It refuses to start rather than run misconfigured. | Set the named variable. [Configure storage](configure-storage.md) lists them. |
+| `Invalid production configuration: Unknown STORAGE_PROVIDER 'x'` | The provider name isn't one of `local`, `aws_s3`, `gcs` or `azure_blob`. | Correct `STORAGE_PROVIDER`. |
+| `Invalid OHM_SECURITY_MODE '...'; expected peacetime, crisis, shielded` | The mode isn't one of the three. | See [Security modes](security-modes.md#startup-errors). |
+| `Configuration problems (continuing in development, degraded): …` | The same storage problems as above, in a node that isn't production-like. It starts anyway, and storage won't work. | Fix what the message names. |
+| `/health/readiness` answers `503` with `"status": "not_ready"` | Something it needs isn't up. The body has a `checks` object and an `errors` list naming what. | Read them. After a restart the matching service can take a while to load, so give it a minute before digging. |
+
+!!! note "Outside `production`, problems are warnings"
+
+    A node started with `ENVIRONMENT=development` carries on with a warning where a
+    production node would stop. If the API is up and a feature doesn't work, read
+    the log for a `Configuration problems` line before anything else. The installer
+    sets `production`, while Compose defaults to `development`. See
+    [Roles and permissions](roles-and-permissions.md#when-writes-need-a-key).
+
+## Signing in and being refused
+
+The messages for `401`, `403` and `404`, and what each means, are in
+[Roles and permissions](roles-and-permissions.md#what-a-refusal-means). The two
+that cause the most confusion:
+
+- A **`404` on a design you know exists** can mean you aren't allowed to see it, not
+  that it's gone. The node answers the same either way.
+- A **`403` on your own design**, after it came in from another node, can be
+  [ownership, not permissions](federation.md#what-arrives-and-who-can-see-it).
+
+**`429` with `Rate limit exceeded`** and a suggestion to `try again after` a time:
+you, or the address you're calling from, made too many requests in a minute. Wait
+until the time it gives. A node syncing too often gets a different message, covered
+in [federation](federation.md#when-it-does-not-work).
+
+## Storage and credentials
+
+| You see | What it means | What to do |
+|---|---|---|
+| The node came back after an upgrade or reinstall and your designs are missing | It is almost certainly looking at different storage than before. `/health` shows which, and the object counts. | [Upgrade and back up](upgrades-and-backups.md#after-an-upgrade) and [if the secrets are lost](upgrades-and-backups.md#if-the-secrets-are-lost). |
+| `Could not decrypt storage credentials at <path> … The encryption material has probably changed. Falling back to the environment.` | The encryption secrets are not the ones the saved settings were encrypted with. The node started anyway, on whatever its environment names. | [If the secrets are lost](upgrades-and-backups.md#if-the-secrets-are-lost). **Create nothing until storage is right.** |
+| `Refusing to persist storage credentials under default encryption keys. Set OHM_ENCRYPTION_SALT and OHM_ENCRYPTION_PASSWORD (or OHM_ENCRYPTION_KEY) first` | You tried to save cloud credentials on a node that has no encryption secrets of its own. | Set them, restart, and save again. The installer sets them for you. |
+| `Refusing to store LLM credentials under default encryption keys. Set OHM_ENCRYPTION_KEY, or OHM_ENCRYPTION_SALT and OHM_ENCRYPTION_PASSWORD, to non-default values.` | The same, for an LLM key. | The same. |
+| You switched storage from the command line and nothing changed | The command-line switch takes effect on the next restart. `restart_required` in `/health` says whether one is pending. | [Configure storage](configure-storage.md#checking-whether-a-restart-is-pending). |
+
+## Importing from GitHub
+
+**A design imported from GitHub has the description `Mock repository description`,
+a README that begins `# Mock Project`, or an MIT licence you didn't expect.**
+
+The importer asked the GitHub API for the repository, the request failed, and it
+carried on with placeholder data instead of stopping. As far as we can tell,
+nothing in the result says so. The trace we found is a line in the node's log:
+
+```text
+GitHub API failed (<reason>), using fallback data
+```
+
+Don't publish a design that came from that import. Check the licence and the
+description of anything imported when GitHub may have been unreachable.
+
+The common reason is GitHub's rate limit. Without a token, GitHub allows 60 requests
+an hour, which doesn't last long. Set
+`GITHUB_TOKEN` on the node (the limit becomes 5,000 an hour), restart it, and import
+again. The node logs `GitHub authentication not found - using 60 requests/hour rate
+limit` at startup when it has none. For the rest of the import route, see
+[Import from a URL](import-from-a-url.md).
+
+## Something else
+
+- **An LLM isn't being used, or generation says "generated without an LLM":**
+  [Configure an LLM](configure-an-llm.md#troubleshooting).
+- **The site layer, telemetry, or the operator panels:**
+  [Enable the site layer](enable-the-site-layer.md#troubleshooting).
+- **Following a peer, syncing, or lists:**
+  [Connect to other nodes](federation.md#when-it-does-not-work).
+- **What the node is doing right now:** `docker logs ohm-api`. Add `-f` to follow it,
+  and run the thing that fails in another window.
+
+If none of that explains it, [open an issue](https://github.com/helpfulengineering/supply-graph-ai/issues)
+with the output of `/health`, the relevant lines of the log, and the version you're
+running. Take any key or secret out first.
