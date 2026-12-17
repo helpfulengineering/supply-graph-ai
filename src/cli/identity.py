@@ -7,13 +7,12 @@ and it is sent as ``Authorization: Bearer``.
 
 from __future__ import annotations
 
-import os
 from typing import Optional
 
 import click
 import httpx
 
-from .base import CLIContext, format_llm_output
+from .base import CLIContext, auth_headers, format_llm_output
 from .decorators import standard_cli_command
 
 _IDENTITY_PREFIX = "/v1/api/identity"
@@ -36,21 +35,16 @@ def _url(cli_ctx: CLIContext, path: str) -> str:
     return f"{base}{_IDENTITY_PREFIX}{path}"
 
 
-def _headers() -> dict:
-    token = os.getenv("OHM_API_KEY")
-    return {"Authorization": f"Bearer {token}"} if token else {}
-
-
 async def _request(
     cli_ctx: CLIContext,
     method: str,
     path: str,
     json: Optional[dict] = None,
 ) -> dict:
-    async with httpx.AsyncClient(timeout=cli_ctx.config.timeout) as client:
-        response = await client.request(
-            method, _url(cli_ctx, path), json=json, headers=_headers()
-        )
+    async with httpx.AsyncClient(
+        timeout=cli_ctx.config.timeout, headers=auth_headers()
+    ) as client:
+        response = await client.request(method, _url(cli_ctx, path), json=json)
         response.raise_for_status()
         return response.json()
 

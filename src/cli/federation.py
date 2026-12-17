@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import os
 from typing import Optional
 
 import click
 import httpx
 
-from .base import CLIContext, format_llm_output
+from .base import CLIContext, auth_headers, format_llm_output
 from .decorators import standard_cli_command
 
 _FEDERATION_PREFIX = "/v1/api/federation"
@@ -33,9 +32,13 @@ def _federation_url(cli_ctx: CLIContext, path: str) -> str:
     return f"{base}{_FEDERATION_PREFIX}{path}"
 
 
+def _client(cli_ctx: CLIContext) -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=cli_ctx.config.timeout, headers=auth_headers())
+
+
 async def _get_json(cli_ctx: CLIContext, path: str) -> dict:
     url = _federation_url(cli_ctx, path)
-    async with httpx.AsyncClient(timeout=cli_ctx.config.timeout) as client:
+    async with _client(cli_ctx) as client:
         response = await client.get(url)
         response.raise_for_status()
         return response.json()
@@ -48,7 +51,7 @@ async def _post_json(
     params: dict | None = None,
 ) -> dict:
     url = _federation_url(cli_ctx, path)
-    async with httpx.AsyncClient(timeout=cli_ctx.config.timeout) as client:
+    async with _client(cli_ctx) as client:
         response = await client.post(url, json=json, params=params)
         response.raise_for_status()
         return response.json()
@@ -75,15 +78,12 @@ async def _send(
     json: dict | None = None,
     params: dict | None = None,
 ) -> dict | None:
-    token = os.getenv("OHM_API_KEY")
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    async with httpx.AsyncClient(timeout=cli_ctx.config.timeout) as client:
+    async with _client(cli_ctx) as client:
         response = await client.request(
             method,
             _federation_url(cli_ctx, path),
             json=json,
             params=params,
-            headers=headers,
         )
         response.raise_for_status()
         if not response.content:
@@ -246,7 +246,7 @@ async def follow(
     try:
         if unfollow:
             url = _federation_url(cli_ctx, path)
-            async with httpx.AsyncClient(timeout=cli_ctx.config.timeout) as client:
+            async with _client(cli_ctx) as client:
                 response = await client.delete(url)
                 response.raise_for_status()
                 result = response.json()

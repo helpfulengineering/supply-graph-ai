@@ -10,6 +10,7 @@ This module provides the foundation for all CLI commands, including:
 
 import json
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 from collections.abc import Awaitable, Callable
@@ -106,8 +107,6 @@ class CLIConfig:
     """CLI configuration management with LLM support"""
 
     def __init__(self) -> None:
-        import os
-
         # Allow environment variable override
         # Check for OME_SERVER_URL first, then construct from API_HOST and API_PORT
         if "OME_SERVER_URL" in os.environ:
@@ -157,6 +156,12 @@ class CLIConfig:
         return self.llm_config.get("use_llm", False)
 
 
+def auth_headers() -> Dict[str, str]:
+    """The bearer header for ``OHM_API_KEY``, or none when it isn't set."""
+    token = os.getenv("OHM_API_KEY")
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 class APIClient:
     """HTTP client for communicating with FastAPI server"""
 
@@ -168,7 +173,10 @@ class APIClient:
     async def get_client(self):
         """Get HTTP client with proper configuration"""
         async with httpx.AsyncClient(
-            base_url=self.base_url, timeout=self.config.timeout, follow_redirects=True
+            base_url=self.base_url,
+            timeout=self.config.timeout,
+            follow_redirects=True,
+            headers=auth_headers(),
         ) as client:
             yield client
 
