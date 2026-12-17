@@ -141,6 +141,7 @@ nav:
           - Enable the site layer: guides/enable-the-site-layer.md
       - Operate:
           - Connect to other nodes: guides/federation.md
+          - Curated lists: guides/curated-lists.md
   - Build on OHM:
       - build-on-ohm/index.md
       - Use the OHM API: guides/use-the-api.md

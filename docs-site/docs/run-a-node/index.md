@@ -36,6 +36,8 @@ section; [For designers](../guides/for-designers.md) is the short path.
 - **[Connect to other nodes](../guides/federation.md)** — federation is off by
   default. Turn it on, follow a peer, and learn what a sync brings in and what
   leaves your node.
+- **[Curated lists](../guides/curated-lists.md)** — share or subscribe to a named
+  set of pinned designs, instead of following a whole node.
 
 ## Also relevant
 

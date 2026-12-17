@@ -833,6 +833,13 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         requires_fe_call="/api/federation/peers",
     ),
     SiteDoc(
+        "federation",
+        "Publish and subscribe to curated lists",
+        "deployed",
+        path="guides/curated-lists.md",
+        requires_fe_call="/api/federation/lists",
+    ),
+    SiteDoc(
         "identity",
         "Accounts, API keys, and record visibility",
         "deployed",

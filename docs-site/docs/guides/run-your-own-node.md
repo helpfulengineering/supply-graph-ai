@@ -270,7 +270,8 @@ point you decide who to follow, and what leaves your instance, per record. See
 
 Following a node pulls every shareable design it publishes. A curated list is
 narrower: a named set of pinned versions. A later edit of a design does not
-move the list. The publisher bumps the pin on purpose.
+move the list. The publisher bumps the pin on purpose. The full how-to is
+[Curated lists](curated-lists.md); this is the short version.
 
 A node admin publishes one at **Lists** (`/lists`), or:
 
