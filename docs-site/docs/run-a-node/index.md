@@ -44,6 +44,9 @@ section; [For designers](../guides/for-designers.md) is the short path.
 - **[Upgrade and back up](../guides/upgrades-and-backups.md)** — what a node's
   state is and where it lives, how to copy it, and why an installer node's secrets
   need saving before you reinstall. Read before your first upgrade.
+- **[Troubleshooting](../guides/troubleshooting.md)** — the messages the installer
+  and node print, what each means, and what to do. Start here when something won't
+  run.
 
 ## Also relevant
 

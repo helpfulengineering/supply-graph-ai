@@ -846,6 +846,12 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         path="guides/upgrades-and-backups.md",
     ),
     SiteDoc(
+        "selfhost",
+        "Troubleshoot a node",
+        "deployed",
+        path="guides/troubleshooting.md",
+    ),
+    SiteDoc(
         "identity",
         "Accounts, API keys, and record visibility",
         "deployed",

@@ -152,7 +152,7 @@ the original (see [after an upgrade](#after-an-upgrade)), then remove it with
 Take a backup, and let any [running imports](#running-imports) finish. Then follow
 the section for how you run the node.
 
-### Compose node
+### Upgrade a Compose node
 
 Compose pins the image tag to a release, so nothing changes until you ask it to. The
 default tag is written in `docker-compose.yml` and moves with the repository.
@@ -174,7 +174,7 @@ You can also choose the image version yourself with `OHM_VERSION`.
 
 Your `.env` is read again on each `up`, so the secrets carry over.
 
-### Installer node
+### Upgrade an installer node
 
 The installer is for installing. It has no upgrade mode: if it finds a container
 with the same name, it stops and tells you to remove the old node first.
