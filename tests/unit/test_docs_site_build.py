@@ -80,9 +80,20 @@ def test_whats_built_groups_by_status(build_docs_site):
 
 
 def test_whats_built_lists_unbuilt_capabilities_without_links(build_docs_site):
-    """Capabilities with no page yet still appear — that is the honesty point."""
+    """Capabilities with no page yet still appear — that is the honesty point.
+
+    Derived from the manifest rather than naming a capability: a hard-coded one
+    stops being unbuilt the day it gets a guide (RFQ did), and this test then
+    fails for the right feature working.
+    """
+    from tests.parity.manifest import SITE_DOCS
+
+    unlinked = [d for d in SITE_DOCS if not d.path]
+    if not unlinked:
+        pytest.skip("every capability has a page; nothing left to list unlinked")
     out = build_docs_site._render_whats_built()
-    assert "- Generate requests for quotation" in out
+    for doc in unlinked:
+        assert f"- {doc.label}" in out
 
 
 def test_whats_built_links_are_relative_to_reference_dir(build_docs_site):
