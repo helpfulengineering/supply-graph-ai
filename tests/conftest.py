@@ -21,6 +21,18 @@ import pytest
 # take precedence and `get_settings()` is uncached).
 os.environ["STORAGE_PROVIDER"] = "local"
 
+# Same race, same reason, for the environment name. An unset or unrecognised
+# ENVIRONMENT is production-like on purpose (src/config/schema.py fails closed),
+# and `load_dotenv()` fills it from the project `.env` — which on a machine that
+# also deploys is a real deployment's name. That turns on auth and rate limits
+# and refuses default encryption: 88 failures about 401s and 429s that said
+# nothing of why. CI pins ENVIRONMENT=test in the workflow; this gives a laptop
+# the same footing. `setdefault`, not assignment: a developer who deliberately
+# exports `development` keeps it, and one who exports `production` gets the
+# readable failure in tests/unit/test_suite_environment.py rather than a silent
+# override.
+os.environ.setdefault("ENVIRONMENT", "test")
+
 _TESTS_ROOT = Path(__file__).resolve().parent
 
 _LANE_MARKERS = frozenset({"unit", "contract", "integration", "e2e", "benchmark"})
