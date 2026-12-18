@@ -61,7 +61,11 @@ export const persistOptions: Omit<PersistQueryClientOptions, "queryClient"> = {
   buster: CACHE_BUSTER,
   dehydrateOptions: {
     // Only persist successful queries — never cache errors or pending states.
-    shouldDehydrateQuery: (query) => query.state.status === "success",
+    // `llm` is what the LLM service is doing right now, not a dataset: kept in
+    // an hour-long persisted cache it outlived a reload and showed an operator
+    // the failure they had just fixed (#670).
+    shouldDehydrateQuery: (query) =>
+      query.state.status === "success" && query.queryKey[0] !== "llm",
   },
 };
 

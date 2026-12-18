@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import {
   queryClient,
+  persistOptions,
   LOW_VOLATILITY_QUERY_KEYS,
   refreshLowVolatilityData,
 } from "./queryClient";
@@ -47,5 +48,26 @@ describe("refreshLowVolatilityData", () => {
     expect(
       client.getQueryState(["network", { country: "US" }])?.isInvalidated,
     ).toBe(true);
+  });
+});
+
+describe("persisted cache", () => {
+  const shouldPersist = (key: unknown[]) => {
+    const client = new QueryClient();
+    client.setQueryData(key, { ok: true });
+    const query = client.getQueryCache().find({ queryKey: key })!;
+    return persistOptions.dehydrateOptions!.shouldDehydrateQuery!(query);
+  };
+
+  it("persists low-volatility datasets", () => {
+    expect(shouldPersist(["okh-list"])).toBe(true);
+  });
+
+  // What the LLM service is doing right now is operational state, not a
+  // dataset. Served from a persisted cache it outlived a reload by an hour and
+  // showed the failure an operator had just fixed (#670).
+  it("does not persist what the LLM service is doing right now", () => {
+    expect(shouldPersist(["llm", "health"])).toBe(false);
+    expect(shouldPersist(["llm", "providers"])).toBe(false);
   });
 });
