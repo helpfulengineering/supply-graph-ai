@@ -174,4 +174,25 @@ describe("RegisterView — session (#570)", () => {
       await screen.findByRole("link", { name: "Sign in" }),
     ).toHaveAttribute("href", "/login");
   });
+  // The registration route is unauthenticated, so the generic 401/403/409 copy
+  // ("needs an API key", "conflicts with something already saved") is wrong or
+  // vague here. The server says exactly what was refused (#669).
+  it.each([
+    [409, "That username is already taken."],
+    [403, "That invite has expired."],
+  ])("shows the server's reason for a %i", async (status, detail) => {
+    server.use(
+      http.post("*/v1/api/identity/register", () =>
+        HttpResponse.json({ detail }, { status }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderView();
+
+    await registerAs(user, "Ada");
+
+    expect((await screen.findAllByText(detail)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/needs an API key/i)).not.toBeInTheDocument();
+    expect(getToken()).toBeNull();
+  });
 });

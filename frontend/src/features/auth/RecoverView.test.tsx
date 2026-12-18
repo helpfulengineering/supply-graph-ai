@@ -85,6 +85,30 @@ describe("RecoverView", () => {
     expect(getToken()).toBeNull();
   });
 
+  // The recovery route is unauthenticated: "needs an API key" is the wrong
+  // thing to tell someone who typed a wrong code (#669).
+  it("says the recovery code is not valid, not that an API key is missing", async () => {
+    server.use(
+      http.post("*/v1/api/identity/recover", () =>
+        HttpResponse.json(
+          { detail: "That recovery code is not valid" },
+          { status: 401 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderView();
+
+    await user.type(await screen.findByLabelText(/recovery code/i), "wrong");
+    await user.type(screen.getByLabelText("New password"), "brand new horse");
+    await user.click(screen.getByRole("button", { name: "Recover account" }));
+
+    expect(
+      (await screen.findAllByText("That recovery code is not valid")).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText(/needs an API key/i)).not.toBeInTheDocument();
+  });
+
   it("shows no form at all when the node has recovery closed", async () => {
     server.use(
       http.get("*/v1/api/identity/security-policy", () =>

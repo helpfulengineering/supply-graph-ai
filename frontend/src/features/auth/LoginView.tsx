@@ -8,8 +8,8 @@ import { FIELD, LABEL } from "../../components/ui/field";
 import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
 import { useAuth } from "../../context/AuthContext";
-import { ApiError } from "../../api/ohm/client";
 import { loginPerson } from "../../api/ohm/identity";
+import { serverReason } from "./serverReason";
 
 /**
  * Username and password. The session arrives as a cookie the page cannot read.
@@ -39,13 +39,7 @@ export function LoginView() {
         description: `Signed in as ${username.trim()}.`,
       });
     } catch (err) {
-      // This route is unauthenticated, so the generic 401/403 copy ("needs an
-      // API key", "your key lacks permission") is wrong here. The server's own
-      // reason is the accurate one (#669).
-      showError(
-        err,
-        err instanceof ApiError ? { description: err.message } : undefined,
-      );
+      showError(err, serverReason(err));
     } finally {
       setSubmitting(false);
     }

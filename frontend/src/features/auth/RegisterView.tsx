@@ -20,6 +20,7 @@ import {
   registrationIsOpen,
   type RegistrationResponse,
 } from "../../api/ohm/identity";
+import { serverReason } from "./serverReason";
 
 /**
  * Self-service registration.
@@ -65,7 +66,7 @@ export function RegisterView() {
       await noteSession();
       showSuccess("Registered", { description: `Signed in as ${name}.` });
     } catch (err) {
-      showError(err);
+      showError(err, serverReason(err));
     } finally {
       setSubmitting(false);
     }
