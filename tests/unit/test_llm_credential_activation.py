@@ -47,6 +47,8 @@ def _store(statuses, key="sk-stored", active=None):
     # one, which is a real state rather than an error.
     store.get_active = AsyncMock(return_value=active)
     store.set_active = AsyncMock()
+    # Rows here carry their own model; this is the fallback for one that does not.
+    store.model_for = AsyncMock(return_value=None)
     return store
 
 

@@ -87,3 +87,50 @@ async def test_apply_stored_credential_registers_and_activates_provider():
     assert svc._active_provider == LLMProviderType.ANTHROPIC
     assert svc._provider_configs[LLMProviderType.ANTHROPIC].api_key == "sk-live-key"
     assert svc._provider_configs[LLMProviderType.ANTHROPIC].model == "claude-test"
+
+
+def _bare_service() -> LLMService:
+    svc = LLMService(
+        "test-llm-stored-model",
+        LLMServiceConfig(name="test-llm-stored-model", providers={}),
+    )
+    svc._provider_classes = {LLMProviderType.ANTHROPIC: _FakeProvider}
+    svc._providers = {}
+    svc._provider_configs = {}
+    svc._active_provider = None
+    return svc
+
+
+@pytest.mark.asyncio
+async def test_apply_without_a_model_uses_the_stored_one():
+    # Activating a stored provider ("Make active", `ohm llm providers set`) used
+    # to fall back to the service default and ignore the model it had stored,
+    # while startup did pass it (#680).
+    store = LLMCredentialStore(
+        _FakeStorageService(),
+        CredentialManager(encryption_key=Fernet.generate_key().decode()),
+    )
+    await store.save(LLMProvider.ANTHROPIC, "sk-live-key", model="the-stored-model")
+    svc = _bare_service()
+
+    assert await apply_stored_credential(svc, store, LLMProvider.ANTHROPIC) is True
+
+    config = svc._provider_configs[LLMProviderType.ANTHROPIC]
+    assert config.model == "the-stored-model"
+
+
+@pytest.mark.asyncio
+async def test_an_explicit_model_beats_the_stored_one():
+    store = LLMCredentialStore(
+        _FakeStorageService(),
+        CredentialManager(encryption_key=Fernet.generate_key().decode()),
+    )
+    await store.save(LLMProvider.ANTHROPIC, "sk-live-key", model="the-stored-model")
+    svc = _bare_service()
+
+    await apply_stored_credential(
+        svc, store, LLMProvider.ANTHROPIC, model="the-explicit-model"
+    )
+
+    config = svc._provider_configs[LLMProviderType.ANTHROPIC]
+    assert config.model == "the-explicit-model"

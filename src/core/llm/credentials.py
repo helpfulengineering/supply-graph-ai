@@ -44,7 +44,12 @@ async def apply_stored_credential(
     config = LLMProviderConfig(
         provider_type=provider_type,
         api_key=api_key,
-        model=model or llm_service.config.default_model,
+        # An explicit model wins; otherwise the one stored with the credential,
+        # so activating a provider from the UI or CLI does not quietly drop
+        # back to the service default (#680).
+        model=model
+        or await store.model_for(provider)
+        or llm_service.config.default_model,
     )
     added = await llm_service.add_provider(config)
     if not added:
