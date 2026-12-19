@@ -23,6 +23,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { PANEL, PANEL_BODY, PANEL_INSET } from "@/components/ui/surface";
 import { BODY_MUTED, CAPTION } from "@/components/ui/typography";
 import { useToast } from "@/components/ui/Toast";
+import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import {
   groupRulesByDomain,
@@ -42,6 +43,7 @@ import {
  */
 export function MatchingRulesPanel() {
   const queryClient = useQueryClient();
+  const { reportAuthFailure } = useAuth();
   const { showSuccess } = useToast();
   const [draft, setDraft] = useState("");
   const [validation, setValidation] = useState<RuleValidation | null>(null);
@@ -79,6 +81,7 @@ export function MatchingRulesPanel() {
       showSuccess(`Reloaded ${result.imported} rule(s) from disk`);
       invalidate();
     },
+    onError: reportAuthFailure,
   });
 
   const download = useMutation({
@@ -93,17 +96,25 @@ export function MatchingRulesPanel() {
       link.click();
       URL.revokeObjectURL(url);
     },
+    onError: reportAuthFailure,
   });
 
-  const taxonomyCheck = useMutation({ mutationFn: validateProcessTaxonomy });
+  const taxonomyCheck = useMutation({
+    mutationFn: validateProcessTaxonomy,
+    onError: reportAuthFailure,
+  });
   const taxonomyReload = useMutation({
     mutationFn: reloadProcessTaxonomy,
     onSuccess: (total) => {
       showSuccess(`Reloaded ${total} process(es)`);
       void queryClient.invalidateQueries({ queryKey: ["taxonomy"] });
     },
+    onError: reportAuthFailure,
   });
-  const fileTypesCheck = useMutation({ mutationFn: validateFileTypes });
+  const fileTypesCheck = useMutation({
+    mutationFn: validateFileTypes,
+    onError: reportAuthFailure,
+  });
 
   const summary = comparison ? summariseComparison(comparison) : null;
   const groups = groupRulesByDomain(rules.data?.rules ?? []);
@@ -143,6 +154,12 @@ export function MatchingRulesPanel() {
           Reload picks up an edit made to the YAML on the server without a
           restart.
         </p>
+        {reload.isError && (
+          <MutationError label="Reload failed" error={reload.error} />
+        )}
+        {download.isError && (
+          <MutationError label="Export failed" error={download.error} />
+        )}
 
         <div className="mt-4">
           <label className={LABEL} htmlFor="rules-draft">
@@ -301,6 +318,18 @@ export function MatchingRulesPanel() {
           </Button>
         </div>
 
+        {taxonomyCheck.isError && (
+          <MutationError label="Check failed" error={taxonomyCheck.error} />
+        )}
+        {taxonomyReload.isError && (
+          <MutationError label="Reload failed" error={taxonomyReload.error} />
+        )}
+        {fileTypesCheck.isError && (
+          <MutationError
+            label="File-type check failed"
+            error={fileTypesCheck.error}
+          />
+        )}
         {taxonomyCheck.data && (
           <p className={cn(CAPTION, "mt-2")} role="status">
             processes.yaml: {taxonomyCheck.data.valid ? "valid" : "invalid"} —{" "}
@@ -321,5 +350,23 @@ export function MatchingRulesPanel() {
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * Why a button's call failed, said where the button is.
+ *
+ * Before #688 these five operations had no failure state at all: a forgotten
+ * key (401), a refusal (403) and a server error (500) each left the button
+ * simply no longer spinning. The server's own message is the useful part, so it
+ * is shown as given; a 401/403 is also reported to the auth context, which is
+ * what puts "connect an API key" in front of the operator.
+ */
+function MutationError({ label, error }: { label: string; error: unknown }) {
+  const message = error instanceof Error ? error.message : "unexpected error";
+  return (
+    <p className={cn(CAPTION, "mt-2 text-destructive")} role="alert">
+      {label}: {message}
+    </p>
   );
 }
