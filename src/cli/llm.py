@@ -934,6 +934,11 @@ async def set_provider(ctx, provider: str, model: Optional[str]):
         )
         raise SystemExit(1)
 
+    if model:
+        # Saved, not only applied: applying it to this process's service alone
+        # changed nothing on the node, while the command printed "model: X".
+        await store.set_model(provider_enum, model)
+
     service = await LLMService.get_instance()
     if not await apply_stored_credential(service, store, provider_enum, model=model):
         click.echo(f"❌ Could not activate {provider}.", err=True)
