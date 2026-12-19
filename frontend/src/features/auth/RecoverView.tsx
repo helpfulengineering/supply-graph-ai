@@ -18,6 +18,7 @@ import {
   type RegistrationResponse,
 } from "../../api/ohm/identity";
 import { RecoveryKeep } from "./RecoveryKeep";
+import { serverReason } from "./serverReason";
 
 /**
  * The way back in.
@@ -55,7 +56,7 @@ export function RecoverView() {
         description: `Signed in as ${result.display_name}.`,
       });
     } catch (err) {
-      showError(err);
+      showError(err, serverReason(err));
     } finally {
       setSubmitting(false);
     }

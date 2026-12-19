@@ -9,6 +9,7 @@ import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
 import { useAuth } from "../../context/AuthContext";
 import { loginPerson } from "../../api/ohm/identity";
+import { serverReason } from "./serverReason";
 
 /**
  * Username and password. The session arrives as a cookie the page cannot read.
@@ -38,7 +39,7 @@ export function LoginView() {
         description: `Signed in as ${username.trim()}.`,
       });
     } catch (err) {
-      showError(err);
+      showError(err, serverReason(err));
     } finally {
       setSubmitting(false);
     }
