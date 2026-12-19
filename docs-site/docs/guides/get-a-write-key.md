@@ -171,6 +171,10 @@ In the web interface, paste the token into **Settings → Session** and the
 browser sends it for you. That is what the facility form means when it says you
 need a write key before saving.
 
+If the node refuses the token you paste, the Session page says so and gives the
+reason the node returned: not recognised, revoked, expired, or not shaped like a
+key. It keeps saying so until you save another key or press **Clear session**.
+
 ## Step 4 — revoke it when you're done
 
 ```bash
