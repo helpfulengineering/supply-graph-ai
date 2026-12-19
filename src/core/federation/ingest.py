@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from ..models.account import ROOT_ACCOUNT_ID
 from ..models.attestation import verify_attestation
 from ..models.provenance import verify_provenance
+from ..models.visibility import LEGACY_VISIBILITY
 from ..utils.logging import get_logger
 from ..validation.model_validator import validate_okh_manifest
 from .catalog import manifest_content_hash
@@ -113,8 +115,18 @@ async def verify_and_store(
 
     # Re-stamp provenance into this node's own provenance plane (keyed by record
     # id) so authorship survives the hop — the acceptance criterion for Slice 3.
+    #
+    # The copy is this node's to manage: owned by its root account (the one admin
+    # keys act as; an unowned record can be edited by no one) and shared as the
+    # publisher shares it (stored private, it would vanish from every list but
+    # the owner's). A record that predates the visibility field gets the legacy
+    # default.
     await okh_service.create(
-        record.manifest, provenance=record.catalog_record.provenance, verbatim=True
+        record.manifest,
+        created_by=str(ROOT_ACCOUNT_ID),
+        provenance=record.catalog_record.provenance,
+        verbatim=True,
+        visibility=record.catalog_record.visibility or LEGACY_VISIBILITY,
     )
 
     # Re-stamp verified attestations into the local attestation plane.

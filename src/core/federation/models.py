@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from ..models.attestation import Attestation
 from ..models.provenance import RecordProvenance
+from ..models.visibility import VisibilityLevel
 
 
 def utc_now() -> datetime:
@@ -52,6 +53,10 @@ class CatalogRecord(BaseModel):
     provenance: RecordProvenance | None = None
     # Durable attestations about this design / its releases (Slice 6).
     attestations: list[Attestation] | None = None
+    # How the publisher shares this design (followers | public). Signed, so a
+    # relay cannot widen it; the receiver mirrors it. Absent on records from
+    # nodes that predate it, which the receiver treats as followers.
+    visibility: VisibilityLevel | None = None
     # Optional package artifact pointer (separate transport channel).
     package: PackagePointer | None = None
     signature: str = Field(
@@ -76,6 +81,8 @@ class CatalogRecord(BaseModel):
             payload["attestations"] = [
                 a.model_dump(mode="json") for a in self.attestations
             ]
+        if self.visibility is not None:
+            payload["visibility"] = self.visibility.value
         if self.package is not None:
             payload["package"] = self.package.model_dump(mode="json")
         return payload

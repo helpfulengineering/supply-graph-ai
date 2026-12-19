@@ -274,3 +274,38 @@ async def test_catalog_summary_agrees_with_full_index() -> None:
         await build_catalog_summary(okh_service)
     okh_service.get_provenance.assert_not_awaited()
     attestations.assert_not_awaited()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+@pytest.mark.parametrize("level", [VisibilityLevel.FOLLOWERS, VisibilityLevel.PUBLIC])
+async def test_catalog_record_carries_its_visibility_under_the_signature(level) -> None:
+    """A receiver can only mirror how a design is shared if the record says so,
+    and a relay must not be able to widen it: the field is signed (#667)."""
+    identity = generate_identity("Visibility")
+    manifest = MagicMock()
+    manifest.id = UUID(MINIMAL_MANIFEST["id"])
+    manifest.title = "Test Design"
+    manifest.version = "1.0.0"
+    manifest.version_date = None
+    manifest.to_dict.return_value = dict(MINIMAL_MANIFEST)
+
+    okh_service = AsyncMock()
+    okh_service.list.return_value = ([manifest], 1)
+    okh_service.get_provenance.return_value = None
+    okh_service.get_visibility.return_value = level
+
+    with _patch_auth_attestations():
+        record = (await build_catalog_index(okh_service, identity)).records[0]
+
+    assert record.visibility == level
+    signature = bytes.fromhex(record.signature)
+    assert identity.verify_bytes(
+        canonical_json_bytes(record.record_payload()), signature
+    )
+
+    widened = record.model_copy(update={"visibility": VisibilityLevel.PUBLIC})
+    if level != VisibilityLevel.PUBLIC:
+        assert not identity.verify_bytes(
+            canonical_json_bytes(widened.record_payload()), signature
+        )

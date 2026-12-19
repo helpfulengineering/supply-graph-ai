@@ -239,7 +239,7 @@ class _EmptyDesigns:
 
         return VisibilityLevel.FOLLOWERS
 
-    async def create(self, manifest, provenance=None, verbatim=False):
+    async def create(self, manifest, provenance=None, verbatim=False, **_ignored):
         self.created.append(manifest)
         return manifest
 
