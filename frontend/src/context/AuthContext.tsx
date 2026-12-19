@@ -22,6 +22,7 @@ import {
   type AuthenticatedUser,
 } from "../api/ohm/identity";
 import { ApiError } from "../api/ohm/client";
+import { explainRefusal } from "../features/auth/refusal";
 import {
   clearSessionHint,
   hasSessionHint,
@@ -37,6 +38,13 @@ export type AuthContextValue = {
   hasWrite: boolean;
   isLoading: boolean;
   authError: Error | null;
+  /**
+   * Why the node refused the key that was just pasted. Unlike `authFailure`
+   * this is not dismissible: it stays until the operator clears the session or
+   * saves another key, so Settings → Session never reads as if the paste was
+   * never stored (#649).
+   */
+  refusal: string | null;
   /** `origin` decides whether the session outlives the tab — see tokenStorage. */
   setToken: (token: string, origin?: SessionOrigin) => Promise<void>;
   /** How the active session began, so the UI can say why it persists. */
@@ -61,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return getToken();
   });
   const [authFailure, setAuthFailure] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const [sessionOrigin, setSessionOrigin] = useState<SessionOrigin | null>(() =>
     getSessionOrigin(),
   );
@@ -85,18 +94,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionHint(false);
       return;
     }
-    // A persisted session that has simply aged out is the common case now
-    // that self-service keys expire, and "rejected" reads as "something is
-    // wrong with you" for what is really "this ran out, as designed".
-    const expired = /expired/i.test(whoami.error.message);
+    const reason = explainRefusal(whoami.error.message);
     clearToken();
     setTokenState(null);
     setSessionOrigin(null);
-    setAuthFailure(
-      expired
-        ? "Your key expired, so you have been signed out. Sign in again, or recover your account if you no longer have it."
-        : "API key rejected. Paste a valid key in Settings.",
-    );
+    setAuthFailure(reason);
+    setRefusal(reason);
   }, [whoami.error, sessionHint]);
 
   const setToken = useCallback(
@@ -105,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setTokenState(getToken());
       setSessionOrigin(getSessionOrigin());
       setAuthFailure(null);
+      setRefusal(null);
       await queryClient.invalidateQueries({ queryKey: ["identity", "whoami"] });
     },
     [queryClient],
@@ -114,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     markSessionHint();
     setSessionHint(true);
     setAuthFailure(null);
+    setRefusal(null);
     await queryClient.invalidateQueries({ queryKey: ["identity", "whoami"] });
   }, [queryClient]);
 
@@ -125,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setTokenState(null);
     setSessionOrigin(null);
     setAuthFailure(null);
+    setRefusal(null);
     queryClient.removeQueries({ queryKey: ["identity", "whoami"] });
   }, [queryClient]);
 
@@ -163,6 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reportAuthFailure,
       clearAuthFailure: () => setAuthFailure(null),
       authFailure,
+      refusal,
       sessionOrigin,
     }),
     [
@@ -180,6 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clear,
       reportAuthFailure,
       authFailure,
+      refusal,
       sessionOrigin,
       sessionHint,
     ],

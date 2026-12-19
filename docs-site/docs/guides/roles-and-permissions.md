@@ -121,7 +121,10 @@ who may register, and granting `coordinate`.
 | You see | It means | What to do |
 |---|---|---|
 | **401** "Not signed in", or `Missing authentication token` | The request carried no valid credential | Sign in, or send your key as `Authorization: Bearer ...` |
-| **401** `Invalid authentication token` | The key is wrong, expired or revoked. A session cookie can't be used as a Bearer token | Mint a new key |
+| **401** `Invalid authentication token` | No stored key matches. The secret is wrong, or you sent a key id or the `Token (store now, shown once):` label along with it. A session cookie can't be used as a Bearer token | Paste only the secret, or mint a new key |
+| **401** `API key has been revoked` | An admin, or you, revoked this key | Mint a new key |
+| **401** `API key has expired` | Self-service keys expire | Sign in again, or recover your account |
+| **401** `Invalid authentication token format. Expected 'Bearer <token>'` or `Empty authentication token` | What arrived was not shaped like a key | Send `Authorization: Bearer <key>` with the key itself |
 | **403** "Not allowed", `This operation requires the 'write' permission` | You are signed in, and the key lacks the permission | Ask an admin, or use a key that has it |
 | **403** `This operation requires the 'admin' permission` | The action is for node admins | Ask your node's operator |
 | **403** `This operation requires the 'coordinate' permission` | The action is for coordinators and admins | Ask an admin to grant it |
