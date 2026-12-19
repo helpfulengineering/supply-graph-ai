@@ -7,6 +7,7 @@ domain information, and server status.
 
 import socket
 import time
+from urllib.parse import urlsplit
 from typing import Optional
 
 import click
@@ -58,7 +59,6 @@ async def _display_health_results(
         else:
             cli_ctx.log(f"Status: {result['status']}", "info")
             cli_ctx.log(f"Version: {result.get('version', 'Unknown')}", "info")
-            cli_ctx.log(f"Mode: {result.get('mode', 'unknown')}", "info")
             if "domains" in result:
                 cli_ctx.log(
                     f"Registered domains: {', '.join(result['domains'])}", "info"
@@ -196,50 +196,13 @@ async def health(
         if cli_ctx.is_llm_enabled():
             log_llm_usage(cli_ctx, "System health check")
 
-        async def http_health_check():
-            """Check health via HTTP API"""
-            health_url = f"{cli_ctx.config.server_url}/health"
-            cli_ctx.log(f"Checking health via HTTP API at {health_url}...", "info")
-            # Health endpoint is at root level, not under /v1
-            async with httpx.AsyncClient(timeout=cli_ctx.config.timeout) as client:
-                try:
-                    response = await client.get(health_url)
-                    response.raise_for_status()
-                    return response.json()
-                except httpx.ConnectError as e:
-                    cli_ctx.log(f"Connection error: {e}", "debug")
-                    raise
-                except Exception as e:
-                    cli_ctx.log(f"Health check error: {e}", "debug")
-                    raise
-
-        async def fallback_health_check():
-            """Fallback health check using direct services"""
-            cli_ctx.log("Using direct service health check...", "info")
-            # Ensure domains are registered
-            from .base import ensure_domains_registered
-
-            await ensure_domains_registered()
-
-            # Try to initialize services to check if they're working
-            try:
-                domains = list(DomainRegistry.get_registered_domains())
-                from ..core.version import get_version
-
-                return {
-                    "status": "ok",
-                    "domains": domains,
-                    "version": get_version(),
-                    "mode": "fallback",
-                }
-            except Exception as e:
-                return {"status": "error", "error": str(e), "mode": "fallback"}
-
-        # Execute health check with fallback
-        command = SmartCommand(cli_ctx)
-        result = await command.execute_with_fallback(
-            http_health_check, fallback_health_check
-        )
+        health_url = f"{cli_ctx.config.server_url}/health"
+        cli_ctx.log(f"Checking health via HTTP API at {health_url}...", "info")
+        # Health endpoint is at root level, not under /v1
+        async with httpx.AsyncClient(timeout=cli_ctx.config.timeout) as client:
+            response = await client.get(health_url)
+            response.raise_for_status()
+            result = response.json()
 
         # Display health results
         await _display_health_results(cli_ctx, result, output_format)
@@ -491,7 +454,12 @@ async def status(
 
 
 @system_group.command()
-@click.option("--port", default=8001, help="Port to check")
+@click.option(
+    "--port",
+    default=None,
+    type=int,
+    help="Port to check (default: the port in --server-url)",
+)
 @click.option("--timeout", default=5, help="Connection timeout in seconds")
 @standard_cli_command(
     help_text="""
@@ -560,11 +528,9 @@ def ping(
         if cli_ctx.is_llm_enabled():
             log_llm_usage(cli_ctx, "Server ping")
 
-        server_host = (
-            cli_ctx.config.server_url.replace("http://", "")
-            .replace("https://", "")
-            .split(":")[0]
-        )
+        url = urlsplit(cli_ctx.config.server_url)
+        server_host = url.hostname
+        port = port or url.port or (443 if url.scheme == "https" else 80)
 
         cli_ctx.log(f"Pinging {server_host}:{port}...", "info")
 
@@ -607,6 +573,9 @@ def ping(
     except Exception as e:
         cli_ctx.log(f"Ping failed: {str(e)}", "error")
         raise
+
+    if result != 0:
+        ctx.exit(1)
 
 
 @system_group.command()
