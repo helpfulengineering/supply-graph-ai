@@ -842,6 +842,7 @@ async def download_file(
     output: str,
     verbose: bool,
     output_format: str,
+    **_llm_options: Any,
 ):
     """Download a design/manufacturing file for an OKH manifest."""
     from urllib.parse import quote
@@ -1981,6 +1982,7 @@ async def generate_jobs_submit(
     no_clone: bool,
     verbose: bool,
     output_format: str,
+    **_llm_options: Any,
 ):
     """Submit URLs for async OKH generation."""
     cli_ctx = ctx.obj
@@ -2015,6 +2017,7 @@ async def generate_jobs_status(
     job_id: str,
     verbose: bool,
     output_format: str,
+    **_llm_options: Any,
 ):
     """Poll job status once."""
     cli_ctx = ctx.obj
@@ -2050,6 +2053,7 @@ async def generate_jobs_events(
     since: int,
     verbose: bool,
     output_format: str,
+    **_llm_options: Any,
 ):
     """Read the run's stage log.
 
@@ -2098,6 +2102,7 @@ async def generate_jobs_wait(
     timeout: float,
     verbose: bool,
     output_format: str,
+    **_llm_options: Any,
 ):
     """Block until the job finishes."""
     import asyncio as _asyncio

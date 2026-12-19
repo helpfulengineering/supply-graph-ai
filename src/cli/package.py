@@ -24,6 +24,7 @@ from ..core.services.storage_service import StorageService
 from .base import (
     CLIContext,
     SmartCommand,
+    auth_headers,
     create_llm_request_data,
     format_llm_output,
     log_llm_usage,
@@ -800,6 +801,7 @@ async def describe(
     version_parts: tuple,
     verbose: bool,
     output_format: str,
+    **_llm_options: Any,
 ):
     """Show detailed information about a built package."""
     version = _cli_version_from_parts(version_parts)
@@ -1690,6 +1692,7 @@ async def download_zip(
     output: str,
     verbose: bool,
     output_format: str,
+    **_llm_options: Any,
 ):
     """Download selected packages as ohm-packages.zip."""
     import httpx
@@ -1717,6 +1720,7 @@ async def download_zip(
         base_url=base_url,
         timeout=cli_ctx.api_client.config.timeout,
         follow_redirects=True,
+        headers=auth_headers(),
     ) as client:
         response = await client.post("/api/package/download-zip", json={"items": items})
         if response.status_code >= 400:
