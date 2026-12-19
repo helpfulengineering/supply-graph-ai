@@ -53,6 +53,9 @@ INSTALLER="${OHM_CHECK_INSTALLER:-${HERE}/install.sh}"
 WORK=$(mktemp -d)
 DATA="${WORK}/data"
 INSTALL_LOG="${WORK}/install.log"
+# The installer keeps the node's secrets in a file of its own; keep this node's in
+# the scratch directory, not the real home of whoever runs the check.
+export OHM_SECRETS_FILE="${WORK}/secrets.env"
 mkdir -p "$DATA"
 
 failures=0
@@ -296,6 +299,38 @@ else
         && pass "the identity survives recreating the API container" \
         || fail "the identity survives recreating the API container" \
             "GET /v1/api/identity/identities/${DID} -> HTTP ${code} after recreate"
+fi
+
+# 10. Reinstalling, the only way to upgrade: the installer refuses while the
+#     containers exist, so remove them and run it again over the same data. The
+#     node has to come back as the same node. Fresh secrets would orphan
+#     everything encrypted with the old ones, and the node would start anyway,
+#     on local disk, and look fine (#665).
+docker rm -f "$API" "$WEB" >/dev/null 2>&1
+REINSTALL_LOG="${WORK}/reinstall.log"
+OHM_IMAGE_REPO="localhost:${REG_PORT}/ohm-api" \
+OHM_FRONTEND_REPO="localhost:${REG_PORT}/ohm-web" \
+OHM_VERSION="$VERSION" \
+OHM_DATA_DIR="$DATA" \
+OHM_NAME="$NAME" \
+OHM_PORT="$PORT" \
+OHM_API_PORT="$API_PORT" \
+    sh "$INSTALLER" >"$REINSTALL_LOG" 2>&1
+reinstall_status=$?
+KEY2=$(sed -n 's/^ *Admin key *\(ohm_[a-f0-9]*\).*/\1/p' "$REINSTALL_LOG" | head -n 1)
+if [ "$reinstall_status" -ne 0 ]; then
+    fail "a reinstall over the same data succeeds" "exit status ${reinstall_status}"
+    cat "$REINSTALL_LOG"
+elif [ "$KEY2" != "$KEY" ]; then
+    fail "a reinstall keeps the node's admin key" \
+        "the first install printed ${KEY}; the second printed ${KEY2:-nothing}"
+else
+    pass "a reinstall keeps the node's admin key"
+    code=$(http_code -H "Authorization: Bearer ${KEY}" "http://localhost:${PORT}/v1/api/identity/identities/${DID}")
+    [ "$code" = "200" ] \
+        && pass "the old key still reads the identity minted before the reinstall" \
+        || fail "the old key still reads the identity minted before the reinstall" \
+            "GET /v1/api/identity/identities/${DID} -> HTTP ${code} after reinstall"
 fi
 
 # --- Verdict -------------------------------------------------------------------

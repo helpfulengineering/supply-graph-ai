@@ -50,7 +50,7 @@ Installation and configuration are two steps, deliberately. The installer
 finishes at a healthy node running on local storage; everything that needs a
 decision happens afterwards, in the running node.
 
-It prints a URL and an admin key. **Save the key — it is shown once.**
+It prints a URL and an admin key, and saves the key and the node's encryption secrets in `~/.ohm/<name>-secrets.env`. Keep that file with your backups.
 
 1. Open the URL, go to `/settings/session`, and paste the key.
 2. Go to `/settings/storage` to point the node at real storage, if you want to.
