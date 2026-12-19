@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-18
+
+### Changed
+
+- The public docs are reorganised by job (a landing-page router, six task tabs with hub pages) and gain eight operator guides: connecting to other nodes, curated lists, asking workshops for a quote, roles and permissions, security modes, upgrading and backing up a node, troubleshooting, and the `ohm` CLI (#668). Several document current defects, tracked in #663 to #667. A docs-status test (R10) now requires each tab hub to link every page in its tab.
+
+### Fixed
+
+- Generating an OKH manifest from a GitHub URL now reads the repository's README (#662). A function-local `import base64` made the earlier README decode raise `UnboundLocalError`, which a bare `except` swallowed, so the README was silently dropped from every GitHub-sourced generation. Surfaced by ruff 0.17's F823 once CI could install dependencies again.
+- Importing from GitHub no longer invents a project when the GitHub API call fails (#663). It used to fill in a placeholder description, an MIT licence, a "Mock Project" README and a LICENSE file and report success; now the import fails with the reason (rate limit, token rejected, repository not found, or GitHub unreachable). Designs imported by earlier versions while GitHub was refusing requests may carry that placeholder data.
+- The `ohm` CLI now sends `OHM_API_KEY` as a bearer token with every request to the node's API (#664). Before, only `identity` and `federation lists` did, so `okh`, `okw`, `match`, `storage` and the other commands were refused with `401 Missing authentication token` by any node that needs a key for writes, which includes every node made by the installer. One `auth_headers()` helper replaces the two private copies in `identity` and `federation`.
+- `/health` no longer reports `ok` when a saved storage configuration exists but cannot be used (#665). When the saved settings can't be decrypted (the encryption secrets changed), are unreadable, or have an unknown schema, the node still starts on its environment's storage as before, but `/health` now answers `"status": "degraded"` with the reason in `storage.config_error`. It stays HTTP 200, so container health checks and the installer are unaffected.
+- The installer now keeps the secrets it mints and reuses them on a reinstall (#665). The admin key and the encryption pair are saved in `~/.ohm/<name>-secrets.env` (0600, outside the mounted data directory; `OHM_SECRETS_FILE` moves it), so removing the containers and running `install.sh` again brings back the same node, with its saved storage settings still readable. It refuses to mint a new pair over a data directory that holds saved storage settings and has no secrets file (a node installed by an older installer): pass the pair it already runs on once, as `OHM_ENCRYPTION_SALT`, `OHM_ENCRYPTION_PASSWORD` and `API_KEYS`.
+- `ohm system health` now reports on the node it is pointed at (#666). With the node unreachable it fails instead of falling back to checking itself and printing "System is healthy". `ohm system ping` now takes its host and port from `--server-url` (the scheme's default port when the URL has none; `--port` still overrides) and exits non-zero when it cannot connect.
+- Designs pulled from a federated peer are now owned by the node's root account and shared the way their publisher shares them, instead of being stored private with no owner (#667). The signed catalogue record gains a `visibility` field (`followers` or `public`), so a pulled design shows up in **Designs** and can be managed with the node's root admin key. Records from nodes that predate the field are stored as `followers`. Designs pulled by earlier versions stay private and unowned.
+- The sign-in, register and recover forms now show the server's reason for a refusal ("Username or password is incorrect", "That invite has expired.", "That recovery code is not valid", "Too many attempts…") instead of "This action needs an API key" (#669). The generic 401/403 wording is written for requests that carry a key, and these three routes are unauthenticated, so it sent people looking for an API key problem that did not exist.
+- Settings → LLM: the Runtime panel now refreshes after you save a key, make a provider active, or delete one, and is no longer kept in the browser's persisted cache (#670). Before, it showed the old model as unhealthy next to a stored record of the new one, for up to an hour and across page reloads, so an operator who had fixed a bad model could not tell the fix had worked.
+- Settings → LLM can now change the model without re-entering the API key (#680). New `PATCH /api/llm/credentials/{provider}` (`{"model": ...}`) keeps the stored key and applies the model to the running service; the form pre-fills the model from the stored credential and offers **Save model** when only the model changed. Also fixed: activating a stored provider ("Make active", `ohm llm providers set`) and the **Test** button used the service default model instead of the stored one; `ohm llm providers set --model` printed the model but never saved it; and re-saving a key with a blank model field erased the stored model.
+
+### Security
+
+- Frontend lockfile updated for three advisories that were failing the dependency audit on `main` (#650): `react-router` 7.18.3 → 7.18.8 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj, GHSA-mjj8-rxh9-q8f5), `ws` 8.21.3 → 8.23.4 (GHSA-37g9-w4hg-h9qr), and `semver` 7.8.5 → 7.8.6 (GHSA-rfgr-cjwv-66j6). Lockfile only, within the ranges already in `package.json`; no direct dependency changed.
+
 ## [0.16.0] - 2026-11-17
 
 ### Added
