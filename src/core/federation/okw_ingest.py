@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from ..models.account import ROOT_ACCOUNT_ID
+from ..models.visibility import VisibilityLevel
 from ..utils.logging import get_logger
 from .catalog import manifest_content_hash
 from .identity import canonical_json_bytes, did_to_public_key
@@ -81,14 +83,31 @@ async def verify_and_store_okw(
             reason=reason,
         )
 
-    # create() stamps private visibility by default; provenance marks the peer so
-    # the UI can show a "synced — edits stay local" banner.
+    # The publisher signed the visibility it gave this facility; an unrecognised
+    # one is refused rather than guessed at.
+    try:
+        visibility = VisibilityLevel(record.catalog_record.visibility)
+    except ValueError as exc:
+        raise OkwIngestError(
+            f"unknown visibility {record.catalog_record.visibility!r}"
+        ) from exc
+
+    # Provenance marks the peer so the UI can show a "synced — edits stay local"
+    # banner. The copy is this node's to manage: owned by its root account (the one
+    # admin keys act as; an unowned record can be edited by no one) and shared as
+    # the publisher shares it (stored private, it would vanish from every list but
+    # the owner's).
     from ..models.provenance import Credit, RecordProvenance
 
     provenance = RecordProvenance(
         authored_by=[Credit(subject_did=publisher_did, role="synced_from")],
         published_by=publisher_did,
     )
-    await okw_service.create(record.facility, provenance=provenance)
+    await okw_service.create(
+        record.facility,
+        created_by=str(ROOT_ACCOUNT_ID),
+        provenance=provenance,
+        visibility=visibility,
+    )
     logger.info(f"Ingested federated OKW {facility_id} from {publisher_did}")
     return OkwIngestResult(action="stored", content_hash=content_hash)
