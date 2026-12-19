@@ -95,26 +95,26 @@ in [federation](federation.md#when-it-does-not-work).
 
 ## Importing from GitHub
 
-**A design imported from GitHub has the description `Mock repository description`,
-a README that begins `# Mock Project`, or an MIT licence you didn't expect.**
+**The import fails with `Could not read <owner>/<repo> on GitHub: <reason>`.**
 
-The importer asked the GitHub API for the repository, the request failed, and it
-carried on with placeholder data instead of stopping. As far as we can tell,
-nothing in the result says so. The trace we found is a line in the node's log:
+The importer asked the GitHub API for the repository and it refused. The reason is in
+the message: rate limit or access refused (403), token rejected (401), repository not
+found or private (404), or GitHub couldn't be reached.
 
-```text
-GitHub API failed (<reason>), using fallback data
-```
-
-Don't publish a design that came from that import. Check the licence and the
-description of anything imported when GitHub may have been unreachable.
-
-The common reason is GitHub's rate limit. Without a token, GitHub allows 60 requests
+The common one is GitHub's rate limit. Without a token, GitHub allows 60 requests
 an hour, which doesn't last long. Set
 `GITHUB_TOKEN` on the node (the limit becomes 5,000 an hour), restart it, and import
 again. The node logs `GitHub authentication not found - using 60 requests/hour rate
 limit` at startup when it has none. For the rest of the import route, see
 [Import from a URL](import-from-a-url.md).
+
+**A design imported from GitHub has the description `Mock repository description`,
+a README that begins `# Mock Project`, or an MIT licence you didn't expect.**
+
+Earlier versions answered a failed GitHub request with placeholder data and reported
+the import as a success, so a design imported then may carry it. Check the licence
+and the description of anything imported before this was fixed, and import it again
+if they are wrong. Don't publish it as it is.
 
 ## Something else
 
