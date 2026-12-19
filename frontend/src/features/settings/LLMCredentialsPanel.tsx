@@ -6,6 +6,7 @@ import {
   listLLMCredentials,
   setActiveLLMProvider,
   testLLMCredential,
+  updateLLMCredentialModel,
   upsertLLMCredential,
   LLM_PROVIDERS,
 } from "../../api/ohm/llm";
@@ -23,7 +24,10 @@ export function LLMCredentialsPanel() {
   const { reportAuthFailure } = useAuth();
   const [provider, setProvider] = useState<string>("anthropic");
   const [apiKey, setApiKey] = useState("");
-  const [model, setModel] = useState("");
+  // null = untouched, so the field shows the stored model. Held as an edit and
+  // not copied into state, so it follows the credential when the provider
+  // changes or a save refreshes the list.
+  const [modelEdit, setModelEdit] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const credentials = useQuery({
@@ -39,6 +43,18 @@ export function LLMCredentialsPanel() {
     void queryClient.invalidateQueries({ queryKey: ["llm"] });
   };
 
+  const stored = credentials.data?.find((c) => c.provider === provider);
+  const storedModel = stored?.model ?? "";
+  const model = modelEdit ?? storedModel;
+  const hasKey = apiKey.trim() !== "";
+  // Changing only the model needs a key that is stored and can be read: there
+  // is nothing to keep otherwise.
+  const modelOnly =
+    !hasKey &&
+    !!stored?.readable &&
+    model.trim() !== "" &&
+    model.trim() !== storedModel;
+
   const upsert = useMutation({
     mutationFn: () =>
       upsertLLMCredential(provider, {
@@ -48,6 +64,7 @@ export function LLMCredentialsPanel() {
       }),
     onSuccess: (status) => {
       setApiKey("");
+      setModelEdit(null);
       setMessage(
         `Saved ${status.provider} (${status.masked_key}) and activated.`,
       );
@@ -57,6 +74,21 @@ export function LLMCredentialsPanel() {
       reportAuthFailure(err);
       setMessage(
         err instanceof Error ? err.message : "Failed to save credential",
+      );
+    },
+  });
+
+  const changeModel = useMutation({
+    mutationFn: () => updateLLMCredentialModel(provider, model.trim()),
+    onSuccess: (status) => {
+      setModelEdit(null);
+      setMessage(`Model for ${status.provider} set to ${status.model}.`);
+      invalidate();
+    },
+    onError: (err) => {
+      reportAuthFailure(err);
+      setMessage(
+        err instanceof Error ? err.message : "Failed to change the model",
       );
     },
   });
@@ -128,7 +160,10 @@ export function LLMCredentialsPanel() {
             <span className="font-medium text-foreground">Provider</span>
             <select
               value={provider}
-              onChange={(e) => setProvider(e.target.value)}
+              onChange={(e) => {
+                setProvider(e.target.value);
+                setModelEdit(null);
+              }}
               className={`${FIELD} mt-1 w-full`}
             >
               {LLM_PROVIDERS.map((p) => (
@@ -144,7 +179,7 @@ export function LLMCredentialsPanel() {
             </span>
             <input
               value={model}
-              onChange={(e) => setModel(e.target.value)}
+              onChange={(e) => setModelEdit(e.target.value)}
               placeholder="claude-sonnet-4-5-20250929"
               className={`${FIELD} mt-1 w-full`}
             />
@@ -160,13 +195,25 @@ export function LLMCredentialsPanel() {
             />
           </label>
         </div>
+        {stored?.readable && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            A key is stored for {provider}. Leave the API key blank to keep it
+            and change only the model.
+          </p>
+        )}
         <button
           type="button"
-          disabled={!apiKey.trim() || upsert.isPending}
-          onClick={() => upsert.mutate()}
+          disabled={
+            (!hasKey && !modelOnly) || upsert.isPending || changeModel.isPending
+          }
+          onClick={() => (hasKey ? upsert.mutate() : changeModel.mutate())}
           className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-on-accent hover:bg-primary disabled:opacity-60"
         >
-          {upsert.isPending ? "Saving…" : "Save and activate"}
+          {upsert.isPending || changeModel.isPending
+            ? "Saving…"
+            : hasKey
+              ? "Save and activate"
+              : "Save model"}
         </button>
       </section>
 

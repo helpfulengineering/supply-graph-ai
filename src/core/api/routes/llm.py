@@ -29,7 +29,7 @@ from ..decorators import api_endpoint
 from ..dependencies import require_admin_strict
 from ..error_handlers import create_error_response
 from ..models.base import SuccessResponse
-from ..models.llm.request import LLMCredentialUpsert
+from ..models.llm.request import LLMCredentialModelUpdate, LLMCredentialUpsert
 from ..models.llm.response import (
     LLMCredentialListResponse,
     LLMCredentialStatus,
@@ -384,6 +384,64 @@ async def upsert_llm_credential(
     raise HTTPException(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         detail="Credential stored but status could not be read back",
+    )
+
+
+@router.patch(
+    "/credentials/{provider}",
+    response_model=LLMCredentialStatus,
+    summary="Change the model a stored LLM credential uses",
+)
+async def update_llm_credential_model(
+    payload: LLMCredentialModelUpdate,
+    provider: str = Path(..., description="Provider name, e.g. anthropic"),
+    _admin: AuthenticatedUser = Depends(require_admin_strict),
+    store: LLMCredentialStore = Depends(get_llm_credential_store),
+    llm_service: LLMService = Depends(get_llm_service),
+) -> LLMCredentialStatus:
+    """Change the model, keeping the stored key.
+
+    The key is never shown again after it is saved, so changing only the model
+    cannot ask for it. The new model is applied to the running service in this
+    process; other workers and replicas load stored credentials at startup, so
+    they pick the change up on their next restart. Whether the provider is the
+    active one is left as it was.
+    """
+    provider_enum = _parse_provider(provider)
+    try:
+        stored = await store.load(provider_enum)
+    except CredentialUnreadableError as exc:
+        # 409, as for Test: the credential is there, but this node can no longer
+        # decrypt it, and only re-saving the key fixes that.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+        ) from exc
+    if not stored:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No stored credential for provider {provider}. Save a key first.",
+        )
+
+    await store.set_model(provider_enum, payload.model)
+    applied = await apply_stored_credential(
+        llm_service,
+        store,
+        provider_enum,
+        model=payload.model,
+        set_active=await store.get_active() == provider_enum,
+    )
+    if not applied:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Model saved but could not be applied to the running LLM service",
+        )
+
+    for status_row in await store.list_status():
+        if status_row["provider"] == provider_enum.value:
+            return LLMCredentialStatus(**status_row)
+    raise HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="Model saved but status could not be read back",
     )
 
 

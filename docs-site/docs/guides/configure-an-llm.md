@@ -125,6 +125,43 @@ decision is never invisible. Ollama is only ever considered here if you have set
 its base URL, and it is tried last — a node with both a cloud key and a local
 model keeps using the cloud one.
 
+## Changing the model
+
+The stored key is never shown again, so changing the model does not ask for it.
+
+In **Settings → LLM providers** the **Model** field shows the model stored for
+the selected provider. Edit it, leave **API key** blank, and choose **Save
+model**. The key stays as it was, and whether the provider is the active one does
+not change. To rotate the key as well, fill in both. The model field is
+pre-filled, so saving a new key keeps the model you had.
+
+From the command line:
+
+```bash
+ohm llm providers set anthropic --model <model-name>
+```
+
+This saves the model with the credential, then makes that provider active, as
+`set` always does. It reads and writes the node's credential store directly, so
+run it where it can reach that storage.
+
+Over the API, an admin sends `PATCH /v1/api/llm/credentials/{provider}` with
+`{"model": "<model-name>"}`. It answers `404` when nothing is stored for the
+provider, and `409` when the stored key cannot be decrypted (save the key
+again).
+
+**Which processes see it.** The change is applied to the running service in the
+process that handled the request. Other API workers, other replicas and the
+Celery worker load stored credentials when they start, so they use the new model
+after their next restart. The same is true of saving a key. If **Runtime** still
+shows the old model after a hard reload, restart the node's processes.
+
+A model name is saved as typed; nothing checks it at save time. For Anthropic,
+the health check behind **Runtime** and the **Test** button sends a one-token
+request with the configured model, so a name the provider rejects (a retired or
+misspelled model, for instance) shows as unhealthy. Check one of them after a
+change.
+
 ## Turning it off without deleting anything
 
 ```bash
@@ -297,6 +334,7 @@ only the first generation after a worker start used the LLM. See the changelog.)
 | Settings shows a provider as active, but generated designs still say "generated without an LLM" | A stale `LLM_DEFAULT_PROVIDER` naming a provider you have no key for. An explicit choice is tried alone, so it does not fall back. Clear the variable, or make the same provider active in Settings |
 | …and `LLM_DEFAULT_PROVIDER` is unset | With `JOBS_ENABLED=true` generation runs in the **Celery worker**, not the API. Ask that container: `python scripts/diagnose_llm.py`, and read its log during a real generation |
 | The first generation after a worker restart uses the LLM, later ones do not | Fixed in the release following 0.12.1. Before it, each task closed the event loop its cached clients belonged to, so every job after the first read nothing and reported `not_configured` |
+| Settings shows the new model, but **Runtime** still shows the old one, unhealthy | The process that answered has not loaded the change. A save or model change reaches the process that handled it at once; other workers, replicas and the Celery worker pick it up when they restart. Restart them, then reload the page (see [Changing the model](#changing-the-model)) |
 | `llm_status: failed` | Key rejected, or provider unreachable. For ollama, check the base URL and that the model is pulled |
 | Generation returns 401 | `GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM` is on and a provider is configured — authenticate, or pass `no_llm=true` |
 | Node will not start in production | `OHM_ENCRYPTION_SALT` / `OHM_ENCRYPTION_PASSWORD` are missing |

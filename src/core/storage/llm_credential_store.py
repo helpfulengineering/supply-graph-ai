@@ -126,6 +126,9 @@ class LLMCredentialStore:
             "masked_key": mask_api_key(api_key),
             "model": model,
         }
+        await self._write(provider, payload)
+
+    async def _write(self, provider: LLMProvider, payload: Dict[str, Any]) -> None:
         await self.storage_service.manager.put_object(
             key=self._storage_key(provider),
             data=json.dumps(payload).encode("utf-8"),
@@ -135,6 +138,36 @@ class LLMCredentialStore:
                 "provider": provider.value,
             },
         )
+
+    async def _read(self, provider: LLMProvider) -> Optional[Dict[str, Any]]:
+        """The stored object for a provider, or None if absent or unparseable."""
+        try:
+            data = await self.storage_service.manager.get_object(
+                self._storage_key(provider)
+            )
+            return json.loads(data.decode("utf-8"))
+        except Exception:  # noqa: BLE001 — absent and unreadable both mean "none"
+            return None
+
+    async def model_for(self, provider: LLMProvider) -> Optional[str]:
+        """The model a stored credential names, or None if it names none."""
+        payload = await self._read(provider)
+        return (payload or {}).get("model") or None
+
+    async def set_model(self, provider: LLMProvider, model: str) -> bool:
+        """Change which model a stored credential names, leaving its key alone.
+
+        The key is never shown again after it is saved, so changing the model
+        cannot require it. Only the plaintext ``model`` field is rewritten; the
+        ciphertext is carried over untouched. Returns False, and writes
+        nothing, when no credential is stored.
+        """
+        payload = await self._read(provider)
+        if not payload or not payload.get("encrypted"):
+            return False
+        payload["model"] = model
+        await self._write(provider, payload)
+        return True
 
     async def load(
         self,

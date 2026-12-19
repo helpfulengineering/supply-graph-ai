@@ -1,8 +1,8 @@
 """Request models for LLM credential management."""
 
-from typing import Optional
+from typing import Annotated, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 
 class LLMCredentialUpsert(BaseModel):
@@ -15,4 +15,12 @@ class LLMCredentialUpsert(BaseModel):
     activate: bool = Field(
         True,
         description="When true, hot-swap into the running LLM service as the active provider",
+    )
+
+
+class LLMCredentialModelUpdate(BaseModel):
+    """Change which model a stored credential uses, keeping its key."""
+
+    model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = (
+        Field(..., description="Model name to use for this provider")
     )

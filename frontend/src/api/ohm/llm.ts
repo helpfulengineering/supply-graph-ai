@@ -77,6 +77,25 @@ export async function upsertLLMCredential(
 }
 
 /**
+ * Change the model a stored credential uses, keeping its key.
+ *
+ * The key is never shown again after it is saved, so changing only the model
+ * cannot ask for it (#680).
+ */
+export async function updateLLMCredentialModel(
+  provider: string,
+  model: string,
+): Promise<LLMCredentialStatus> {
+  const { data, error, response } = await apiClient.PATCH(
+    "/api/llm/credentials/{provider}",
+    { params: { path: { provider } }, body: { model } },
+  );
+  if (error || !response.ok || !data)
+    fail(error, response, "Failed to change the model");
+  return data;
+}
+
+/**
  * Make a stored provider the active one, without re-entering its key.
  *
  * The node records the choice, so it survives a restart and is the same answer
