@@ -26,7 +26,7 @@ import json
 import os
 import stat
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from ...config.llm_config import CredentialManager
 from ..storage.base import StorageConfig
@@ -113,39 +113,28 @@ def save_config(config: StorageConfig) -> Path:
     return path
 
 
-def load_config() -> Optional[StorageConfig]:
-    """The persisted configuration, or ``None`` when there is not one.
+def _read() -> Tuple[Optional[StorageConfig], Optional[str]]:
+    """``(config, None)`` when usable or absent; ``(None, why)`` when a file is
+    there that cannot be used.
 
-    Never raises. This is called at boot before storage is configured, and a
-    corrupt or unreadable file must not stop the process from starting on its
-    environment configuration — a node that will not boot is worse than one
-    running on the settings it was deployed with. The reason is logged.
+    One reader for both answers, so what boot skips and what ``/health`` reports
+    cannot drift apart.
     """
     path = config_path()
     if not path.exists():
-        return None
+        return None, None
 
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        logger.error(
-            "Ignoring unreadable storage configuration at %s: %s. "
-            "Falling back to the environment.",
-            path,
-            exc,
-        )
-        return None
+        return None, f"Unreadable storage configuration at {path}: {exc}"
 
     version = payload.get("schema_version")
     if version != SCHEMA_VERSION:
-        logger.error(
-            "Ignoring storage configuration at %s: schema_version %r, expected "
-            "%r. Falling back to the environment.",
-            path,
-            version,
-            SCHEMA_VERSION,
+        return None, (
+            f"Storage configuration at {path} has schema_version {version!r}, "
+            f"expected {SCHEMA_VERSION!r}"
         )
-        return None
 
     try:
         manager = _credential_manager()
@@ -154,21 +143,46 @@ def load_config() -> Optional[StorageConfig]:
             for name, value in (payload.get("credentials") or {}).items()
         }
     except Exception as exc:  # noqa: BLE001 — boot must not depend on this
-        logger.error(
-            "Could not decrypt storage credentials at %s: %s. The encryption "
-            "material has probably changed. Falling back to the environment.",
-            path,
-            exc,
+        return None, (
+            f"Could not decrypt storage credentials at {path}: {exc}. The "
+            "encryption material has probably changed"
         )
-        return None
 
-    return StorageConfig(
-        provider=payload.get("provider", "local"),
-        bucket_name=payload.get("bucket_name") or "storage",
-        region=payload.get("region"),
-        credentials=credentials,
-        endpoint_url=payload.get("endpoint_url"),
+    return (
+        StorageConfig(
+            provider=payload.get("provider", "local"),
+            bucket_name=payload.get("bucket_name") or "storage",
+            region=payload.get("region"),
+            credentials=credentials,
+            endpoint_url=payload.get("endpoint_url"),
+        ),
+        None,
     )
+
+
+def load_config() -> Optional[StorageConfig]:
+    """The persisted configuration, or ``None`` when there is not one.
+
+    Never raises. This is called at boot before storage is configured, and a
+    corrupt or unreadable file must not stop the process from starting on its
+    environment configuration — a node that will not boot is worse than one
+    running on the settings it was deployed with. The reason is logged, and
+    :func:`saved_config_problem` reports it to ``/health``.
+    """
+    config, problem = _read()
+    if problem:
+        logger.error("%s. Falling back to the environment.", problem)
+    return config
+
+
+def saved_config_problem() -> Optional[str]:
+    """Why a saved configuration exists but cannot be used, or ``None``.
+
+    ``None`` means there is no file, or it is usable. A node that is falling back
+    to the environment *because* its saved configuration is unusable is not the
+    same as one that never had one, and must not look like it (#665).
+    """
+    return _read()[1]
 
 
 def clear_config() -> bool:

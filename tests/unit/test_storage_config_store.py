@@ -21,6 +21,7 @@ from src.core.services.storage_config_store import (
     config_path,
     load_config,
     save_config,
+    saved_config_problem,
 )
 from src.core.storage.base import StorageConfig
 
@@ -163,3 +164,62 @@ def test_clear_removes_the_file():
     assert clear_config() is True
     assert load_config() is None
     assert clear_config() is False
+
+
+# A saved configuration that cannot be used must be *reported*, not just skipped
+# (#665): boot falls back to the environment on purpose, but the environment's
+# default is local disk, so a node whose data is in Azure answered healthy over
+# an empty disk and said nothing.
+
+
+def test_no_problem_when_nothing_is_saved():
+    assert saved_config_problem() is None
+
+
+def test_no_problem_when_the_saved_configuration_is_usable():
+    save_config(
+        StorageConfig(
+            provider="azure_blob",
+            bucket_name="production",
+            credentials={"account_key": "secret-value"},
+        )
+    )
+
+    assert saved_config_problem() is None
+
+
+def test_rotated_encryption_material_is_reported_with_the_path(monkeypatch):
+    save_config(
+        StorageConfig(
+            provider="azure_blob",
+            bucket_name="production",
+            credentials={"account_key": "secret-value"},
+        )
+    )
+    monkeypatch.setenv("OHM_ENCRYPTION_PASSWORD", "a-different-password")
+
+    problem = saved_config_problem()
+
+    assert problem is not None
+    assert "decrypt" in problem
+    assert str(config_path()) in problem
+    assert load_config() is None  # boot still falls back; it just isn't silent
+
+
+def test_a_corrupt_file_is_reported():
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("{ this is not json", encoding="utf-8")
+
+    assert "unreadable" in saved_config_problem().lower()
+
+
+def test_a_future_schema_is_reported():
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"schema_version": SCHEMA_VERSION + 1, "provider": "gcs"}),
+        encoding="utf-8",
+    )
+
+    assert "schema_version" in saved_config_problem()

@@ -62,12 +62,13 @@ What happens when the encryption pair changes depends on what you had stored:
 |---|---|
 | Local storage, no LLM key | Nothing. Neither is encrypted, so nothing is lost. |
 | An LLM provider key | The node reports that stored credential as one it can't decrypt. Add the key again in Settings. |
-| **Cloud storage** | The node can't read the saved credentials, logs `Could not decrypt storage credentials … Falling back to the environment`, and **starts anyway, healthy, on whatever storage its environment names**, which is local disk. Your data isn't gone. It is in the bucket, and the node isn't looking at it. |
+| **Cloud storage** | The node can't read the saved credentials, logs `Could not decrypt storage credentials … Falling back to the environment`, and **starts anyway on whatever storage its environment names**, which is local disk. `/health` reports `"status": "degraded"` with the reason in `storage.config_error`. Your data isn't gone. It is in the bucket, and the node isn't looking at it. |
 
-The last row is the dangerous one, because nothing looks wrong. Anything created
-while the node is in that state is written to local disk, not to your bucket, and
-you then have data in two places. If you see that log line, stop creating things,
-and put the node back on your bucket (see [if the secrets are lost](#if-the-secrets-are-lost)).
+The last row is the dangerous one. The node still answers, so it is easy to carry on.
+Anything created while the node is in that state is written to local disk, not to
+your bucket, and you then have data in two places. If `/health` says `degraded` or
+you see that log line, stop creating things, and put the node back on your bucket
+(see [if the secrets are lost](#if-the-secrets-are-lost)).
 
 ### Where yours are
 
@@ -223,11 +224,13 @@ Check three things before you trust it.
    provider and container and gives object counts under `okh/` and `okw/`.
    **Compare those counts with what you saw before the upgrade.** A count that
    dropped to zero on a node that had data means it is looking at the wrong place.
-   `restart_required` inside that block should be `false`.
+   `restart_required` inside that block should be `false`, and `status` should be
+   `ok`. `degraded` means the saved storage settings can't be used; the reason is in
+   `storage.config_error`.
 2. **It started from your saved settings.** `docker logs ohm-api` should contain
    `Using persisted storage configuration (provider=…)` for a node you've switched
-   to cloud storage. If you see `Could not decrypt storage credentials` instead,
-   go to [if the secrets are lost](#if-the-secrets-are-lost).
+   to cloud storage. If you see `Could not decrypt storage credentials` instead
+   (`/health` says `degraded`), go to [if the secrets are lost](#if-the-secrets-are-lost).
 3. **It's ready.** `http://localhost:8001/health/readiness` reports `ready` once
    storage and the matching service are up. The first start after an upgrade can
    take a while.

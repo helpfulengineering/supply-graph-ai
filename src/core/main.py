@@ -329,6 +329,8 @@ async def health_check():
     """Health check endpoint with a storage-config fingerprint.
 
     Always returns 200 when the process is up (suitable as a liveness probe).
+    ``status`` is ``degraded`` when a saved storage configuration exists but
+    cannot be used, with the reason in ``storage.config_error``.
     Also reports the resolved storage target (provider / account / container) and
     object counts under ``okh/``/``okw/`` so config/data drift is visible from a
     public endpoint and can be asserted by the deploy gate. The fingerprint is
@@ -361,6 +363,20 @@ async def health_check():
         from .services.storage_reconfigure import restart_pending_info
 
         result["storage"]["restart_required"] = restart_pending_info().pending
+    except Exception:
+        pass
+
+    # A saved configuration that can't be used (#665): boot fell back to the
+    # environment, whose default is local disk, so "ok" here would describe an
+    # empty node over data that is somewhere else. Still 200 — this is the
+    # liveness probe — but the body says so.
+    try:
+        from .services.storage_config_store import saved_config_problem
+
+        problem = saved_config_problem()
+        if problem:
+            result["status"] = "degraded"
+            result["storage"]["config_error"] = problem
     except Exception:
         pass
     return result
