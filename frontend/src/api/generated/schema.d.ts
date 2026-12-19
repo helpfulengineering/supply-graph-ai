@@ -2555,7 +2555,17 @@ export interface paths {
         delete: operations["delete_llm_credential_api_llm_credentials__provider__delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the model a stored LLM credential uses
+         * @description Change the model, keeping the stored key.
+         *
+         *     The key is never shown again after it is saved, so changing only the model
+         *     cannot ask for it. The new model is applied to the running service in this
+         *     process; other workers and replicas load stored credentials at startup, so
+         *     they pick the change up on their next restart. Whether the provider is the
+         *     active one is left as it was.
+         */
+        patch: operations["update_llm_credential_model_api_llm_credentials__provider__patch"];
         trace?: never;
     };
     "/api/llm/active/{provider}": {
@@ -4970,6 +4980,7 @@ export interface components {
             provenance?: components["schemas"]["RecordProvenance"] | null;
             /** Attestations */
             attestations?: components["schemas"]["Attestation"][] | null;
+            visibility?: components["schemas"]["VisibilityLevel"] | null;
             package?: components["schemas"]["PackagePointer"] | null;
             /**
              * Signature
@@ -6681,6 +6692,17 @@ export interface components {
              * @description Configured provider credentials
              */
             credentials?: components["schemas"]["LLMCredentialStatus"][];
+        };
+        /**
+         * LLMCredentialModelUpdate
+         * @description Change which model a stored credential uses, keeping its key.
+         */
+        LLMCredentialModelUpdate: {
+            /**
+             * Model
+             * @description Model name to use for this provider
+             */
+            model: string;
         };
         /**
          * LLMCredentialStatus
@@ -17785,6 +17807,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_llm_credential_model_api_llm_credentials__provider__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Provider name, e.g. anthropic */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LLMCredentialModelUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMCredentialStatus"];
                 };
             };
             /** @description Bad Request */
