@@ -121,6 +121,5 @@ control — which is the arrangement the whole project is designed around.
 ## The command line
 
 There's also a CLI covering much of the same ground. See
-[Using the ohm CLI](use-the-cli.md). Read its section on signing in first: against
-a node that needs a key for writes, most of its commands can't send one, so scripted
-writes to such a node belong here, through the API.
+[Using the ohm CLI](use-the-cli.md). Set `OHM_API_KEY` and it sends your key with
+every request.
