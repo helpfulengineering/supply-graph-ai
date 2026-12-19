@@ -102,6 +102,11 @@ dev = [
     # Pin to match .pre-commit-config.yaml so `make format` and the black hook agree.
     # 26.3.1+ required for CVE-2026-32274 (arbitrary cache path writes).
     "black==26.10.1",
+    # The other tools a gate runs. They live here so CI, `make` and a contributor's
+    # machine all use the locked version; an upgrade is a reviewed lockfile change
+    # (#687). tests/parity/test_ci_tools_locked.py holds this.
+    "ruff==0.17.8",
+    "bandit==1.9.4",
 ]
 docs = [
     # Pinned below 2.0 deliberately. MkDocs 2.0 (https://www.encode.io/mkdocs/)

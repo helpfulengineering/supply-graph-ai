@@ -83,13 +83,13 @@ black:
 	uv run black .
 
 ruff:
-	uv run ruff check src --fix
+	uv run ruff check src tests --fix
 
 format-check:
 	uv run black --check .
 
 lint:
-	uv run ruff check src
+	uv run ruff check src tests
 
 test:
 	uv run pytest
