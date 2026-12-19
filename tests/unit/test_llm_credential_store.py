@@ -134,3 +134,35 @@ async def test_status_reports_unreadable_after_encryption_material_changes():
 @pytest.mark.asyncio
 async def test_absent_credential_is_none_not_an_error(store: LLMCredentialStore):
     assert await store.load(LLMProvider.ANTHROPIC) is None
+
+
+@pytest.mark.asyncio
+async def test_set_model_changes_the_model_and_keeps_the_key(
+    store: LLMCredentialStore,
+):
+    # The stored key is never shown again, so changing only the model has to
+    # work without it (#680).
+    await store.save(LLMProvider.ANTHROPIC, "sk-test-secret", model="old-model")
+    before = (await store.list_status())[0]
+
+    assert await store.set_model(LLMProvider.ANTHROPIC, "new-model") is True
+
+    assert await store.model_for(LLMProvider.ANTHROPIC) == "new-model"
+    assert await store.load(LLMProvider.ANTHROPIC) == "sk-test-secret"
+    after = (await store.list_status())[0]
+    assert after["model"] == "new-model"
+    assert after["masked_key"] == before["masked_key"]
+    assert after["readable"] is True
+
+
+@pytest.mark.asyncio
+async def test_set_model_does_not_invent_a_credential(store: LLMCredentialStore):
+    assert await store.set_model(LLMProvider.ANTHROPIC, "new-model") is False
+    assert await store.list_status() == []
+    assert await store.model_for(LLMProvider.ANTHROPIC) is None
+
+
+@pytest.mark.asyncio
+async def test_model_for_is_none_when_none_was_chosen(store: LLMCredentialStore):
+    await store.save(LLMProvider.ANTHROPIC, "sk-test-secret")
+    assert await store.model_for(LLMProvider.ANTHROPIC) is None
