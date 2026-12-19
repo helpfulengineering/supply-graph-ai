@@ -61,7 +61,7 @@ class JSONReporter:
         comprehensive_report = {
             "report_metadata": {
                 "generated_at": datetime.now().isoformat(),
-                "report_type": "comprehensive_ome_testing_report",
+                "report_type": "comprehensive_ohm_testing_report",
                 "version": "1.0.0",
                 "total_tests_analyzed": len(test_results),
             },

@@ -107,18 +107,14 @@ class CLIConfig:
     """CLI configuration management with LLM support"""
 
     def __init__(self) -> None:
-        # Allow environment variable override
-        # Check for OME_SERVER_URL first, then construct from API_HOST and API_PORT
-        if "OME_SERVER_URL" in os.environ:
-            default_server_url = os.getenv("OME_SERVER_URL")
-        else:
-            # Use API_HOST and API_PORT from settings to match server configuration
-            from src.config.settings import API_HOST, API_PORT
+        # Use API_HOST and API_PORT from settings to match server configuration.
+        # The `ohm` command overrides this with --server-url, which also reads
+        # OHM_SERVER_URL (see src/cli/main.py).
+        from src.config.settings import API_HOST, API_PORT
 
-            # Convert 0.0.0.0 to localhost for CLI connections
-            host = "localhost" if API_HOST == "0.0.0.0" else API_HOST
-            default_server_url = f"http://{host}:{API_PORT}"
-        self.server_url = default_server_url
+        # Convert 0.0.0.0 to localhost for CLI connections
+        host = "localhost" if API_HOST == "0.0.0.0" else API_HOST
+        self.server_url = f"http://{host}:{API_PORT}"
         self.timeout = 120.0
         self.retry_attempts = 3
         self.verbose = False

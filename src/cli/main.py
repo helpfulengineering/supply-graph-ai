@@ -36,7 +36,13 @@ except ImportError:
 
 
 @click.group()
-@click.option("--server-url", default="http://localhost:8001", help="OHM server URL")
+@click.option(
+    "--server-url",
+    envvar="OHM_SERVER_URL",
+    default="http://localhost:8001",
+    show_default=True,
+    help="OHM server URL",
+)
 @click.option("--timeout", default=120.0, type=float, help="Request timeout in seconds")
 @click.option("--verbose", "-v", is_flag=True, help="Enable verbose output")
 @click.option(
