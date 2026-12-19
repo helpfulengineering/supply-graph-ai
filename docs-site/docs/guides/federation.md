@@ -129,6 +129,12 @@ Designs pulled before this changed are still stored private, with no owner, and
 nobody can list or manage them. Pulling again does not replace them, because the
 node already has that design.
 
+Facilities pulled with `ohm federation okw-sync` are treated the same way: shared as
+their publisher shares them, owned by the node's root account, and listed under
+**Facilities**. A facility pulled by an earlier release is stored private, with no
+owner, like the designs above. A catalogue entry whose visibility this node does not
+recognise is refused rather than guessed at.
+
 ## What leaves your node
 
 Your node publishes a **catalogue** that followers read. A design is in it only

@@ -333,6 +333,7 @@ class OKWService(BaseService["OKWService"]):
         created_by: Optional[str] = None,
         created_by_did: Optional[str] = None,
         provenance: Optional[RecordProvenance] = None,
+        visibility: VisibilityLevel = DEFAULT_VISIBILITY,
     ) -> ManufacturingFacility:
         """Persist a facility JSON at ``okw/{facility_id}.json`` when storage is configured.
 
@@ -342,9 +343,10 @@ class OKWService(BaseService["OKWService"]):
                 alongside the facility JSON (see federated-identity Slice 1).
             provenance: Optional record-level authorship/publication provenance
                 (federated-identity Slice 3).
-
-        New records stamp ``private`` visibility (Slice 4); promote with
-        :meth:`set_visibility` to share via the federation catalog.
+            visibility: Who the record is shared with. New records stamp
+                ``private`` (Slice 4) unless told otherwise; federation ingest
+                passes the visibility the publisher gave the facility. Promote
+                later with :meth:`set_visibility`.
 
         Returns:
             The created ``ManufacturingFacility``.
@@ -384,9 +386,7 @@ class OKWService(BaseService["OKWService"]):
                 # content hash). Visibility defaults to private — opt-in to share.
                 if provenance is not None:
                     await self._provenance_store().save(str(facility.id), provenance)
-                await self._visibility_store().save(
-                    str(facility.id), DEFAULT_VISIBILITY
-                )
+                await self._visibility_store().save(str(facility.id), visibility)
 
             return facility
 
