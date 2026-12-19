@@ -32,8 +32,11 @@ export function LLMCredentialsPanel() {
     retry: false,
   });
 
+  // The whole `llm` prefix, not just the credentials list: the Runtime panel
+  // above the form reports the live service, which a save, activation or
+  // delete has just changed (#670).
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ["llm", "credentials"] });
+    void queryClient.invalidateQueries({ queryKey: ["llm"] });
   };
 
   const upsert = useMutation({
