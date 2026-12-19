@@ -43,8 +43,9 @@ put the API on the machine you set the node up on. For any other node:
 uv run ohm --server-url https://node.example.org okh list-manifests
 ```
 
-There's no environment variable for the server address, only the flag, so scripts
-need to pass it each time. `--timeout` sets how long a request may take, in seconds.
+To avoid passing it every time, set `OHM_SERVER_URL` (for example in your shell profile
+or a script). The flag wins if both are given. `--timeout` sets how long a request may
+take, in seconds.
 `ohm config` shows what the CLI is currently using.
 
 ### Checking that a node is up
