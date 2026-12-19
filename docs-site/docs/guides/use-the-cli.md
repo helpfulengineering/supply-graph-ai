@@ -93,8 +93,7 @@ What the key changes depends on the node:
 - **Without a key, reads** go through as an anonymous caller, so they show what an
   anonymous caller may see, not your private records.
 
-One command doesn't work at all over HTTP at the moment, with or without a key:
-`ohm okh set-compatible-manifests` fails before it reaches the node. The commands that read the node's public health endpoint, such as
+The commands that read the node's public health endpoint, such as
 `ohm system health`, don't need a key.
 
 ## When the node isn't there
