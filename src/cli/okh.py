@@ -3749,26 +3749,22 @@ async def set_compatible_manifests_cmd(
     """
     cli_ctx = ctx.obj
 
-    async def http_set(cli_ctx: CLIContext):
-        import httpx
-
-        base = cli_ctx.server_url.rstrip("/")
-        async with httpx.AsyncClient(timeout=30) as http:
-            r = await http.get(f"{base}/v1/api/okh/{manifest_id}")
+    async def http_set():
+        async with cli_ctx.api_client.get_client() as client:
+            r = await client.get(f"/api/okh/{manifest_id}")
             if r.status_code == 404:
                 raise click.ClickException(f"Manifest {manifest_id} not found")
             r.raise_for_status()
             data = r.json()
 
-        new_ids = _compute_new_ids(data.get("compatible_manifest_ids", []))
-        data["compatible_manifest_ids"] = new_ids
-
-        async with httpx.AsyncClient(timeout=30) as http:
-            r2 = await http.put(f"{base}/v1/api/okh/{manifest_id}", json=data)
+            data["compatible_manifest_ids"] = _compute_new_ids(
+                data.get("compatible_manifest_ids", [])
+            )
+            r2 = await client.put(f"/api/okh/{manifest_id}", json=data)
             r2.raise_for_status()
             return r2.json()
 
-    async def fallback_set(cli_ctx: CLIContext):
+    async def fallback_set():
         svc = await OKHService.get_instance()
         manifest = await svc.get(UUID(manifest_id))
         if manifest is None:
