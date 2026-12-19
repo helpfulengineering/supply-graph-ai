@@ -69,7 +69,6 @@ jobs:
       - name: Install dependencies
         run: |
           uv sync --extra dev
-          uv pip install pytest-cov
 
       - name: Run unit lane
         run: |

@@ -78,10 +78,11 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v7
 
-      - name: Sync environment and CI tools
-        run: |
-          uv sync --extra dev
-          uv pip install ruff black
+      # ruff and black come from uv.lock (the dev extra), the same versions
+      # `make lint` and `make format-check` use. Do not `uv pip install` a tool
+      # here: that is how CI came to run a different one than a contributor (#687).
+      - name: Sync environment
+        run: uv sync --extra dev
 
       - name: Ruff lint
         run: uv run ruff check src tests
@@ -123,7 +124,6 @@ jobs:
       - name: Install dependencies
         run: |
           uv sync --extra dev
-          uv pip install pytest-cov
 
       - name: Run unit lane
         run: |
@@ -202,7 +202,6 @@ jobs:
       - name: Install dependencies and security tools
         run: |
           uv sync --extra dev
-          uv pip install bandit
 
       - name: Dependency vulnerability scan
         if: needs.changes.outputs.deps == 'true'
