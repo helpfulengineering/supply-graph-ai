@@ -21,6 +21,7 @@ import {
   pageFromParam,
   toSearch,
 } from "../../lib/urlState";
+import { type Area, areaFromParam, areaToParam, spacesInArea } from "./area";
 import { filterByName } from "./nameSearch";
 import { buildNetworkSummary } from "./networkSummary";
 import { NetworkFilters } from "./NetworkFilters";
@@ -78,10 +79,18 @@ export function NetworkView() {
   const [filters, setFilters] = useState<Filters>(() =>
     filtersFromParams(searchParams),
   );
+  // The drawn box lives in the address too (#697). A link carrying one opens on
+  // the map: it is a map selection, and a list that filtered itself by a region
+  // nobody can see would look broken.
+  const [area, setArea] = useState<Area | null>(() =>
+    areaFromParam(searchParams.get("area")),
+  );
   // View and page live in the address too, so a link reopens what the sender
   // was looking at rather than page 1 of the list.
   const [view, setView] = useState<"list" | "map">(() =>
-    oneOf(searchParams.get("view"), ["list", "map"] as const, "list"),
+    area
+      ? "map"
+      : oneOf(searchParams.get("view"), ["list", "map"] as const, "list"),
   );
   const [page, setPage] = useState(() =>
     pageFromParam(searchParams.get("page")),
@@ -177,7 +186,21 @@ export function NetworkView() {
     setPage(1);
   }, []);
 
-  const listed = view === "map" ? (inView ?? spaces) : spaces;
+  // A drawn box is a selection, not a view: it holds while the map moves, and
+  // takes over the list until it is cleared.
+  const inArea = useMemo(
+    () => (area ? spacesInArea(spaces, area) : null),
+    [spaces, area],
+  );
+  const listed = view === "map" ? (inArea ?? inView ?? spaces) : spaces;
+  const countLabel = `${listed.length.toLocaleString()} space${listed.length === 1 ? "" : "s"}`;
+  const mapStatus = area
+    ? listed.length === 0
+      ? "No spaces in this area."
+      : `Area: ${countLabel}`
+    : listed.length === 0
+      ? "No spaces in view — pan or zoom out."
+      : `${countLabel} in view`;
   const totalPages = Math.max(1, Math.ceil(listed.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pageItems = listed.slice(
@@ -204,6 +227,12 @@ export function NetworkView() {
     setFilters(next);
     setPage(1);
     syncUrl({ ...filterUpdates(next), page: null });
+  };
+
+  const applyArea = (next: Area | null) => {
+    setArea(next);
+    setPage(1);
+    syncUrl({ area: next && areaToParam(next), page: null });
   };
 
   const applyView = (next: "list" | "map") => {
@@ -383,14 +412,25 @@ export function NetworkView() {
                   <div className="h-[520px] overflow-hidden rounded-xl border border-border">
                     <NetworkMap
                       spaces={spaces}
+                      area={area}
                       onVisibleChange={onVisibleChange}
+                      onAreaChange={applyArea}
                     />
                   </div>
-                  <p className={CAPTION} role="status">
-                    {listed.length === 0
-                      ? "No spaces in view — pan or zoom out."
-                      : `${listed.length.toLocaleString()} space${listed.length === 1 ? "" : "s"} in view`}
-                  </p>
+                  <div className="flex items-center gap-3">
+                    <p className={CAPTION} role="status">
+                      {mapStatus}
+                    </p>
+                    {area && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => applyArea(null)}
+                      >
+                        Clear area
+                      </Button>
+                    )}
+                  </div>
                 </>
               )}
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

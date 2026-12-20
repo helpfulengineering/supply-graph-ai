@@ -35,6 +35,23 @@ name, city, and country — so "lyon" finds a workshop whose own name doesn't
 mention it. It ignores accents, punctuation, and word order, because "fablab
 bordeaux" should find "Fablab Coh@bit IUT Bordeaux".
 
+## Draw an area
+
+To see every workshop in one region, switch to the **Map** view and press
+**Select area**, then drag a box on the map. The list under the map becomes
+exactly the workshops inside the box, and stays that way while you pan and zoom
+around inside it. The filters above still apply, so a box drawn with **Process**
+set to laser cutting lists laser cutters.
+
+If you'd rather not drag, pan and zoom to the region you want and press **Use
+this view as the area**. That works from the keyboard too. Press **Esc** to
+abandon a box you've started, and **Clear area** to go back to listing whatever
+the map is showing.
+
+The box is saved in the page address (`?area=south,west,north,east`), so a link
+to the page shows the same box. Workshops without coordinates can't be placed, so
+they never appear in an area.
+
 ## If you find yourself
 
 Two things are probably true. Your entry exists, and it's thinner than it should
