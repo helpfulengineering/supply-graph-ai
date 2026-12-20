@@ -17,6 +17,8 @@ import { SOURCE_STYLES, sourceVar } from "./networkSummary";
 import { useSourceColors } from "./useSourceColors";
 import { denseBounds, fillZoom, fitPadding } from "./mapFraming";
 import { displayCountryName } from "../match/geoDisplay";
+import type { Area } from "./area";
+import { AreaTools } from "./AreaTools";
 
 /**
  * `leaflet.markercluster` ships no type definitions — its dist folder contains
@@ -340,7 +342,10 @@ function TouchGestures({ onOneFinger }: { onOneFinger: () => void }) {
     map.dragging.disable();
     const el = map.getContainer();
     const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length === 1) onOneFinger();
+      // One finger drawing a box (AreaTools) is the gesture, not a mistake.
+      if (e.touches.length === 1 && !el.classList.contains("network-drawing")) {
+        onOneFinger();
+      }
     };
     el.addEventListener("touchmove", onTouchMove, { passive: true });
     return () => {
@@ -377,11 +382,17 @@ interface NetworkMapProps {
   onVisibleChange?: (visible: PlottableSpace[]) => void;
   /** Called on each gesture at the map — not on the initial fit. */
   onInteract?: () => void;
+  /** The box the reader drew, if any. Drawn on the map and held while it pans. */
+  area?: Area | null;
+  /** Called with the box the reader draws, or takes from the current view. */
+  onAreaChange?: (area: Area) => void;
 }
 
 export function NetworkMap({
   spaces,
+  area,
   onVisibleChange,
+  onAreaChange,
   onInteract,
 }: NetworkMapProps) {
   const [showHint, raiseHint] = useTransientFlag(2400);
@@ -410,6 +421,9 @@ export function NetworkMap({
           <ViewportReport spaces={spaces} onChange={onVisibleChange} />
         )}
         {onInteract && <InteractionReport onInteract={onInteract} />}
+        {onAreaChange && (
+          <AreaTools area={area ?? null} onAreaChange={onAreaChange} />
+        )}
         <TouchGestures onOneFinger={raiseHint} />
       </MapContainer>
       {showHint && (

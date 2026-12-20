@@ -45,3 +45,9 @@
 .leaflet-tile-pane {
   filter: var(--ohm-tile-filter, none);
 }
+
+/* Draw mode (AreaTools): a drag draws a box, so it must not scroll the page. */
+.leaflet-container.network-drawing {
+  cursor: crosshair;
+  touch-action: none;
+}
