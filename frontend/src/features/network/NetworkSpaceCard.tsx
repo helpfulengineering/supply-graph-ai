@@ -16,7 +16,14 @@ import { cn } from "@/lib/utils";
 
 const CARD_CLASS = `${PANEL} group flex h-full flex-col gap-3 no-underline shadow-sm transition-shadow hover:shadow-md`;
 
-export function NetworkSpaceCard({ space }: { space: NetworkSpace }) {
+export function NetworkSpaceCard({
+  space,
+  distance,
+}: {
+  space: NetworkSpace;
+  /** How far it is from the reader, already in their unit, when Near me is on. */
+  distance?: string;
+}) {
   const location = [
     space.city,
     space.region ? displayRegionName(space.region) : null,
@@ -61,6 +68,11 @@ export function NetworkSpaceCard({ space }: { space: NetworkSpace }) {
           <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
             <MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{" "}
             {location}
+          </p>
+        )}
+        {distance && (
+          <p className="mt-0.5 text-sm font-medium text-foreground">
+            {distance} away
           </p>
         )}
         {space.ambiguous && (
