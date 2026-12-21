@@ -30,6 +30,33 @@ curl -s http://localhost:8001/health/readiness   # "ready", or "not_ready" with 
 and counts what it finds there. A node that "lost its data" is usually a node
 looking in the wrong place.
 
+## Which release is running
+
+The footer of every page of the web interface says. It reads like `v0.17.0 ·
+9ff79be`: the API's version, and the commit the build came from.
+
+The web interface and the API are separate services and update separately, so the
+footer reads each from where it is served. When both are on the same build it
+shows that one build. When they are not, it shows both, in the warning colour:
+
+```
+v0.17.0 · API 9ff79be · web f9d6017
+```
+
+That means an upgrade reached one and not the other. Roll the one that is behind;
+on a hosted node, a tag publishes new images but does not deploy them, so this is
+what an unfinished deploy looks like. Hover the line for the full commits.
+
+The same two facts are available without a browser:
+
+```bash
+curl -s http://localhost:8001/v1/api/utility/version   # the API: {"version": "...", "build": "..."}
+curl -s http://localhost:8080/build-info.json          # the web interface: {"build": "..."}
+```
+
+A build of `unknown` means no commit was baked into that image, as in a local
+build. It is shown, and never flagged as a mismatch.
+
 ## Installing
 
 These come from `install.sh`. It stops at the first problem and prints what to do.

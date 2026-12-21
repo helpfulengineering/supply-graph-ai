@@ -2093,6 +2093,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/utility/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the running release
+         * @description The package version and the commit this image was built from. Public, and
+         *         deliberately only those two facts: unlike `/health` (API root, not proxied to
+         *         browsers) it carries no storage fingerprint, so a page footer can show it.
+         *
+         *         `build` is `unknown` when no commit was baked in at build time.
+         */
+        get: operations["get_running_version_api_utility_version_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/utility/metrics": {
         parameters: {
             query?: never;
@@ -11912,6 +11936,16 @@ export interface components {
             } | null;
         };
         /**
+         * VersionResponse
+         * @description Which release is serving: the two facts a page footer needs.
+         */
+        VersionResponse: {
+            /** Version */
+            version: string;
+            /** Build */
+            build: string;
+        };
+        /**
          * VisibilityBody
          * @description Request body for PUT …/visibility.
          */
@@ -16784,6 +16818,54 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_running_version_api_utility_version_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResponse"];
                 };
             };
             /** @description Bad Request */

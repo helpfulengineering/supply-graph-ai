@@ -13,6 +13,11 @@ export const healthFixture = {
   version: "0.0.0-test",
 };
 
+export const versionFixture = {
+  version: "0.0.0-test",
+  build: "abc1234def5678",
+};
+
 export const domainsFixture = {
   data: {
     domains: [
@@ -1488,6 +1493,7 @@ export const fixturesByPath: Record<string, unknown> = {
   [`/v1/api/asset/${ASSET_ID_B}/claim-component`]: claimComponentFixture,
   "/v1/api/asset/salvage-match": salvageMatchFixture,
   "/health": healthFixture,
+  "/v1/api/utility/version": versionFixture,
   "/v1/api/utility/domains": domainsFixture,
   "/v1/api/utility/metrics": metricsFixture,
   "/v1/api/okh": okhListFixture,

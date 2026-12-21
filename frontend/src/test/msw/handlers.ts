@@ -57,6 +57,7 @@ import {
   remotePackagesFixture,
   packageMetadataFixture,
   taxonomyFixture,
+  versionFixture,
 } from "../fixtures";
 
 // MSW handlers for vitest (node) unit/component tests. These mirror the
@@ -148,6 +149,12 @@ export const handlers = [
     HttpResponse.json(storageConfigureFixture),
   ),
   http.get("*/health", () => HttpResponse.json(healthFixture)),
+  http.get("*/v1/api/utility/version", () =>
+    HttpResponse.json(versionFixture),
+  ),
+  http.get("*/build-info.json", () =>
+    HttpResponse.json({ build: versionFixture.build }),
+  ),
   http.get("*/v1/api/utility/domains", () => HttpResponse.json(domainsFixture)),
   http.get("*/v1/api/utility/metrics", () => HttpResponse.json(metricsFixture)),
   http.get("*/v1/api/okh", () => HttpResponse.json(okhListFixture)),

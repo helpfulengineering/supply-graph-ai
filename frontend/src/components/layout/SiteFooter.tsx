@@ -1,5 +1,6 @@
 import { Heart } from "lucide-react";
 import { Logo } from "./Logo";
+import { ReleaseStamp } from "./ReleaseStamp";
 
 /**
  * The repository this build came from.
@@ -10,7 +11,7 @@ import { Logo } from "./Logo";
  * an always-main link answers a different one. Falls back to main for local
  * builds, where the answer is whatever is checked out anyway.
  */
-const REPO = "https://github.com/binaryLady/OHM";
+const REPO = "https://github.com/helpfulengineering/supply-graph-ai";
 const BRANCH = process.env.NEXT_PUBLIC_GIT_BRANCH || "main";
 const SOURCE_URL = `${REPO}/tree/${BRANCH}`;
 
@@ -32,6 +33,8 @@ export function SiteFooter() {
             Open Hardware Manager
           </span>
         </span>
+
+        <ReleaseStamp />
 
         {/*
           A <p> of inline content, not a flex row of fragments. Flex blockifies
