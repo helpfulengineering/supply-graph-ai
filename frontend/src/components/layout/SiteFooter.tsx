@@ -11,7 +11,7 @@ import { ReleaseStamp } from "./ReleaseStamp";
  * an always-main link answers a different one. Falls back to main for local
  * builds, where the answer is whatever is checked out anyway.
  */
-const REPO = "https://github.com/binaryLady/OHM";
+const REPO = "https://github.com/helpfulengineering/supply-graph-ai";
 const BRANCH = process.env.NEXT_PUBLIC_GIT_BRANCH || "main";
 const SOURCE_URL = `${REPO}/tree/${BRANCH}`;
 
