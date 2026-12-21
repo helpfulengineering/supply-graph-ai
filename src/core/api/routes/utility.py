@@ -1,5 +1,6 @@
 """Utility API routes: domains, validation contexts, and system metrics."""
 
+import os
 from datetime import datetime
 from typing import Any, List, Optional
 
@@ -32,7 +33,13 @@ from ..models.base import ErrorCode, ErrorDetail, ValidationResult
 
 # Import consolidated utility models
 from ..models.utility.request import ContextFilterRequest, DomainFilterRequest
-from ..models.utility.response import Context, Domain, DomainListResponse
+from ..models.utility.response import (
+    Context,
+    Domain,
+    DomainListResponse,
+    VersionResponse,
+)
+from ...version import get_version
 
 # Set up logging
 logger = get_logger(__name__)
@@ -351,6 +358,22 @@ async def _validate_utility_result(
             exc_info=True,
         )
         return []
+
+
+@router.get(
+    "/version",
+    response_model=VersionResponse,
+    summary="Get the running release",
+    description="""
+    The package version and the commit this image was built from. Public, and
+    deliberately only those two facts: unlike `/health` (API root, not proxied to
+    browsers) it carries no storage fingerprint, so a page footer can show it.
+
+    `build` is `unknown` when no commit was baked in at build time.
+    """,
+)
+async def get_running_version() -> VersionResponse:
+    return VersionResponse(version=get_version(), build=os.getenv("GIT_SHA", "unknown"))
 
 
 @router.get(

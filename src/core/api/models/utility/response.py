@@ -126,3 +126,10 @@ class DomainListData(BaseModel):
 
 class DomainListResponse(SuccessResponse):
     data: DomainListData
+
+
+class VersionResponse(BaseModel):
+    """Which release is serving: the two facts a page footer needs."""
+
+    version: str
+    build: str

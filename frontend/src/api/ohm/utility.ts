@@ -1,4 +1,4 @@
-import { apiClient, ApiError, errorMessage } from "./client";
+import { apiBaseUrl, apiClient, ApiError, errorMessage } from "./client";
 import type { components } from "../generated/schema";
 
 /**
@@ -72,4 +72,35 @@ export async function fetchMetrics(): Promise<SystemMetrics> {
     active_requests: d.active_requests ?? 0,
     total_errors: d.error_summary?.total_errors ?? 0,
   };
+}
+
+/** What the API says it is running (#704). */
+export type ApiRelease = components["schemas"]["VersionResponse"];
+
+export async function fetchApiRelease(): Promise<ApiRelease> {
+  const { data, error, response } = await apiClient.GET("/api/utility/version");
+  if (error || !data) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, `Failed to load the API version (HTTP ${response.status})`),
+    );
+  }
+  return data;
+}
+
+/**
+ * The commit the web image was built from, which the image carries as
+ * `/build-info.json` (written by the Dockerfile; the deploy gate asserts
+ * against it). Served by the web app itself, not the API, so it is the web
+ * half of "what is running" and says nothing about the API's half.
+ */
+export async function fetchWebBuild(): Promise<string> {
+  const response = await globalThis.fetch(new URL("/build-info.json", apiBaseUrl));
+  // Read the body whatever the status: an unread fetch body counts as a request
+  // still in flight, which keeps the page from ever going network-idle.
+  const body = await response.json().catch(() => null);
+  if (!response.ok || typeof body?.build !== "string") {
+    throw new Error(`No web build reported (HTTP ${response.status})`);
+  }
+  return body.build;
 }

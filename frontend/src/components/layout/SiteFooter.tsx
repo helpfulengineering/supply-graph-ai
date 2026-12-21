@@ -1,5 +1,6 @@
 import { Heart } from "lucide-react";
 import { Logo } from "./Logo";
+import { ReleaseStamp } from "./ReleaseStamp";
 
 /**
  * The repository this build came from.
@@ -32,6 +33,8 @@ export function SiteFooter() {
             Open Hardware Manager
           </span>
         </span>
+
+        <ReleaseStamp />
 
         {/*
           A <p> of inline content, not a flex row of fragments. Flex blockifies
