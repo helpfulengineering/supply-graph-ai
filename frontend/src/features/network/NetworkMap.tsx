@@ -19,6 +19,7 @@ import { denseBounds, fillZoom, fitPadding } from "./mapFraming";
 import { displayCountryName } from "../match/geoDisplay";
 import type { Area } from "./area";
 import { AreaTools } from "./AreaTools";
+import { NearMeLayer } from "./NearMeLayer";
 
 /**
  * `leaflet.markercluster` ships no type definitions — its dist folder contains
@@ -384,6 +385,8 @@ interface NetworkMapProps {
   onInteract?: () => void;
   /** The box the reader drew, if any. Drawn on the map and held while it pans. */
   area?: Area | null;
+  /** The reader's position and chosen radius, while Near me is on. */
+  nearMe?: { lat: number; lon: number; radiusKm: number } | null;
   /** Called with the box the reader draws, or takes from the current view. */
   onAreaChange?: (area: Area) => void;
 }
@@ -391,6 +394,7 @@ interface NetworkMapProps {
 export function NetworkMap({
   spaces,
   area,
+  nearMe,
   onVisibleChange,
   onAreaChange,
   onInteract,
@@ -421,6 +425,7 @@ export function NetworkMap({
           <ViewportReport spaces={spaces} onChange={onVisibleChange} />
         )}
         {onInteract && <InteractionReport onInteract={onInteract} />}
+        {nearMe && <NearMeLayer {...nearMe} />}
         {onAreaChange && (
           <AreaTools area={area ?? null} onAreaChange={onAreaChange} />
         )}

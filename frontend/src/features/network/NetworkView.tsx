@@ -23,6 +23,9 @@ import {
 } from "../../lib/urlState";
 import { type Area, areaFromParam, areaToParam, spacesInArea } from "./area";
 import { filterByName } from "./nameSearch";
+import { formatDistance, spacesNear } from "./nearMe";
+import { NearMePanel } from "./NearMePanel";
+import { useNearMe } from "./useNearMe";
 import { buildNetworkSummary } from "./networkSummary";
 import { NetworkFilters } from "./NetworkFilters";
 import { NetworkSpaceCard } from "./NetworkSpaceCard";
@@ -186,21 +189,44 @@ export function NetworkView() {
     setPage(1);
   }, []);
 
-  // A drawn box is a selection, not a view: it holds while the map moves, and
-  // takes over the list until it is cleared.
+  // A drawn box and a Near me position are both selections, not views: each
+  // holds while the map moves and takes over the list until it is cleared, and
+  // only one of them is held at a time. Near me lists in either view.
+  const near = useNearMe(() => applyArea(null));
+  const nearby = useMemo(
+    () =>
+      near.position ? spacesNear(spaces, near.position, near.radiusKm) : null,
+    [spaces, near.position, near.radiusKm],
+  );
+  const kmAway = useMemo(
+    () =>
+      new Map<NetworkSpace, number>(
+        nearby?.map(({ space, km }) => [space, km]),
+      ),
+    [nearby],
+  );
   const inArea = useMemo(
     () => (area ? spacesInArea(spaces, area) : null),
     [spaces, area],
   );
-  const listed = view === "map" ? (inArea ?? inView ?? spaces) : spaces;
+  const listed = nearby
+    ? nearby.map(({ space }) => space)
+    : view === "map"
+      ? (inArea ?? inView ?? spaces)
+      : spaces;
   const countLabel = `${listed.length.toLocaleString()} space${listed.length === 1 ? "" : "s"}`;
-  const mapStatus = area
+  const reach = `${near.radius} ${near.unit}`;
+  const mapStatus = nearby
     ? listed.length === 0
-      ? "No spaces in this area."
-      : `Area: ${countLabel}`
-    : listed.length === 0
-      ? "No spaces in view — pan or zoom out."
-      : `${countLabel} in view`;
+      ? `No spaces within ${reach} of you.`
+      : `Within ${reach} of you: ${countLabel}`
+    : area
+      ? listed.length === 0
+        ? "No spaces in this area."
+        : `Area: ${countLabel}`
+      : listed.length === 0
+        ? "No spaces in view — pan or zoom out."
+        : `${countLabel} in view`;
   const totalPages = Math.max(1, Math.ceil(listed.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const pageItems = listed.slice(
@@ -340,6 +366,8 @@ export function NetworkView() {
             </p>
           </div>
 
+          <NearMePanel near={near} />
+
           <NetworkFilters
             filters={filters}
             options={options}
@@ -408,34 +436,52 @@ export function NetworkView() {
           {!active.isLoading && !active.isError && spaces.length > 0 && (
             <>
               {view === "map" && (
-                <>
-                  <div className="h-[520px] overflow-hidden rounded-xl border border-border">
-                    <NetworkMap
-                      spaces={spaces}
-                      area={area}
-                      onVisibleChange={onVisibleChange}
-                      onAreaChange={applyArea}
-                    />
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <p className={CAPTION} role="status">
-                      {mapStatus}
-                    </p>
-                    {area && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => applyArea(null)}
-                      >
-                        Clear area
-                      </Button>
-                    )}
-                  </div>
-                </>
+                <div className="h-[520px] overflow-hidden rounded-xl border border-border">
+                  <NetworkMap
+                    spaces={spaces}
+                    area={area}
+                    nearMe={
+                      near.position && {
+                        lat: near.position.lat,
+                        lon: near.position.lon,
+                        radiusKm: near.radiusKm,
+                      }
+                    }
+                    onVisibleChange={onVisibleChange}
+                    onAreaChange={(drawn) => {
+                      near.clear();
+                      applyArea(drawn);
+                    }}
+                  />
+                </div>
+              )}
+              {(view === "map" || nearby) && (
+                <div className="flex items-center gap-3">
+                  <p className={CAPTION} role="status">
+                    {mapStatus}
+                  </p>
+                  {area && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => applyArea(null)}
+                    >
+                      Clear area
+                    </Button>
+                  )}
+                </div>
               )}
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {pageItems.map((s) => (
-                  <NetworkSpaceCard key={`${s.source}-${s.id}`} space={s} />
+                  <NetworkSpaceCard
+                    key={`${s.source}-${s.id}`}
+                    space={s}
+                    distance={
+                      kmAway.has(s)
+                        ? formatDistance(kmAway.get(s)!, near.unit)
+                        : undefined
+                    }
+                  />
                 ))}
               </div>
               <Pagination

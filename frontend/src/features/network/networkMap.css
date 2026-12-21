@@ -51,3 +51,9 @@
   cursor: crosshair;
   touch-action: none;
 }
+
+/* Near me (NearMeLayer): the radius in the theme's accent, not Leaflet's blue. */
+.leaflet-container path.near-me-circle {
+  stroke: var(--primary);
+  fill: var(--primary);
+}

@@ -52,6 +52,44 @@ The box is saved in the page address (`?area=south,west,north,east`), so a link
 to the page shows the same box. Workshops without coordinates can't be placed, so
 they never appear in an area.
 
+## Search near you
+
+Press **Near me** and your browser asks, once, whether to share your location.
+If you agree, the list becomes the workshops within a distance of you, nearest
+first, with how far each one is on its card. On the Map view it also draws where
+you are and the circle it is searching, and frames them.
+
+The distance is a choice of 5, 10, 25, 50, 100 or 250, in kilometres or miles
+(the browser's language picks which to start with; the **Unit** menu switches).
+Changing it updates the list at once and does not ask again. The filters above
+still apply. Starting Near me replaces a drawn area, and drawing an area
+replaces Near me.
+
+**Your location stays in this tab.** It is held in the page's memory so the
+distance can be adjusted, and nowhere else: not in the address, not in your
+browser's storage, and never sent to the node, which does the searching in your
+browser from the list it already loaded. It is forgotten when you press **Clear
+location**, when you leave or reload the page, and after ten minutes without
+touching Near me.
+
+Browsers sometimes can only tell where you are to within a few kilometres,
+usually on a computer without GPS. If that is wider than the distance you chose,
+the page says so rather than implying precision.
+
+### If it won't work
+
+The button appears only where the browser offers location at all. If you press
+it and get a sentence instead of a list, it says what to do: allow location for
+the site in your browser's settings, or try again if it timed out.
+
+Browsers only share location with **https** pages (or `localhost`). A node
+served over plain http will say so; its operator needs to enable https. One more
+thing to check if you run a node: the API sends `Permissions-Policy:
+geolocation=()`. That only affects pages served from the API's own address, and
+the web app is a separate service, but a setup that serves both from one
+address, or a proxy that adds that header to the web app, switches Near me off
+without a visible error.
+
 ## If you find yourself
 
 Two things are probably true. Your entry exists, and it's thinner than it should
