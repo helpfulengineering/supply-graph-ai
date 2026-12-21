@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-21
+
+### Added
+
+- The footer of every page now says which release is running (#704): `v0.17.0 · 9ff79be`, the API's version and the build commit. The web app and the API roll out separately, so each is read from where it is served: the web build from `/build-info.json` and the API's from a new, public `GET /v1/api/utility/version` (just `version` and `build`, with none of `/health`'s storage details). If the two are on different builds, the footer shows both and flags it, so a deploy that reached one and not the other is visible instead of a mystery.
+
+### Removed
+
+- The "Spaces in view" sheet on the home page (#702). Any touch of the map (a drag, a scroll-wheel zoom, a key press) raised a grid of facility cards over up to 70% of the screen, covering the map the reader had just reached for. The map now just moves. The Facilities page still lists the spaces in view under its map.
+
+### Fixed
+
+- The footer's "OpenSource" link pointed at a different repository (`binaryLady/OHM`); it now points at this project, `helpfulengineering/supply-graph-ai`, on the branch the build came from.
+
 ## [0.17.0] - 2026-12-20
 
 ### Added
