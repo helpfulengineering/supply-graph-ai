@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-20
+
+### Added
+
+- The network map now lets you draw a box and list the workshops inside it (#697). Press **Select area** on the Map view and drag; the list becomes exactly what is inside the box and stays that way while you pan and zoom, until you press **Clear area**. **Use this view as the area** makes the same selection from what the map is showing, with no drag, so it works from the keyboard. The box is saved in the page address as `?area=south,west,north,east`, so a link shows the same selection, and the existing filters still apply on top.
+- The network page has a **Near me** action (#698). With your permission, it lists the spaces within a chosen distance of you, nearest first with the distance on each card, in both the List and Map views; the Map also draws where you are and the radius. The distance is 5 to 250, in kilometres or miles. Your location is held in the page's memory only. It is never put in the address, in browser storage, or in a request, and it is forgotten on Clear, on leaving or reloading the page, and after ten idle minutes. When the browser can't or won't share location, the page says why in one sentence and stays usable. Near me and a drawn area replace each other.
+
 ## [0.16.2] - 2026-12-19
 
 ### Fixed
