@@ -83,18 +83,24 @@ test.describe("near me on the map (mocked)", () => {
     await openMap(page);
     await page.getByRole("button", { name: "Near me" }).click();
 
-    await expect(page.getByText(/^Within 25 km of you: 1 space$/)).toBeVisible();
+    await expect(
+      page.getByText(/^Within 25 km of you: 1 space$/),
+    ).toBeVisible();
     await expect(page.locator(".near-me-position")).toHaveCount(1);
     await expect(page.locator(".near-me-circle")).toHaveCount(1);
     await expect.poll(() => circleIsFramed(page)).toBe(true);
     await expect(page.getByText("0.0 km away")).toBeVisible();
 
     await page.getByLabel("Distance").selectOption("250");
-    await expect(page.getByText(/^Within 250 km of you: 4 spaces$/)).toBeVisible();
+    await expect(
+      page.getByText(/^Within 250 km of you: 4 spaces$/),
+    ).toBeVisible();
     await expect.poll(() => circleIsFramed(page)).toBe(true);
   });
 
-  test("Clear takes both off the map and puts the list back", async ({ page }) => {
+  test("Clear takes both off the map and puts the list back", async ({
+    page,
+  }) => {
     await openMap(page);
     await page.getByRole("button", { name: "Near me" }).click();
     await expect(page.locator(".near-me-circle")).toHaveCount(1);
@@ -110,8 +116,15 @@ test.describe("near me on the map (mocked)", () => {
     page,
   }) => {
     await openMap(page);
+    // Everything the page keeps, bar the persisted query cache: that is public
+    // server data written on a throttle, so a slow runner lands the write
+    // between the two snapshots and the comparison fails for a reason that has
+    // nothing to do with the position.
     const stored = () =>
-      page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+      page.evaluate(() => {
+        const { "ohm-query-cache": _cache, ...local } = { ...localStorage };
+        return JSON.stringify([local, { ...sessionStorage }]);
+      });
     const before = await stored();
 
     await page.getByRole("button", { name: "Near me" }).click();
