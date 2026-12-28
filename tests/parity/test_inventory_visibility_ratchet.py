@@ -22,10 +22,9 @@ OKW_NAMES = {"record", "result"}
 
 #: ``<file>.<function>`` that handles a whole facility, and why it may.
 WHOLE_FACILITY: dict[str, str] = {
-    "match.py._extract_facility_process_names_for_prefilter": "reads, never returned",
     "match.py._get_filtered_facilities": "reads to filter, never returned",
     "match.py._matches_filters": "reads to filter, never returned",
-    "match.py._perform_enhanced_matching": "its caller runs _hide_machines last",
+    "match.py._perform_enhanced_matching": "runs _hide_machines last",
     "okw.py.create_okw_facility": "answers the creator",
     "okw.py.okw_break_glass": "audited access to the full record",
     "okw.py.update_okw": "answers the creator, after require_ownership",

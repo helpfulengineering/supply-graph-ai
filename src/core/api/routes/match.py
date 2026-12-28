@@ -2281,112 +2281,55 @@ async def _extract_recipe(
         )
 
 
-def _extract_facility_process_names_for_prefilter(facility: Any) -> set[str]:
-    """Best-effort process extraction for cheap candidate prefiltering."""
-    if hasattr(facility, "to_dict"):
-        raw = facility.to_dict()
-    elif isinstance(facility, dict):
-        raw = facility
-    else:
-        return set()
+def _process_key(name: str) -> str:
+    """The canonical id, or the name itself for a process the taxonomy lacks."""
+    return _process_taxonomy.normalize(name) or name.strip().lower()
 
-    capabilities = raw.get("capabilities") or []
-    names: set[str] = set()
-    for cap in capabilities:
-        if isinstance(cap, dict):
-            candidate = (
-                cap.get("process_name")
-                or cap.get("type")
-                or cap.get("name")
-                or cap.get("label")
-            )
-            if candidate and isinstance(candidate, str):
-                names.add(candidate.strip().lower())
-    return {n for n in names if n}
+
+def _offered_processes(facility: ManufacturingFacility) -> set[str]:
+    offer = facility_offer(facility)
+    return {
+        *effective_processes(facility),
+        *map(_process_key, (*offer.declared, *offer.loose)),
+    }
 
 
 def _prefilter_facilities_by_required_processes(
-    facilities: List[Any],
+    facilities: List[ManufacturingFacility],
     required_processes: List[str],
     request_id: str,
     max_candidates: Optional[int],
-) -> List[Any]:
-    """Narrow facility pool by overlap with required processes before heavy matching."""
-    if not facilities or not required_processes:
-        return facilities
+) -> List[ManufacturingFacility]:
+    """The facilities to match, those offering most of the required processes first.
 
-    normalized_required: set[str] = set()
-    for p in required_processes:
-        if not p:
-            continue
-        p_norm = str(p).strip().lower()
-        if not p_norm:
-            continue
-        normalized_required.add(p_norm)
-        canonical = _process_taxonomy.normalize(p_norm)
-        if canonical:
-            normalized_required.add(canonical)
+    Only the cap removes an open facility. One without any overlap goes last: the
+    matching layers may still know better than this comparison.
+    """
+    required = {_process_key(p) for p in required_processes if p and p.strip()}
 
-    if not normalized_required:
-        return facilities
-
-    scored: List[tuple[int, Any]] = []
-    for facility in facilities:
-        process_names = _extract_facility_process_names_for_prefilter(facility)
-        if not process_names:
-            continue
-
-        score = 0
-        for req in normalized_required:
-            for cap in process_names:
-                if req == cap:
-                    score += 2
-                    continue
-                req_c = _process_taxonomy.normalize(req)
-                cap_c = _process_taxonomy.normalize(cap)
-                if req_c and cap_c and _process_taxonomy.are_related(req_c, cap_c):
-                    score += 1
-        if score > 0:
-            scored.append((score, facility))
-
-    if not scored:
-        # No facility advertises a required process (MoM has zero coverage for
-        # soldering, assembly and drilling today), so fall back to the full pool
-        # rather than returning nothing. The cap still applies: this path used to
-        # return `facilities` unbounded, which was the one route by which a whole
-        # network could reach heavy matching with no ceiling at all.
-        fallback = facilities
-        if max_candidates is not None:
-            fallback = facilities[: max(1, int(max_candidates))]
-        logger.info(
-            "Requirement-aware prefilter found no overlap; keeping full facility pool",
-            extra={
-                "request_id": request_id,
-                "required_process_count": len(normalized_required),
-                "facility_count": len(facilities),
-                "selected_candidates": len(fallback),
-                "max_candidates": max_candidates,
-            },
+    def overlap(facility: ManufacturingFacility) -> int:
+        offered = _offered_processes(facility)
+        return sum(
+            (
+                2
+                if process in offered
+                else any(_process_taxonomy.are_related(process, o) for o in offered)
+            )
+            for process in required
         )
-        return fallback
 
-    scored.sort(key=lambda item: item[0], reverse=True)
-    trimmed = [facility for _, facility in scored]
-    original_count = len(trimmed)
-    if max_candidates is not None:
-        trimmed = trimmed[: max(1, int(max_candidates))]
-
+    candidates = [facility for facility in facilities if is_open(facility)]
+    selected = sorted(candidates, key=overlap, reverse=True)[:max_candidates]
     logger.info(
         "Requirement-aware facility prefilter applied",
         extra={
             "request_id": request_id,
             "input_facilities": len(facilities),
-            "overlap_candidates": original_count,
-            "selected_candidates": len(trimmed),
+            "selected_candidates": len(selected),
             "max_candidates": max_candidates,
         },
     )
-    return trimmed
+    return selected
 
 
 async def _get_filtered_facilities(
