@@ -348,6 +348,8 @@ class AuthenticationService:
                                     detail="API key has expired",
                                 )
 
+                            await self._refuse_disabled(key)
+
                             # Update last_used_at
                             key.last_used_at = datetime.utcnow()
                             await self._auth_storage.save_key(key)
@@ -407,6 +409,7 @@ class AuthenticationService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="API key has expired",
             )
+        await self._refuse_disabled(key)
         if request.method in UNSAFE_METHODS:
             presented = request.headers.get("x-ohm-csrf") or ""
             digest = self._token_digest(presented) if presented else ""
@@ -424,6 +427,20 @@ class AuthenticationService:
             key.last_used_at = now
             await self._auth_storage.save_key(key)
         return self._user_for_key(key)
+
+    async def _is_disabled(self, account_id: UUID) -> bool:
+        """The root account never is: ``disable_account`` refuses it."""
+        if account_id == ROOT_ACCOUNT_ID or not self._account_storage:
+            return False
+        return await self._account_storage.is_disabled(account_id)
+
+    async def _refuse_disabled(self, key: APIKey) -> None:
+        if await self._is_disabled(self._account_id_from_key(key)):
+            logger.warning(f"Attempted use of a disabled account's key: {key.key_id}")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="That account is disabled",
+            )
 
     async def revoke_session_token(self, token: str) -> None:
         """Revoke the session this cookie holds. An API key is left alone."""
@@ -559,18 +576,26 @@ class AuthenticationService:
 
         Returns:
             APIKeyResponse with generated token (only time it's returned)
+
+        Raises:
+            HTTPException with 409 if the owning account is disabled
         """
         if not self._auth_storage:
             raise RuntimeError("Storage not available for API key creation")
+
+        # Bind the key to an owning account (defaults to the root account).
+        account_id = key_data.account_id or ROOT_ACCOUNT_ID
+        if await self._is_disabled(account_id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="That account is disabled, so it cannot get a new key",
+            )
 
         # Generate token
         token = self._generate_token(
             settings.AUTH_KEY_LENGTH if hasattr(settings, "AUTH_KEY_LENGTH") else 32
         )
         key_hash = self._hash_token(token)
-
-        # Bind the key to an owning account (defaults to the root account).
-        account_id = key_data.account_id or ROOT_ACCOUNT_ID
 
         # Create API key
         api_key = APIKey(
@@ -1239,14 +1264,52 @@ class AuthenticationService:
             )
         return rows
 
+    async def _admin_accounts(self) -> Set[UUID]:
+        """Accounts that can act as admin now, through a key or a grant."""
+        auth_mode = getattr(settings, "AUTH_MODE", AUTH_MODE_HYBRID)
+        admins: Set[UUID] = set()
+        if auth_mode != AUTH_MODE_STORAGE and any(getattr(settings, "API_KEYS", [])):
+            admins.add(ROOT_ACCOUNT_ID)
+        now = datetime.utcnow()
+        for key in await self._auth_storage.list_keys() if self._auth_storage else []:
+            user = self._user_for_key(key)
+            if (
+                user.account_id not in admins
+                and not key.revoked
+                and not (key.expires_at and key.expires_at < now)
+                and await self.check_permission(
+                    user, ["admin"], scope=self.local_node_scope()
+                )
+                and not await self._is_disabled(user.account_id)
+            ):
+                admins.add(user.account_id)
+        return admins
+
     async def disable_account(self, account_id: UUID) -> Account:
-        """Disable an account so it can no longer be used for new grants/keys."""
+        """Refuse an account's sign-in, keys and sessions from the next request on.
+
+        Its keys are not revoked. The root account and the last admin cannot be
+        disabled, so that a node always has someone who can run it.
+        """
         if not self._account_storage:
             raise RuntimeError("Storage not available for account management")
+        if account_id == ROOT_ACCOUNT_ID:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="The root account cannot be disabled",
+            )
         account = await self._account_storage.load_account(account_id)
         if not account:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Account not found"
+            )
+        if await self._admin_accounts() == {account_id}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "This is the only account with admin access, so it cannot be "
+                    "disabled. Give another account an admin key first"
+                ),
             )
         account.disabled = True
         await self._account_storage.save_account(account)

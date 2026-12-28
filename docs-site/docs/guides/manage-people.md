@@ -94,6 +94,21 @@ your registration setting. On an open node, treat it accordingly; invite or
 closed registration is the usual pairing. Details:
 [Who can see your data](who-can-see-your-data.md).
 
+## Disable an account
+
+```bash
+ohm identity accounts list
+ohm identity accounts disable ACCOUNT_ID
+```
+
+This needs an admin key. `accounts list` shows the account ID, which is not the same as
+a key ID. From the next request on, the person cannot sign in, and their API keys and
+browser sessions are refused. No new key can be created for the account. Their records
+stay on the node.
+
+There is no command to enable an account again. OHM refuses to disable the root account,
+or the only account with admin access.
+
 ## Where this sits next to Settings
 
 | Task | Where |

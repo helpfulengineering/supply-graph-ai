@@ -59,8 +59,9 @@ not turn into writes. In shielded mode the cookie has no `Max-Age`, so it ends
 with the browser session, and the absolute limit follows the policy's
 `key_ttl_days`.
 
-**Disabled accounts.** Validation checks `Account.disabled` for sessions, as it
-should for keys.
+**Disabled accounts.** Validation checks `Account.disabled` for sessions and for
+keys, and refuses both if the account cannot be read. The keys are not revoked. The
+root account and the last account with admin access cannot be disabled.
 
 ### 2. Cookie attributes
 
