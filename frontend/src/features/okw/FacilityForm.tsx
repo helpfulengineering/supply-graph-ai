@@ -429,7 +429,7 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
             <section className={cn(PANEL, "space-y-3")}>
               <h2 className={SECTION_LABEL}>Equipment details</h2>
               <p className="text-xs text-muted-foreground">
-                Rows with make or model are saved; empty rows are ignored.
+                A new row needs a make or model to be saved.
               </p>
               {state.equipment.map((row, i) => (
                 <div key={i} className="grid gap-2 sm:grid-cols-4">

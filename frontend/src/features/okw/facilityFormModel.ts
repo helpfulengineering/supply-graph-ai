@@ -34,6 +34,8 @@ export interface EquipmentRow {
   processId: string;
   make: string;
   model: string;
+  /** The machine as loaded, whose other details the form does not show. */
+  stored?: LooseEquipment;
 }
 
 export interface FacilityFormState {
@@ -51,6 +53,8 @@ export interface FacilityFormState {
   contactEmail: string;
   contactPhone: string;
   contactUrl: string;
+  /** The contact as loaded, whose other details the form does not show. */
+  storedContact?: LooseContact;
   equipment: EquipmentRow[];
   author: string;
   onBehalfOf: string;
@@ -127,6 +131,31 @@ export function formClientErrors(state: FacilityFormState): string[] {
   return errs;
 }
 
+function rowToEquipment(row: EquipmentRow) {
+  const process = row.processId || "equipment";
+  return {
+    ...(row.stored && row.processId === processOf(row.stored)
+      ? row.stored
+      : { ...row.stored, equipment_type: process, manufacturing_process: process }),
+    make: row.make.trim() || undefined,
+    model: row.model.trim() || undefined,
+  };
+}
+
+/** OKW nests the channels: a contact is an agent, and `contact.contact` how to reach them. */
+function formToContact(state: FacilityFormState): LooseContact | undefined {
+  const email = state.contactEmail.trim() || undefined;
+  const phone = state.contactPhone.trim() || undefined;
+  const website = state.contactUrl.trim() || undefined;
+  if (!state.storedContact && !email && !phone && !website) return undefined;
+  const channels = state.storedContact?.contact;
+  return {
+    ...state.storedContact,
+    website,
+    contact: { ...channels, email, [phoneField(channels)]: phone },
+  };
+}
+
 export function formToOkwContent(
   state: FacilityFormState,
   taxonomy: TaxonomyProcess[],
@@ -137,13 +166,8 @@ export function formToOkwContent(
     taxonomy,
   );
   const equipment = state.equipment
-    .filter((e) => e.make.trim() || e.model.trim())
-    .map((e) => ({
-      equipment_type: e.processId || "equipment",
-      manufacturing_process: e.processId || "equipment",
-      make: e.make.trim() || undefined,
-      model: e.model.trim() || undefined,
-    }));
+    .filter((e) => e.stored || e.make.trim() || e.model.trim())
+    .map(rowToEquipment);
 
   const city = state.city.trim();
   const country = state.country.trim();
@@ -169,26 +193,31 @@ export function formToOkwContent(
   if (state.description.trim()) content.description = state.description.trim();
   if (state.openingHours.trim()) content.opening_hours = state.openingHours.trim();
 
-  const contact: Record<string, string> = {};
-  if (state.contactEmail.trim()) contact.email = state.contactEmail.trim();
-  if (state.contactPhone.trim()) contact.phone = state.contactPhone.trim();
-  if (state.contactUrl.trim()) contact.url = state.contactUrl.trim();
-  if (Object.keys(contact).length) content.contact = contact;
+  const contact = formToContact(state);
+  if (contact) content.contact = contact;
 
   if (equipment.length) content.equipment = equipment;
 
   return content;
 }
 
-/** Body for PUT /api/okw/{id} (flat update request). */
+/**
+ * Body for PUT /api/okw/{id}. The server keeps what is left out, so a value
+ * the user emptied has to be sent as null.
+ */
 export function formToUpdateBody(
   state: FacilityFormState,
   taxonomy: TaxonomyProcess[],
 ): Record<string, unknown> {
   const content = formToOkwContent(state, taxonomy);
+  const location = content.location as { address: Record<string, string> };
   return {
     name: content.name,
-    location: content.location,
+    location: {
+      region: null,
+      ...location,
+      address: { region: null, street: null, ...location.address },
+    },
     facility_status: content.facility_status,
     access_type: content.access_type,
     description: content.description ?? null,
@@ -197,6 +226,31 @@ export function formToUpdateBody(
     manufacturing_processes: content.manufacturing_processes ?? [],
     equipment: content.equipment ?? [],
   };
+}
+
+type LooseEquipment = {
+  manufacturing_process?: string | null;
+  equipment_type?: string | null;
+  make?: string | null;
+  model?: string | null;
+};
+
+type LooseContact = {
+  website?: string | null;
+  contact?: {
+    email?: string | null;
+    landline?: string | null;
+    mobile?: string | null;
+  } | null;
+};
+
+function processOf(equipment: LooseEquipment): string {
+  return equipment.manufacturing_process || equipment.equipment_type || "";
+}
+
+/** The form has one phone field, so write back to the number it showed. */
+function phoneField(channels: LooseContact["contact"]): "landline" | "mobile" {
+  return channels?.mobile && !channels.landline ? "mobile" : "landline";
 }
 
 type LooseFacility = {
@@ -218,17 +272,8 @@ type LooseFacility = {
     } | null;
   } | null;
   manufacturing_processes?: string[];
-  equipment?: Array<{
-    manufacturing_process?: string | null;
-    equipment_type?: string | null;
-    make?: string | null;
-    model?: string | null;
-  }>;
-  contact?: {
-    email?: string | null;
-    phone?: string | null;
-    url?: string | null;
-  } | null;
+  equipment?: LooseEquipment[];
+  contact?: LooseContact | null;
 };
 
 export function facilityToForm(
@@ -255,6 +300,7 @@ export function facilityToForm(
   }
 
   const addr = facility.location?.address;
+  const channels = facility.contact?.contact;
   return {
     ...emptyFacilityForm(),
     name: facility.name ?? "",
@@ -268,16 +314,16 @@ export function facilityToForm(
     selectedParents: Array.from(selectedParents),
     selectedSubtypes: Array.from(selectedSubtypes),
     openingHours: facility.opening_hours ?? "",
-    contactEmail: facility.contact?.email ?? "",
-    contactPhone: facility.contact?.phone ?? "",
-    contactUrl: facility.contact?.url ?? "",
-    equipment: (facility.equipment ?? [])
-      .filter((e) => e.make || e.model)
-      .map((e) => ({
-        processId: e.manufacturing_process || e.equipment_type || "",
-        make: e.make ?? "",
-        model: e.model ?? "",
-      })),
+    contactEmail: channels?.email ?? "",
+    contactPhone: channels?.[phoneField(channels)] ?? "",
+    contactUrl: facility.contact?.website ?? "",
+    storedContact: facility.contact ?? undefined,
+    equipment: (facility.equipment ?? []).map((e) => ({
+      processId: processOf(e),
+      make: e.make ?? "",
+      model: e.model ?? "",
+      stored: e,
+    })),
   };
 }
 
