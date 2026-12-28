@@ -132,11 +132,11 @@ Done when the 12 × 12 inch resin example works entirely in the browser.
    peers receive, and the sync follow-up becomes more urgent.
 2. **Units.** The OKW schema states none. The full specification could not be
    read, because the site refuses automated requests.
-3. **The 60% rule.** A design that needs five processes can still match a
+3. **The 60% rule.** *Decided: keep it for this release.* A design that needs five processes can still match a
    facility whose machine is too small for one of them. The plan keeps the rule
    and shows the unmet requirement.
-4. **Closed facilities still match.** A facility marked `Closed` matches like an
-   open one unless the caller filters by status. The plan leaves this alone.
+4. **Closed facilities.** *Decided: a facility marked `Closed` no longer matches,
+   from slice 6.*
 5. **Items marked [derived] in the spec.**
 
 ## Follow-up issues

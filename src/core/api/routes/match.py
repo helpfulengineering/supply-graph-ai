@@ -27,6 +27,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from pydantic import ValidationError
 
 from src.config.settings import (
     MATCHING_EAGER_INIT,
@@ -59,6 +60,8 @@ from ...services.okw_service import (
     resolve_matching_local_okw_json_dir,
 )
 from ...services.storage_service import StorageService
+from ...matching.facility_offer import effective_processes, facility_offer, is_open
+from ...matching.machine_fit import PartSize
 from ...matching.match_modes import MATCH_MODE_NESTED, MATCH_MODE_SINGLE_LEVEL
 from ...taxonomy import taxonomy as _process_taxonomy
 from ...utils.logging import get_logger
@@ -96,6 +99,7 @@ from ...services.contact_export import (
 from ..models.match.request import (
     ContactExportRequest,
     FacilityMatchRequest,
+    LargestPart,
     MatchRequest,
     SimulateRequest,
     ValidateMatchRequest,
@@ -391,6 +395,7 @@ async def match_requirements_to_capabilities(
                 max_depth=max_depth,
                 domain=domain,
                 okh_service=nested_okh,
+                largest_part=_part_size(request.largest_part),
             )
             # Some tests/mocks return a single object; normalize for robustness.
             if not isinstance(solutions, (set, list, tuple)):
@@ -434,6 +439,13 @@ async def match_requirements_to_capabilities(
                 request,
                 request_id,
                 domain=domain,
+                # Facilities the caller sent are theirs already, but network_filter
+                # overrides them.
+                viewer=(
+                    await viewer_scope(viewer)
+                    if request.okw_facilities is None or request.network_filter
+                    else None
+                ),
             )
 
             # Process and format results
@@ -558,11 +570,6 @@ async def match_requirements_to_capabilities(
                     "facility_combination_applied": composite_applied,
                 },
             )
-
-            # Last: the summary and explanations need the whole facility. Those the
-            # caller sent are theirs already, but network_filter overrides them.
-            if request.okw_facilities is None or request.network_filter:
-                await _hide_machines(solutions, facilities, await viewer_scope(viewer))
 
             logger.info(
                 f"Enhanced matching completed: {len(solutions)} solutions found",
@@ -925,6 +932,11 @@ async def match_requirements_from_file(
     materials: Optional[str] = Form(
         None, description="Comma-separated list of required materials"
     ),
+    largest_part: Optional[str] = Form(
+        None,
+        description="JSON, as in POST /api/match: "
+        '{"length": 12, "width": 12, "unit": "in"}',
+    ),
     matching_service: MatchingService = Depends(get_matching_service),
     storage_service: StorageService = Depends(get_storage_service),
     okh_service: OKHService = Depends(get_okh_service),
@@ -952,6 +964,16 @@ async def match_requirements_from_file(
             raise HTTPException(
                 status_code=400,
                 detail=ERROR_UNSUPPORTED_YAML_JSON_FILE,
+            )
+
+        # Before the design is stored: a bad size must not leave one behind.
+        try:
+            part = (
+                LargestPart.model_validate_json(largest_part) if largest_part else None
+            )
+        except ValidationError as e:
+            raise HTTPException(
+                status_code=422, detail=f"Invalid largest_part: {e.errors()[0]['msg']}"
             )
 
         # Read and parse the file content
@@ -1004,7 +1026,7 @@ async def match_requirements_from_file(
 
         # Find matches (domain will be auto-detected from manifest/facilities)
         solutions = await matching_service.find_matches_with_manifest(
-            okh_manifest, okw_facilities
+            okh_manifest, okw_facilities, largest_part=_part_size(part)
         )
         # Convert Set to List for iteration
         solutions = list(solutions)
@@ -1462,6 +1484,10 @@ async def detect_domain_from_input(
 
 
 # Helper functions
+def _part_size(stated: Optional[LargestPart]) -> Optional[PartSize]:
+    return PartSize.parse(stated.model_dump()) if stated else None
+
+
 def _has_nested_components(okh_manifest: OKHManifest) -> bool:
     """Check if OKH manifest has nested components"""
     # Check for nested components in sub_parts
@@ -2255,112 +2281,55 @@ async def _extract_recipe(
         )
 
 
-def _extract_facility_process_names_for_prefilter(facility: Any) -> set[str]:
-    """Best-effort process extraction for cheap candidate prefiltering."""
-    if hasattr(facility, "to_dict"):
-        raw = facility.to_dict()
-    elif isinstance(facility, dict):
-        raw = facility
-    else:
-        return set()
+def _process_key(name: str) -> str:
+    """The canonical id, or the name itself for a process the taxonomy lacks."""
+    return _process_taxonomy.normalize(name) or name.strip().lower()
 
-    capabilities = raw.get("capabilities") or []
-    names: set[str] = set()
-    for cap in capabilities:
-        if isinstance(cap, dict):
-            candidate = (
-                cap.get("process_name")
-                or cap.get("type")
-                or cap.get("name")
-                or cap.get("label")
-            )
-            if candidate and isinstance(candidate, str):
-                names.add(candidate.strip().lower())
-    return {n for n in names if n}
+
+def _offered_processes(facility: ManufacturingFacility) -> set[str]:
+    offer = facility_offer(facility)
+    return {
+        *effective_processes(facility),
+        *map(_process_key, (*offer.declared, *offer.loose)),
+    }
 
 
 def _prefilter_facilities_by_required_processes(
-    facilities: List[Any],
+    facilities: List[ManufacturingFacility],
     required_processes: List[str],
     request_id: str,
     max_candidates: Optional[int],
-) -> List[Any]:
-    """Narrow facility pool by overlap with required processes before heavy matching."""
-    if not facilities or not required_processes:
-        return facilities
+) -> List[ManufacturingFacility]:
+    """The facilities to match, those offering most of the required processes first.
 
-    normalized_required: set[str] = set()
-    for p in required_processes:
-        if not p:
-            continue
-        p_norm = str(p).strip().lower()
-        if not p_norm:
-            continue
-        normalized_required.add(p_norm)
-        canonical = _process_taxonomy.normalize(p_norm)
-        if canonical:
-            normalized_required.add(canonical)
+    Only the cap removes an open facility. One without any overlap goes last: the
+    matching layers may still know better than this comparison.
+    """
+    required = {_process_key(p) for p in required_processes if p and p.strip()}
 
-    if not normalized_required:
-        return facilities
-
-    scored: List[tuple[int, Any]] = []
-    for facility in facilities:
-        process_names = _extract_facility_process_names_for_prefilter(facility)
-        if not process_names:
-            continue
-
-        score = 0
-        for req in normalized_required:
-            for cap in process_names:
-                if req == cap:
-                    score += 2
-                    continue
-                req_c = _process_taxonomy.normalize(req)
-                cap_c = _process_taxonomy.normalize(cap)
-                if req_c and cap_c and _process_taxonomy.are_related(req_c, cap_c):
-                    score += 1
-        if score > 0:
-            scored.append((score, facility))
-
-    if not scored:
-        # No facility advertises a required process (MoM has zero coverage for
-        # soldering, assembly and drilling today), so fall back to the full pool
-        # rather than returning nothing. The cap still applies: this path used to
-        # return `facilities` unbounded, which was the one route by which a whole
-        # network could reach heavy matching with no ceiling at all.
-        fallback = facilities
-        if max_candidates is not None:
-            fallback = facilities[: max(1, int(max_candidates))]
-        logger.info(
-            "Requirement-aware prefilter found no overlap; keeping full facility pool",
-            extra={
-                "request_id": request_id,
-                "required_process_count": len(normalized_required),
-                "facility_count": len(facilities),
-                "selected_candidates": len(fallback),
-                "max_candidates": max_candidates,
-            },
+    def overlap(facility: ManufacturingFacility) -> int:
+        offered = _offered_processes(facility)
+        return sum(
+            (
+                2
+                if process in offered
+                else any(_process_taxonomy.are_related(process, o) for o in offered)
+            )
+            for process in required
         )
-        return fallback
 
-    scored.sort(key=lambda item: item[0], reverse=True)
-    trimmed = [facility for _, facility in scored]
-    original_count = len(trimmed)
-    if max_candidates is not None:
-        trimmed = trimmed[: max(1, int(max_candidates))]
-
+    candidates = [facility for facility in facilities if is_open(facility)]
+    selected = sorted(candidates, key=overlap, reverse=True)[:max_candidates]
     logger.info(
         "Requirement-aware facility prefilter applied",
         extra={
             "request_id": request_id,
             "input_facilities": len(facilities),
-            "overlap_candidates": original_count,
-            "selected_candidates": len(trimmed),
+            "selected_candidates": len(selected),
             "max_candidates": max_candidates,
         },
     )
-    return trimmed
+    return selected
 
 
 async def _get_filtered_facilities(
@@ -2770,7 +2739,7 @@ def _build_cooking_match_explanation(
 async def _hide_machines(
     solutions: List[dict], facilities: List[Any], viewer: ViewerScope
 ) -> None:
-    """Reduce every facility in ``solutions`` to the machines ``viewer`` may see."""
+    """Reduce ``solutions`` to what ``viewer`` may see of each facility's machines."""
     stored = {
         str(facility.id): facility
         for facility in facilities
@@ -2778,7 +2747,7 @@ async def _hide_machines(
         and not isinstance(facility, MomSpace)
     }
     matched = [
-        (stored[facility_id], part["facility"])
+        (stored[facility_id], part)
         for solution in solutions
         for part in (solution, *solution.get("facility_details", []))
         if (facility_id := str((part.get("facility") or {}).get("id"))) in stored
@@ -2789,8 +2758,10 @@ async def _hide_machines(
     inventories = await okw_service.visible_inventories(
         [facility for facility, _ in matched], viewer
     )
-    for facility, record in matched:
-        record.update(inventories[facility.id])
+    for facility, part in matched:
+        part["facility"].update(inventories[facility.id])
+        if inventories[facility.id]["inventory_hidden"] and part.get("explanation"):
+            part["explanation"].hide_machines()
 
 
 async def _perform_enhanced_matching(
@@ -2800,8 +2771,12 @@ async def _perform_enhanced_matching(
     request: MatchRequest,
     request_id: str,
     domain: str = "manufacturing",
+    viewer: Optional[ViewerScope] = None,
 ) -> List[dict]:
-    """Perform enhanced matching with LLM support."""
+    """Perform enhanced matching with LLM support.
+
+    With a ``viewer``, results only show the machines that viewer may see.
+    """
     try:
         # Ensure facilities is a list
         if not isinstance(facilities, list):
@@ -2818,7 +2793,9 @@ async def _perform_enhanced_matching(
                     "Requirements data must be OKHManifest for manufacturing domain"
                 )
 
+            largest_part = _part_size(request.largest_part)
             composite_warning: Optional[str] = None
+            solutions = None
             if request.allow_facility_combinations:
                 try:
                     solutions = await matching_service.find_composite_matches_with_manifest(
@@ -2831,18 +2808,13 @@ async def _perform_enhanced_matching(
                         ),
                         combination_strategy=request.combination_strategy or "greedy",
                         explicit_domain=domain,
+                        largest_part=largest_part,
                     )
                     if not solutions:
                         composite_warning = "Composite solver returned no solutions; falling back to single-facility matching."
                         logger.info(
                             composite_warning,
                             extra={"request_id": request_id, "domain": domain},
-                        )
-                        solutions = await matching_service.find_matches_with_manifest(
-                            okh_manifest=requirements_data,
-                            facilities=facilities,
-                            explicit_domain=domain,
-                            max_solutions=request.max_results,
                         )
                 except Exception as composite_error:
                     composite_warning = (
@@ -2854,18 +2826,13 @@ async def _perform_enhanced_matching(
                         extra={"request_id": request_id, "domain": domain},
                         exc_info=True,
                     )
-                    solutions = await matching_service.find_matches_with_manifest(
-                        okh_manifest=requirements_data,
-                        facilities=facilities,
-                        explicit_domain=domain,
-                        max_solutions=request.max_results,
-                    )
-            else:
+            if not solutions:
                 solutions = await matching_service.find_matches_with_manifest(
                     okh_manifest=requirements_data,
                     facilities=facilities,
                     explicit_domain=domain,
                     max_solutions=request.max_results,
+                    largest_part=largest_part,
                 )
 
             # Convert SupplyTreeSolution objects to dict format expected by API
@@ -2957,6 +2924,7 @@ async def _perform_enhanced_matching(
                         else solution.score
                     ),
                     "score": solution.score,
+                    "machine_fit": solution.machine_fit,
                     "metrics": solution.metrics,
                 }
                 if len(getattr(solution, "all_trees", [])) > 1:
@@ -3022,40 +2990,33 @@ async def _perform_enhanced_matching(
                 and results
                 and domain == "manufacturing"
             ):
-                domain_services = DomainRegistry.get_domain_services(domain)
-                extractor = domain_services.extractor
-                manifest_data = requirements_data.to_dict()
-                ext_req = extractor.extract_requirements(manifest_data)
-                requirements = (
-                    ext_req.data.content.get("process_requirements", [])
-                    if ext_req.data and ext_req.data.content
-                    else []
-                )
+                by_id = {str(facility.id): facility for facility in facilities}
                 for result in results:
-                    facility_data = result.get("facility") or {}
-                    ext_cap = extractor.extract_capabilities(facility_data)
-                    capabilities = (
-                        ext_cap.data.content.get("capabilities", [])
-                        if ext_cap.data and ext_cap.data.content
-                        else []
-                    )
                     try:
-                        explanation = await matching_service.get_match_explanation(
-                            requirements,
-                            capabilities,
-                            str(result["facility_id"]),
-                            result["facility_name"],
-                            domain,
+                        result["explanation"] = (
+                            await matching_service.get_match_explanation(
+                                requirements_data,
+                                by_id[str(result["facility_id"])],
+                                domain,
+                                largest_part,
+                            )
                         )
-                        result["explanation"] = explanation.to_dict()
-                        result["explanation_human"] = explanation.to_human_readable()
                     except Exception as e:
                         logger.warning(
                             f"Failed to generate explanation for {result.get('facility_name')}: {e}",
                             extra={"request_id": request_id},
                         )
                         result["explanation"] = None
-                        result["explanation_human"] = str(e)
+                        result["explanation_human"] = "No explanation is available."
+
+            # After the explanations, which need the whole facility.
+            if viewer is not None:
+                await _hide_machines(results, facilities, viewer)
+            for result in results:
+                explanation = result.get("explanation")
+                if explanation:
+                    result["explanation"] = explanation.to_dict()
+                    result["explanation_human"] = explanation.to_human_readable()
         elif domain == "cooking":
             # Use cooking domain extractor and matcher
             from ...domains.cooking.extractors import CookingExtractor
@@ -3192,9 +3153,13 @@ async def _process_matching_results(
             >= request.min_confidence
         ]
 
-        # Sort by confidence/score (highest first)
+        # Sort by confidence/score (highest first), unverified sizes last among equals
         filtered_results.sort(
-            key=lambda x: x.get("confidence", x.get("score", 0)), reverse=True
+            key=lambda x: (
+                x.get("confidence", x.get("score", 0)),
+                x.get("machine_fit") != "unverified",
+            ),
+            reverse=True,
         )
 
         # Limit results

@@ -4931,6 +4931,11 @@ export interface components {
              * @description Comma-separated list of required materials
              */
             materials?: string | null;
+            /**
+             * Largest Part
+             * @description JSON, as in POST /api/match: {"length": 12, "width": 12, "unit": "in"}
+             */
+            largest_part?: string | null;
         };
         /** Body_upload_okh_file_api_okh_upload_post */
         Body_upload_okh_file_api_okh_upload_post: {
@@ -7122,6 +7127,33 @@ export interface components {
             available_providers: string[];
         };
         /**
+         * LargestPart
+         * @description The largest part to be made, in the unit of your choice.
+         */
+        LargestPart: {
+            /**
+             * Length
+             * @description Along X
+             */
+            length?: number | null;
+            /**
+             * Width
+             * @description Along Y
+             */
+            width?: number | null;
+            /**
+             * Height
+             * @description Along Z
+             */
+            height?: number | null;
+            /**
+             * Unit
+             * @default mm
+             * @enum {string}
+             */
+            unit: "mm" | "cm" | "m" | "in";
+        };
+        /**
          * ListMark
          * @description A subscriber's label on a design a list no longer pins as current.
          */
@@ -7649,6 +7681,8 @@ export interface components {
              * @default 200
              */
             max_candidate_facilities: number | null;
+            /** @description Size to assume for this run where the design states none. A machine too small for it does not match. */
+            largest_part?: components["schemas"]["LargestPart"] | null;
             /** Max Distance Km */
             max_distance_km?: number | null;
             /** Deadline */

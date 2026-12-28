@@ -14,10 +14,10 @@ import click
 from click import Context
 import yaml
 
+from ..core.matching.machine_fit import PartSize
 from ..core.models.base.base_types import NormalizedCapabilities
 from ..core.models.okh import OKHManifest
 from ..core.matching.match_modes import MATCH_MODE_NESTED, MATCH_MODE_SINGLE_LEVEL
-from ..core.registry.domain_registry import DomainRegistry
 from ..core.services.contact_export import contact_rows, to_csv, to_json
 from ..core.services.matching_service import MatchingService
 from ..core.services.visualization_service import VisualizationService
@@ -29,6 +29,7 @@ from .base import (
     log_llm_usage,
 )
 from .decorators import standard_cli_command
+from .okw_machines import parse_size
 from .progress import emit_status_line
 
 
@@ -184,6 +185,13 @@ def match_group() -> None:
     default=False,
     help="Return only the top composite solution instead of alternatives.",
 )
+@click.option(
+    "--largest-part",
+    help=(
+        "Size to assume where the design states none, e.g. 12x12in or 305x305x100mm. "
+        "Machines too small for it do not match."
+    ),
+)
 @click.option("--output", "-o", help="Output file path")
 @click.option(
     "--explain",
@@ -307,6 +315,7 @@ async def requirements(
     max_facilities_per_solution: int,
     combination_strategy: str,
     no_alternative_solutions: bool,
+    largest_part: Optional[str],
     output: Optional[str],
     verbose: bool,
     output_format: str,
@@ -402,7 +411,9 @@ async def requirements(
             "max_facilities_per_solution": max_facilities_per_solution,
             "combination_strategy": combination_strategy,
             "return_alternative_solutions": not no_alternative_solutions,
+            "largest_part": parse_size(largest_part) if largest_part else None,
         }
+        part_size = PartSize.parse(nested_params["largest_part"])
 
         # Create request data based on domain and input type
         if detected_domain == "manufacturing":
@@ -613,6 +624,7 @@ async def requirements(
                         domain=detected_domain,
                         okh_service=okh_service,
                         manifest_path=manifest_path,
+                        largest_part=part_size,
                     )
 
                     # Pick the best-scoring solution for display and saving
@@ -622,7 +634,7 @@ async def requirements(
 
                     # Convert to response format matching API
                     solutions_list = sorted(
-                        solutions, key=lambda s: s.score, reverse=True
+                        solutions, key=lambda s: s.rank_key, reverse=True
                     )
                     solution_dicts = [s.to_dict() for s in solutions_list]
                     for idx, solution_dict in enumerate(solution_dicts, start=1):
@@ -653,12 +665,16 @@ async def requirements(
                             facilities,
                             matching_service,
                             detected_domain,
+                            part_size,
                         )
                     return result
                 else:
                     # Single-level matching
                     results = await matching_service.find_matches_with_manifest(
-                        manifest, facilities, explicit_domain=detected_domain
+                        manifest,
+                        facilities,
+                        explicit_domain=detected_domain,
+                        largest_part=part_size,
                     )
 
                     # Convert Set to List
@@ -676,7 +692,7 @@ async def requirements(
                     if max_results and max_results > 0:
                         # Sort by score (descending) before limiting
                         results_list = sorted(
-                            results_list, key=lambda x: x.score, reverse=True
+                            results_list, key=lambda x: x.rank_key, reverse=True
                         )[:max_results]
 
                     # Save solution if requested (save best solution for single-level)
@@ -707,6 +723,7 @@ async def requirements(
                                 facilities,
                                 matching_service,
                                 detected_domain,
+                                part_size,
                             )
                         return result
                     else:
@@ -1610,42 +1627,21 @@ async def _attach_explanations_to_solutions(
     facilities: List[Any],
     matching_service: MatchingService,
     domain: str,
+    largest_part: Optional[PartSize],
 ) -> None:
     """Attach match explanation and explanation_human to each solution (manufacturing fallback)."""
     solutions = result.get("solutions", [])
     if not solutions or domain != "manufacturing":
         return
-    manifest_data = manifest.to_dict() if hasattr(manifest, "to_dict") else manifest
-    domain_services = DomainRegistry.get_domain_services(domain)
-    extractor = domain_services.extractor
-    ext_req = extractor.extract_requirements(manifest_data)
-    requirements = (
-        ext_req.data.content.get("process_requirements", [])
-        if ext_req.data and ext_req.data.content
-        else []
-    )
     facility_by_id = {str(f.id): f for f in facilities}
     for solution in solutions:
         tree = solution.get("tree") or (solution.get("all_trees") or [{}])[0]
-        facility_id = tree.get("okw_reference") or ""
-        facility_name = tree.get("facility_name", "Unknown")
-        facility = facility_by_id.get(facility_id) if facility_id else None
-        facility_data = (
-            facility.to_dict() if facility and hasattr(facility, "to_dict") else {}
-        )
-        ext_cap = extractor.extract_capabilities(facility_data)
-        capabilities = (
-            ext_cap.data.content.get("capabilities", [])
-            if ext_cap.data and ext_cap.data.content
-            else []
-        )
         try:
             explanation = await matching_service.get_match_explanation(
-                requirements,
-                capabilities,
-                str(facility_id),
-                facility_name,
+                manifest,
+                facility_by_id[tree.get("okw_reference")],
                 domain,
+                largest_part,
             )
             solution["explanation"] = explanation.to_dict()
             solution["explanation_human"] = explanation.to_human_readable()

@@ -7,7 +7,12 @@ behind a declared "3D printing". A retired machine answers for nothing.
 
 from dataclasses import dataclass
 
-from ..models.okw import Equipment, MachineStatus, ManufacturingFacility
+from ..models.okw import (
+    Equipment,
+    FacilityStatus,
+    MachineStatus,
+    ManufacturingFacility,
+)
 from ..taxonomy import canonical_processes, taxonomy
 
 
@@ -19,6 +24,11 @@ class FacilityOffer:
     declared: tuple[str, ...]
     #: Processes of working machines that the taxonomy does not know.
     loose: tuple[str, ...]
+
+
+def is_open(facility: object) -> bool:
+    """Whether the facility can take on work at all. A closed one never matches."""
+    return getattr(facility, "facility_status", None) != FacilityStatus.CLOSED
 
 
 def _with_broader(process: str) -> list[str]:
