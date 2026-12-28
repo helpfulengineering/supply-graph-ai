@@ -225,7 +225,10 @@ without an operator in the loop can never carry `admin`, whoever mints it.
 **Self-service keys expire.** `key_ttl_days` is 180 in peacetime, 365 in crisis
 (offline grace) and 30 under shielded. The ADR's revocation-by-expiry story
 covered capability *grants*; this extends it to the credential that actually
-authenticates a request, so an abandoned key stops working on its own. Renewal
+authenticates a request, so an abandoned key stops working on its own. It applies
+to every key a non-admin gets: at registration, by recovery, and those they create.
+They can ask for a shorter life, and a longer one is refused. A key an admin creates
+has no expiry unless they set one. Renewal
 keeps the same token, so nothing has to be re-pasted where it is already stored.
 
 ## Staying signed in
