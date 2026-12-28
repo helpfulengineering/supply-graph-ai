@@ -4,6 +4,7 @@ import {
   facilityToForm,
   formClientErrors,
   formToOkwContent,
+  formToUpdateBody,
   importJsonToForm,
   resolveManufacturingProcesses,
   type TaxonomyProcess,
@@ -76,9 +77,14 @@ describe("formToOkwContent", () => {
     state.country = "US";
     state.openingHours = "9-5";
     state.contactEmail = "a@b.c";
+    state.contactPhone = "555";
+    state.contactUrl = "https://lab.example";
     const content = formToOkwContent(state, TAXONOMY);
     expect(content.opening_hours).toBe("9-5");
-    expect(content.contact).toMatchObject({ email: "a@b.c" });
+    expect(content.contact).toEqual({
+      website: "https://lab.example",
+      contact: { email: "a@b.c", landline: "555" },
+    });
   });
 });
 
@@ -111,7 +117,7 @@ describe("facilityToForm / importJsonToForm", () => {
     expect(form.selectedSubtypes).toContain("3d_printing_fdm");
     expect(form.selectedParents).toContain("3d_printing");
     expect(form.selectedParents).toContain("cnc_machining");
-    expect(form.equipment).toEqual([
+    expect(form.equipment).toMatchObject([
       { processId: "cnc_machining", make: "Haas", model: "VF-2" },
     ]);
   });
@@ -131,5 +137,63 @@ describe("facilityToForm / importJsonToForm", () => {
     expect(form?.name).toBe("Imported");
     expect(form?.selectedSubtypes).toContain("cnc_milling");
     expect(form?.selectedParents).toContain("cnc_machining");
+  });
+});
+
+describe("editing a facility keeps what the form does not show", () => {
+  const FACILITY = {
+    name: "Lab",
+    facility_status: "Active",
+    access_type: "Public",
+    location: { city: "Austin", country: "US", region: "TX", address: { street: "1 Main St" } },
+    manufacturing_processes: ["cnc_machining"],
+    equipment: [
+      { equipment_type: "CNC mill", manufacturing_process: "cnc_machining", serial_number: "S-1" },
+      { equipment_type: "Printer", manufacturing_process: "3d_printing", make: "Prusa", bed_size: 250 },
+    ],
+    contact: {
+      name: "Ana",
+      website: "https://lab.example",
+      contact: { email: "ana@lab.example", mobile: "555", whatsapp: "556" },
+    },
+  };
+
+  it("sends machines and contact back unchanged when nothing was edited", () => {
+    const body = formToUpdateBody(facilityToForm(FACILITY, TAXONOMY), TAXONOMY);
+
+    expect(body.equipment).toEqual(FACILITY.equipment);
+    expect(body.contact).toEqual(FACILITY.contact);
+  });
+
+  it("changes only the edited parts of a machine and a contact", () => {
+    const form = facilityToForm(FACILITY, TAXONOMY);
+    form.equipment[1].model = "MK4";
+    form.contactEmail = "";
+    form.contactPhone = "999";
+
+    const body = formToUpdateBody(form, TAXONOMY);
+
+    expect(body.equipment).toEqual([
+      FACILITY.equipment[0],
+      { ...FACILITY.equipment[1], model: "MK4" },
+    ]);
+    expect(body.contact).toEqual({
+      name: "Ana",
+      website: "https://lab.example",
+      contact: { mobile: "999", whatsapp: "556" },
+    });
+  });
+
+  it("clears an emptied region and street, which the server would otherwise keep", () => {
+    const form = facilityToForm(FACILITY, TAXONOMY);
+    form.region = "";
+    form.street = "";
+
+    expect(formToUpdateBody(form, TAXONOMY).location).toEqual({
+      city: "Austin",
+      country: "US",
+      region: null,
+      address: { city: "Austin", country: "US", region: null, street: null },
+    });
   });
 });

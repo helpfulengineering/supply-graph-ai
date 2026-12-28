@@ -1,7 +1,7 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from enum import Enum
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID, uuid4
 
 
@@ -42,6 +42,22 @@ class BatchSize(Enum):
     MEDIUM = "50 -- 500 units"
     LARGE = "500 -- 5000 units"
     XLARGE = "5000 + units"
+
+
+def _known(cls: type, data: Any) -> Dict[str, Any]:
+    """The entries of ``data`` that name a field of ``cls`` and hold a value."""
+    if not isinstance(data, dict):
+        return {}
+    return {f.name: data[f.name] for f in fields(cls) if data.get(f.name) is not None}
+
+
+def _parse(cls: type, data: Any) -> Any:
+    """``cls.from_dict(data)``, or None when there is no object to parse."""
+    return cls.from_dict(data) if data and isinstance(data, dict) else None
+
+
+def _parse_list(cls: type, items: Any) -> List[Any]:
+    return [cls.from_dict(item) for item in items or [] if isinstance(item, dict)]
 
 
 @dataclass
@@ -151,6 +167,17 @@ class Location:
             result["country"] = self.country
         return result
 
+    @classmethod
+    def from_dict(cls, data: Dict) -> "Location":
+        values = _known(cls, data)
+        values["address"] = Address(**_known(Address, data.get("address")))
+        words = values.pop("what3words", None)
+        if isinstance(words, dict) and "words" in words:
+            values["what3words"] = What3Words(
+                words=words["words"], language=words.get("language", "")
+            )
+        return cls(**values)
+
 
 @dataclass
 class Contact:
@@ -237,6 +264,27 @@ class Agent:
 
         return result
 
+    @classmethod
+    def from_dict(cls, data: Dict) -> "Agent":
+        """Parse an agent, whose contact channels OKW nests under ``contact``.
+
+        Channels written flat (``email``, ``phone``, ``url``) are read too: the
+        web form sent that shape, and so may other clients.
+        """
+        nested = data.get("contact")
+        channels = {
+            "landline": data.get("phone"),
+            **data,
+            **(nested if isinstance(nested, dict) else {}),
+        }
+        values = _known(cls, {"website": data.get("url"), "name": "", **data})
+        values["location"] = _parse(Location, data.get("location"))
+        values["contact"] = Contact(**_known(Contact, channels))
+        values["social_media"] = SocialMedia(
+            **_known(SocialMedia, data.get("social_media"))
+        )
+        return cls(**values)
+
 
 @dataclass
 class CircularEconomy:
@@ -319,6 +367,12 @@ class Material:
             result["supplier_location"] = self.supplier_location.to_dict()
 
         return result
+
+    @classmethod
+    def from_dict(cls, data: Dict) -> "Material":
+        values = _known(cls, {"material_type": "", **data})
+        values["supplier_location"] = _parse(Location, data.get("supplier_location"))
+        return cls(**values)
 
 
 @dataclass
@@ -426,6 +480,22 @@ class Equipment:
 
         return result
 
+    @classmethod
+    def from_dict(cls, data: Dict) -> "Equipment":
+        """Parse a machine, keeping unknown keys in ``additional_properties``."""
+        values = _known(
+            cls, {"equipment_type": "", "manufacturing_process": "", **data}
+        )
+        values["location"] = _parse(Location, data.get("location"))
+        values["owner"] = _parse(Agent, data.get("owner"))
+        values["materials_worked"] = _parse_list(Material, data.get("materials_worked"))
+        names = {f.name for f in fields(cls)}
+        values["additional_properties"] = {
+            **values.get("additional_properties", {}),
+            **{k: v for k, v in data.items() if k not in names},
+        }
+        return cls(**values)
+
 
 @dataclass
 class RecordData:
@@ -456,6 +526,25 @@ class RecordData:
         if self.data_collection_method:
             result["data_collection_method"] = self.data_collection_method
         return result
+
+    @classmethod
+    def from_dict(cls, data: Dict) -> Optional["RecordData"]:
+        """Parse record metadata, or None when it is not readable.
+
+        It was ignored on load for a long time, so stored records may hold
+        anything here. That must not make the facility itself unloadable.
+        """
+        values = _known(cls, data)
+        try:
+            for key in ("date_created", "last_updated", "date_verified"):
+                if key in values:
+                    values[key] = datetime.fromisoformat(values[key])
+            for key in ("created_by", "updated_by", "verified_by"):
+                if key in values:
+                    values[key] = Agent.from_dict(values[key])
+            return cls(**values)
+        except (AttributeError, TypeError, ValueError):
+            return None
 
 
 @dataclass
@@ -591,289 +680,38 @@ class ManufacturingFacility:
     @classmethod
     def from_dict(cls, data: Dict) -> "ManufacturingFacility":
         """Create a ManufacturingFacility instance from a dictionary"""
-        # Parse required fields
-        name = data.get("name", "")
-
-        # Parse location
-        location_data = data.get("location", {})
-        address_data = location_data.get("address", {})
-        address = Address(
-            number=address_data.get("number"),
-            street=address_data.get("street"),
-            district=address_data.get("district"),
-            city=address_data.get("city"),
-            region=address_data.get("region"),
-            country=address_data.get("country"),
-            postcode=address_data.get("postcode"),
+        values = _known(cls, data)
+        values.update(
+            name=data.get("name", ""),
+            location=Location.from_dict(data.get("location") or {}),
+            facility_status=FacilityStatus(data.get("facility_status", "Active")),
+            owner=_parse(Agent, data.get("owner")),
+            contact=_parse(Agent, data.get("contact")),
+            affiliations=_parse_list(Agent, data.get("affiliations")),
+            partners_funders=_parse_list(Agent, data.get("partners_funders")),
+            equipment=_parse_list(Equipment, data.get("equipment")),
+            typical_materials=_parse_list(Material, data.get("typical_materials")),
+            circular_economy=CircularEconomy(
+                **_known(CircularEconomy, data.get("circular_economy"))
+            ),
+            human_capacity=HumanCapacity(
+                **_known(HumanCapacity, data.get("human_capacity"))
+            ),
+            innovation_space=InnovationSpace(
+                **_known(InnovationSpace, data.get("innovation_space"))
+            ),
+            record_data=_parse(RecordData, data.get("record_data")),
         )
-
-        w3w_data = location_data.get("what3words", {})
-        what3words = (
-            What3Words(
-                words=w3w_data.get("words", ""), language=w3w_data.get("language", "")
-            )
-            if w3w_data and "words" in w3w_data
-            else None
-        )
-
-        location = Location(
-            address=address,
-            gps_coordinates=location_data.get("gps_coordinates"),
-            directions=location_data.get("directions"),
-            what3words=what3words,
-            city=location_data.get("city"),
-            region=location_data.get("region"),
-            country=location_data.get("country"),
-        )
-
-        # Parse facility status
-        facility_status_str = data.get("facility_status", "Active")
-        facility_status = FacilityStatus(facility_status_str)
-
-        # Create base facility
-        facility = cls(name=name, location=location, facility_status=facility_status)
-
-        # Parse UUID if provided
-        if "id" in data:
-            facility.id = UUID(data["id"])
-
-        # Parse optional fields
-        if "opening_hours" in data:
-            facility.opening_hours = data["opening_hours"]
-        if "description" in data:
-            facility.description = data["description"]
-        if "date_founded" in data and data["date_founded"]:
-            facility.date_founded = date.fromisoformat(data["date_founded"])
-        if "access_type" in data:
-            facility.access_type = AccessType(data["access_type"])
-        if "wheelchair_accessibility" in data:
-            facility.wheelchair_accessibility = data["wheelchair_accessibility"]
-        if "manufacturing_processes" in data:
-            facility.manufacturing_processes = data["manufacturing_processes"]
-        if "typical_batch_size" in data and data["typical_batch_size"] is not None:
-            facility.typical_batch_size = BatchSize(data["typical_batch_size"])
-        if "floor_size" in data:
-            facility.floor_size = data["floor_size"]
-        if "storage_capacity" in data:
-            facility.storage_capacity = data["storage_capacity"]
-        if "certifications" in data:
-            facility.certifications = data["certifications"]
-        if "maintenance_schedule" in data:
-            facility.maintenance_schedule = data["maintenance_schedule"]
-        if "typical_products" in data:
-            facility.typical_products = data["typical_products"]
-        if "domain" in data:
-            facility.domain = data["domain"]
-
-        # Boolean fields
-        facility.backup_generator = data.get("backup_generator", False)
-        facility.uninterrupted_power_supply = data.get(
-            "uninterrupted_power_supply", False
-        )
-        facility.road_access = data.get("road_access", False)
-        facility.loading_dock = data.get("loading_dock", False)
-
-        # Parse sub-property collections
-        # Circular Economy
-        ce_data = data.get("circular_economy", {})
-        if ce_data:
-            facility.circular_economy = CircularEconomy(
-                applies_principles=ce_data.get("applies_principles", False),
-                description=ce_data.get("description"),
-                by_products=ce_data.get("by_products", []),
-            )
-
-        # Human Capacity
-        hc_data = data.get("human_capacity", {})
-        if hc_data:
-            facility.human_capacity = HumanCapacity(headcount=hc_data.get("headcount"))
-
-        # Innovation Space
-        is_data = data.get("innovation_space", {})
-        if is_data:
-            facility.innovation_space = InnovationSpace(
-                staff=is_data.get("staff"),
-                learning_resources=is_data.get("learning_resources", []),
-                services=is_data.get("services", []),
-                footfall=is_data.get("footfall"),
-                residencies=is_data.get("residencies", False),
-            )
-
-        # Parse complex types: owner, contact, affiliations, equipment, materials, etc.
-
-        # Parse equipment
-        if "equipment" in data and data["equipment"]:
-            equipment_list = []
-            for eq_data in data["equipment"]:
-                if isinstance(eq_data, dict):
-                    # Parse location for equipment if present
-                    eq_location = None
-                    if "location" in eq_data:
-                        eq_loc_data = eq_data["location"]
-                        eq_address_data = eq_loc_data.get("address", {})
-                        eq_address = Address(
-                            number=eq_address_data.get("number"),
-                            street=eq_address_data.get("street"),
-                            district=eq_address_data.get("district"),
-                            city=eq_address_data.get("city"),
-                            region=eq_address_data.get("region"),
-                            country=eq_address_data.get("country"),
-                            postcode=eq_address_data.get("postcode"),
-                        )
-                        eq_location = Location(
-                            address=eq_address,
-                            gps_coordinates=eq_loc_data.get("gps_coordinates"),
-                            directions=eq_loc_data.get("directions"),
-                            city=eq_loc_data.get("city"),
-                            country=eq_loc_data.get("country"),
-                        )
-
-                    # Parse materials worked for equipment if present
-                    materials_worked = []
-                    if "materials_worked" in eq_data:
-                        for mat_data in eq_data["materials_worked"]:
-                            if isinstance(mat_data, dict):
-                                material = Material(
-                                    material_type=mat_data.get("material_type", ""),
-                                    manufacturer=mat_data.get("manufacturer"),
-                                    brand=mat_data.get("brand"),
-                                )
-                                materials_worked.append(material)
-
-                    equipment = Equipment(
-                        equipment_type=eq_data.get("equipment_type", ""),
-                        manufacturing_process=eq_data.get("manufacturing_process", ""),
-                        make=eq_data.get("make"),
-                        model=eq_data.get("model"),
-                        serial_number=eq_data.get("serial_number"),
-                        location=eq_location,
-                        condition=eq_data.get("condition"),
-                        notes=eq_data.get("notes"),
-                        quantity=eq_data.get("quantity"),
-                        throughput=eq_data.get("throughput"),
-                        power_rating=eq_data.get("power_rating"),
-                        materials_worked=materials_worked,
-                        maintenance_schedule=eq_data.get("maintenance_schedule"),
-                    )
-                    equipment_list.append(equipment)
-            facility.equipment = equipment_list
-
-        # Parse typical materials
-        if "typical_materials" in data and data["typical_materials"]:
-            materials_list = []
-            for mat_data in data["typical_materials"]:
-                if isinstance(mat_data, dict):
-                    # Parse supplier location if present
-                    supplier_location = None
-                    if "supplier_location" in mat_data:
-                        sup_loc_data = mat_data["supplier_location"]
-                        sup_address_data = sup_loc_data.get("address", {})
-                        sup_address = Address(
-                            number=sup_address_data.get("number"),
-                            street=sup_address_data.get("street"),
-                            district=sup_address_data.get("district"),
-                            city=sup_address_data.get("city"),
-                            region=sup_address_data.get("region"),
-                            country=sup_address_data.get("country"),
-                            postcode=sup_address_data.get("postcode"),
-                        )
-                        supplier_location = Location(
-                            address=sup_address,
-                            gps_coordinates=sup_loc_data.get("gps_coordinates"),
-                            directions=sup_loc_data.get("directions"),
-                            city=sup_loc_data.get("city"),
-                            country=sup_loc_data.get("country"),
-                        )
-
-                    material = Material(
-                        material_type=mat_data.get("material_type", ""),
-                        manufacturer=mat_data.get("manufacturer"),
-                        brand=mat_data.get("brand"),
-                        supplier_location=supplier_location,
-                    )
-                    materials_list.append(material)
-            facility.typical_materials = materials_list
-
-        # Parse owner and contact (Agent objects)
-        if "owner" in data and data["owner"]:
-            owner_data = data["owner"]
-            if isinstance(owner_data, dict):
-                facility.owner = Agent(
-                    name=owner_data.get("name", ""),
-                    contact_person=owner_data.get("contact_person"),
-                    bio=owner_data.get("bio"),
-                    website=owner_data.get("website"),
-                    languages=owner_data.get("languages", []),
-                    mailing_list=owner_data.get("mailing_list"),
-                )
-                # Parse contact sub-object if present
-                if "contact" in owner_data and owner_data["contact"]:
-                    contact_data = owner_data["contact"]
-                    facility.owner.contact = Contact(
-                        landline=contact_data.get("landline"),
-                        mobile=contact_data.get("mobile"),
-                        fax=contact_data.get("fax"),
-                        email=contact_data.get("email"),
-                        whatsapp=contact_data.get("whatsapp"),
-                    )
-                # Parse social media if present
-                if "social_media" in owner_data and owner_data["social_media"]:
-                    sm_data = owner_data["social_media"]
-                    facility.owner.social_media = SocialMedia(
-                        facebook=sm_data.get("facebook"),
-                        twitter=sm_data.get("twitter"),
-                        instagram=sm_data.get("instagram"),
-                        other_urls=sm_data.get("other_urls", []),
-                    )
-
-        if "contact" in data and data["contact"]:
-            contact_data = data["contact"]
-            if isinstance(contact_data, dict):
-                facility.contact = Agent(
-                    name=contact_data.get("name", ""),
-                    contact_person=contact_data.get("contact_person"),
-                    bio=contact_data.get("bio"),
-                    website=contact_data.get("website"),
-                    languages=contact_data.get("languages", []),
-                    mailing_list=contact_data.get("mailing_list"),
-                )
-                # Parse contact sub-object if present
-                if "contact" in contact_data and contact_data["contact"]:
-                    contact_info_data = contact_data["contact"]
-                    facility.contact.contact = Contact(
-                        landline=contact_info_data.get("landline"),
-                        mobile=contact_info_data.get("mobile"),
-                        fax=contact_info_data.get("fax"),
-                        email=contact_info_data.get("email"),
-                        whatsapp=contact_info_data.get("whatsapp"),
-                    )
-                # Parse social media if present
-                if "social_media" in contact_data and contact_data["social_media"]:
-                    sm_data = contact_data["social_media"]
-                    facility.contact.social_media = SocialMedia(
-                        facebook=sm_data.get("facebook"),
-                        twitter=sm_data.get("twitter"),
-                        instagram=sm_data.get("instagram"),
-                        other_urls=sm_data.get("other_urls", []),
-                    )
-
-        # Parse affiliations
-        if "affiliations" in data and data["affiliations"]:
-            affiliations_list = []
-            for aff_data in data["affiliations"]:
-                if isinstance(aff_data, dict):
-                    affiliation = Agent(
-                        name=aff_data.get("name", ""),
-                        contact_person=aff_data.get("contact_person"),
-                        bio=aff_data.get("bio"),
-                        website=aff_data.get("website"),
-                        languages=aff_data.get("languages", []),
-                        mailing_list=aff_data.get("mailing_list"),
-                    )
-                    affiliations_list.append(affiliation)
-            facility.affiliations = affiliations_list
-
-        return facility
+        for key, parse in (
+            ("id", UUID),
+            ("date_founded", date.fromisoformat),
+            ("access_type", AccessType),
+            ("typical_batch_size", BatchSize),
+        ):
+            raw = values.pop(key, None)
+            if raw:
+                values[key] = parse(raw)
+        return cls(**values)
 
     def validate(self) -> bool:
         """
