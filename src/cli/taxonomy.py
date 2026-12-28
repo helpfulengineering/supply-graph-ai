@@ -81,6 +81,7 @@ def taxonomy_list(output_json: bool, tsdc_only: bool, roots_only: bool):
                     "tsdc_code": defn.tsdc_code,
                     "parent": defn.parent,
                     "aliases": sorted(defn.aliases),
+                    "size_check": taxonomy.get_size_check(cid),
                 }
             )
         click.echo(json.dumps(entries, indent=2))

@@ -11,11 +11,23 @@ import {
 } from "./facilityFormModel";
 
 const TAXONOMY: TaxonomyProcess[] = [
-  { canonical_id: "3d_printing", display_name: "3D Printing", parent: null, children: ["3d_printing_fdm"] },
+  { canonical_id: "3d_printing", display_name: "3D Printing", parent: null, children: ["3d_printing_fdm", "3d_printing_resin"] },
   {
     canonical_id: "3d_printing_fdm",
     display_name: "FDM 3D Printing",
     parent: "3d_printing",
+    children: [],
+  },
+  {
+    canonical_id: "3d_printing_resin",
+    display_name: "Resin 3D Printing",
+    parent: "3d_printing",
+    children: ["3d_printing_sla"],
+  },
+  {
+    canonical_id: "3d_printing_sla",
+    display_name: "SLA 3D Printing",
+    parent: "3d_printing_resin",
     children: [],
   },
   { canonical_id: "cnc_machining", display_name: "CNC Machining", parent: null, children: ["cnc_milling"] },
@@ -25,14 +37,36 @@ const TAXONOMY: TaxonomyProcess[] = [
 describe("resolveManufacturingProcesses", () => {
   it("stores parent ids when no subtypes selected", () => {
     expect(
-      resolveManufacturingProcesses(["3d_printing", "cnc_machining"], [], TAXONOMY),
+      resolveManufacturingProcesses(["3d_printing", "cnc_machining"], TAXONOMY),
     ).toEqual(["3d_printing", "cnc_machining"]);
   });
 
   it("prefers subtypes over parent when subtypes are selected", () => {
     expect(
-      resolveManufacturingProcesses(["3d_printing"], ["3d_printing_fdm"], TAXONOMY),
+      resolveManufacturingProcesses(["3d_printing", "3d_printing_fdm"], TAXONOMY),
     ).toEqual(["3d_printing_fdm"]);
+  });
+
+  it("stores only the most specific of three levels", () => {
+    expect(
+      resolveManufacturingProcesses(
+        ["3d_printing", "3d_printing_resin", "3d_printing_sla"],
+        TAXONOMY,
+      ),
+    ).toEqual(["3d_printing_sla"]);
+  });
+
+  it("reopens a third-level process with its whole branch, and saves it unchanged", () => {
+    const form = facilityToForm(
+      { name: "Lab", manufacturing_processes: ["3d_printing_sla"] },
+      TAXONOMY,
+    );
+    expect(new Set(form.selectedProcesses)).toEqual(
+      new Set(["3d_printing", "3d_printing_resin", "3d_printing_sla"]),
+    );
+    expect(formToOkwContent(form, TAXONOMY).manufacturing_processes).toEqual([
+      "3d_printing_sla",
+    ]);
   });
 });
 
@@ -44,7 +78,7 @@ describe("formToOkwContent", () => {
     state.country = "US";
     state.facilityStatus = "Active";
     state.accessType = "Restricted";
-    state.selectedParents = ["3d_printing"];
+    state.selectedProcesses = ["3d_printing"];
     state.equipment = [
       { processId: "3d_printing", make: "", model: "" },
       { processId: "3d_printing", make: "Prusa", model: "MK4" },
@@ -114,9 +148,9 @@ describe("facilityToForm / importJsonToForm", () => {
       TAXONOMY,
     );
     expect(form.name).toBe("Laser Fab Lab");
-    expect(form.selectedSubtypes).toContain("3d_printing_fdm");
-    expect(form.selectedParents).toContain("3d_printing");
-    expect(form.selectedParents).toContain("cnc_machining");
+    expect(form.selectedProcesses).toContain("3d_printing_fdm");
+    expect(form.selectedProcesses).toContain("3d_printing");
+    expect(form.selectedProcesses).toContain("cnc_machining");
     expect(form.equipment).toMatchObject([
       { processId: "cnc_machining", make: "Haas", model: "VF-2" },
     ]);
@@ -135,8 +169,8 @@ describe("facilityToForm / importJsonToForm", () => {
     );
     expect(error).toBeNull();
     expect(form?.name).toBe("Imported");
-    expect(form?.selectedSubtypes).toContain("cnc_milling");
-    expect(form?.selectedParents).toContain("cnc_machining");
+    expect(form?.selectedProcesses).toContain("cnc_milling");
+    expect(form?.selectedProcesses).toContain("cnc_machining");
   });
 });
 

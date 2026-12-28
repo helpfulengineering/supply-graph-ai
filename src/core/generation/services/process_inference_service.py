@@ -91,6 +91,8 @@ _TEXT_TOKEN_BLOCKLIST = frozenset(
         "polishing",
         "paint",
         "painting",
+        # Names the material at least as often as the process.
+        "resin",
     }
 )
 

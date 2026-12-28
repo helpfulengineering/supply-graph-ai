@@ -90,6 +90,9 @@ Key aspects:
 - **Validation on load**: `validate_definitions()` checks unique IDs,
   valid parent references, no circular hierarchy, snake_case format,
   non-empty display names, and no alias collisions.
+- **Size check**: `size_check` (`box`, `sheet`, `turning` or `none`) says how a
+  part's size is compared with a machine's. A process without one inherits its
+  parent's. `GET /api/taxonomy` and `ohm taxonomy list --json` return it.
 - **Atomic reload**: `taxonomy.reload()` builds new lookup structures
   from the YAML file and swaps them in only if validation passes. On
   failure, the current state is preserved.

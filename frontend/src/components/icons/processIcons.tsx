@@ -60,6 +60,7 @@ const BY_ID: Record<string, Icon> = {
   // Additive
   "3d_printing": ThreeDPrinterIcon,
   "3d_printing_fdm": FilamentIcon,
+  "3d_printing_resin": LiquidIcon,
   "3d_printing_sla": LiquidIcon,
   "3d_printing_sls": SelectiveLaserMeltingIcon,
   "3d_printing_dlp": LayerThicknessIcon,
@@ -78,6 +79,14 @@ const BY_ID: Record<string, Icon> = {
   shearing: ScissorsIcon,
   drilling: DrillingMachineIcon,
   deburring: HacksawIcon,
+
+  // Carpentry
+  carpentry: SawIcon,
+  carpentry_joinery: SawIcon,
+  carpentry_inlay: SawIcon,
+  carpentry_wood_turning: LatheIcon,
+  carpentry_wood_carving: SawIcon,
+  carpentry_wood_finishing: SprayPaintIcon,
 
   // Joining
   welding: WeldingIcon,

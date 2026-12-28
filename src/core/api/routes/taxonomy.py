@@ -58,6 +58,7 @@ async def get_taxonomy(http_request: Request = None) -> Any:
                 "aliases": sorted(defn.aliases),
                 "children": sorted(taxonomy.get_children(cid)),
                 "wikidata_iri": taxonomy.get_wikidata_iri(cid),
+                "size_check": taxonomy.get_size_check(cid),
             }
         )
 

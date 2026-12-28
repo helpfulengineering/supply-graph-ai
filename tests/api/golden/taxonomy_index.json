@@ -14,13 +14,13 @@
         ],
         "canonical_id": "3d_printing",
         "children": [
-          "3d_printing_dlp",
           "3d_printing_fdm",
-          "3d_printing_sla",
+          "3d_printing_resin",
           "3d_printing_sls"
         ],
         "display_name": "3D Printing",
         "parent": null,
+        "size_check": "box",
         "tsdc_code": "3DP",
         "wikidata_iri": "https://www.wikidata.org/entity/Q229367"
       },
@@ -28,18 +28,21 @@
         "aliases": [
           "digital light processing",
           "dlp",
+          "dlp 3d printing",
           "dlp printing"
         ],
         "canonical_id": "3d_printing_dlp",
         "children": [],
         "display_name": "DLP 3D Printing",
-        "parent": "3d_printing",
+        "parent": "3d_printing_resin",
+        "size_check": "box",
         "tsdc_code": null,
         "wikidata_iri": null
       },
       {
         "aliases": [
           "fdm",
+          "fdm 3d printing",
           "fdm printing",
           "fff",
           "fused deposition modeling",
@@ -51,12 +54,36 @@
         "children": [],
         "display_name": "FDM 3D Printing",
         "parent": "3d_printing",
+        "size_check": "box",
+        "tsdc_code": null,
+        "wikidata_iri": null
+      },
+      {
+        "aliases": [
+          "lcd printing",
+          "msla",
+          "resin",
+          "resin 3d printing",
+          "resin printer",
+          "resin printing",
+          "vat photopolymerisation",
+          "vat photopolymerization"
+        ],
+        "canonical_id": "3d_printing_resin",
+        "children": [
+          "3d_printing_dlp",
+          "3d_printing_sla"
+        ],
+        "display_name": "Resin 3D Printing",
+        "parent": "3d_printing",
+        "size_check": "box",
         "tsdc_code": null,
         "wikidata_iri": null
       },
       {
         "aliases": [
           "sla",
+          "sla 3d printing",
           "sla printer",
           "sla printing",
           "stereolithography"
@@ -64,7 +91,8 @@
         "canonical_id": "3d_printing_sla",
         "children": [],
         "display_name": "SLA 3D Printing",
-        "parent": "3d_printing",
+        "parent": "3d_printing_resin",
+        "size_check": "box",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -72,12 +100,14 @@
         "aliases": [
           "selective laser sintering",
           "sls",
+          "sls 3d printing",
           "sls printing"
         ],
         "canonical_id": "3d_printing_sls",
         "children": [],
         "display_name": "SLS 3D Printing",
         "parent": "3d_printing",
+        "size_check": "box",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -90,6 +120,7 @@
         "children": [],
         "display_name": "Annealing",
         "parent": "heat_treatment",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -103,6 +134,7 @@
         "children": [],
         "display_name": "Anodizing",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -115,6 +147,7 @@
         "children": [],
         "display_name": "Arc Welding",
         "parent": "welding",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -142,6 +175,7 @@
         ],
         "display_name": "Assembly",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": "ASM",
         "wikidata_iri": null
       },
@@ -154,6 +188,7 @@
         "children": [],
         "display_name": "Bending",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -168,6 +203,93 @@
         "children": [],
         "display_name": "Brazing",
         "parent": null,
+        "size_check": "none",
+        "tsdc_code": null,
+        "wikidata_iri": null
+      },
+      {
+        "aliases": [
+          "carpentry",
+          "woodworking"
+        ],
+        "canonical_id": "carpentry",
+        "children": [
+          "carpentry_inlay",
+          "carpentry_joinery",
+          "carpentry_wood_carving",
+          "carpentry_wood_finishing",
+          "carpentry_wood_turning"
+        ],
+        "display_name": "Carpentry",
+        "parent": null,
+        "size_check": "none",
+        "tsdc_code": null,
+        "wikidata_iri": null
+      },
+      {
+        "aliases": [
+          "carpentry: inlay"
+        ],
+        "canonical_id": "carpentry_inlay",
+        "children": [],
+        "display_name": "Carpentry: Inlay",
+        "parent": "carpentry",
+        "size_check": "none",
+        "tsdc_code": null,
+        "wikidata_iri": null
+      },
+      {
+        "aliases": [
+          "carpentry: joinery"
+        ],
+        "canonical_id": "carpentry_joinery",
+        "children": [],
+        "display_name": "Carpentry: Joinery",
+        "parent": "carpentry",
+        "size_check": "none",
+        "tsdc_code": null,
+        "wikidata_iri": null
+      },
+      {
+        "aliases": [
+          "carpentry: carving",
+          "carpentry: wood carving",
+          "wood carving"
+        ],
+        "canonical_id": "carpentry_wood_carving",
+        "children": [],
+        "display_name": "Carpentry: Wood Carving",
+        "parent": "carpentry",
+        "size_check": "none",
+        "tsdc_code": null,
+        "wikidata_iri": null
+      },
+      {
+        "aliases": [
+          "carpentry: finishing",
+          "carpentry: wood finishing",
+          "wood finishing"
+        ],
+        "canonical_id": "carpentry_wood_finishing",
+        "children": [],
+        "display_name": "Carpentry: Wood Finishing",
+        "parent": "carpentry",
+        "size_check": "none",
+        "tsdc_code": null,
+        "wikidata_iri": null
+      },
+      {
+        "aliases": [
+          "carpentry: turning",
+          "carpentry: wood turning",
+          "wood turning",
+          "woodturning"
+        ],
+        "canonical_id": "carpentry_wood_turning",
+        "children": [],
+        "display_name": "Carpentry: Wood Turning",
+        "parent": "carpentry",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -180,6 +302,7 @@
         "children": [],
         "display_name": "Casting",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -200,6 +323,7 @@
         ],
         "display_name": "CNC Machining",
         "parent": null,
+        "size_check": "box",
         "tsdc_code": "CNC",
         "wikidata_iri": "https://www.wikidata.org/entity/Q3689317"
       },
@@ -215,6 +339,7 @@
         "children": [],
         "display_name": "CNC Milling",
         "parent": "cnc_machining",
+        "size_check": "box",
         "tsdc_code": null,
         "wikidata_iri": "https://www.wikidata.org/entity/Q656950"
       },
@@ -230,6 +355,7 @@
         "children": [],
         "display_name": "CNC Turning",
         "parent": "cnc_machining",
+        "size_check": "turning",
         "tsdc_code": null,
         "wikidata_iri": "https://www.wikidata.org/entity/Q258127"
       },
@@ -242,6 +368,7 @@
         "children": [],
         "display_name": "Coating",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -257,6 +384,7 @@
         ],
         "display_name": "Cutting",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -269,6 +397,7 @@
         "children": [],
         "display_name": "Deburring",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -281,6 +410,7 @@
         "children": [],
         "display_name": "Drilling",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -294,6 +424,7 @@
         "children": [],
         "display_name": "Electronic Circuitry",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": "CIR",
         "wikidata_iri": null
       },
@@ -308,6 +439,7 @@
         "children": [],
         "display_name": "Electronics Assembly",
         "parent": "assembly",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": "https://www.wikidata.org/entity/Q11650"
       },
@@ -324,6 +456,7 @@
         "children": [],
         "display_name": "Electroplating",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -336,6 +469,7 @@
         "children": [],
         "display_name": "Forging",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -348,6 +482,7 @@
         "children": [],
         "display_name": "Grinding",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -365,6 +500,7 @@
         ],
         "display_name": "Heat Treatment",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -378,6 +514,7 @@
         "children": [],
         "display_name": "Injection Molding",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -393,6 +530,7 @@
         "children": [],
         "display_name": "Laser Cutting",
         "parent": null,
+        "size_check": "sheet",
         "tsdc_code": "LAS",
         "wikidata_iri": "https://www.wikidata.org/entity/Q593053"
       },
@@ -406,6 +544,7 @@
         "children": [],
         "display_name": "Mechanical Assembly",
         "parent": "assembly",
+        "size_check": "none",
         "tsdc_code": "MEC",
         "wikidata_iri": null
       },
@@ -419,6 +558,7 @@
         "children": [],
         "display_name": "MIG Welding",
         "parent": "welding",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -432,6 +572,7 @@
         "children": [],
         "display_name": "Packaging",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -444,6 +585,7 @@
         "children": [],
         "display_name": "Painting",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": "https://www.wikidata.org/entity/Q11629"
       },
@@ -458,6 +600,7 @@
         "children": [],
         "display_name": "PCB Assembly",
         "parent": "assembly",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -474,6 +617,7 @@
         "children": [],
         "display_name": "PCB Fabrication",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": "PCB",
         "wikidata_iri": "https://www.wikidata.org/entity/Q173350"
       },
@@ -489,6 +633,7 @@
         "children": [],
         "display_name": "Plasma Cutting",
         "parent": null,
+        "size_check": "sheet",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -501,6 +646,7 @@
         "children": [],
         "display_name": "Polishing",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -516,6 +662,7 @@
         "children": [],
         "display_name": "Post-Processing",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": "POST",
         "wikidata_iri": null
       },
@@ -528,6 +675,7 @@
         "children": [],
         "display_name": "Precision Machining",
         "parent": "cnc_machining",
+        "size_check": "box",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -540,6 +688,7 @@
         "children": [],
         "display_name": "Quenching",
         "parent": "heat_treatment",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -552,6 +701,7 @@
         "children": [],
         "display_name": "Sanding",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -564,6 +714,7 @@
         "children": [],
         "display_name": "Sawing",
         "parent": "cutting",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -582,6 +733,7 @@
         "children": [],
         "display_name": "Sewing",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": "https://www.wikidata.org/entity/Q652122"
       },
@@ -594,6 +746,7 @@
         "children": [],
         "display_name": "Shearing",
         "parent": "cutting",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -608,6 +761,7 @@
         "children": [],
         "display_name": "Sheet Metal Forming",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": "SHEET",
         "wikidata_iri": null
       },
@@ -620,6 +774,7 @@
         "children": [],
         "display_name": "Soldering",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -636,6 +791,7 @@
         "children": [],
         "display_name": "Surface Finishing",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -648,6 +804,7 @@
         "children": [],
         "display_name": "Tempering",
         "parent": "heat_treatment",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -663,6 +820,7 @@
         "children": [],
         "display_name": "Testing",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -676,6 +834,7 @@
         "children": [],
         "display_name": "TIG Welding",
         "parent": "welding",
+        "size_check": "none",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -692,6 +851,7 @@
         "children": [],
         "display_name": "Vinyl Cutting",
         "parent": null,
+        "size_check": "sheet",
         "tsdc_code": null,
         "wikidata_iri": "https://www.wikidata.org/entity/Q12860083"
       },
@@ -706,6 +866,7 @@
         "children": [],
         "display_name": "Water Jet Cutting",
         "parent": null,
+        "size_check": "sheet",
         "tsdc_code": null,
         "wikidata_iri": null
       },
@@ -724,12 +885,13 @@
         ],
         "display_name": "Welding",
         "parent": null,
+        "size_check": "none",
         "tsdc_code": "WEL",
         "wikidata_iri": "https://www.wikidata.org/entity/Q131172"
       }
     ],
     "source": "<repo>/src/config/taxonomy/processes.yaml",
-    "total": 51
+    "total": 58
   },
   "message": "Taxonomy retrieved successfully",
   "metadata": {},
