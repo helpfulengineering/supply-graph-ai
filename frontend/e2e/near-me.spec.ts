@@ -98,6 +98,52 @@ test.describe("near me on the map (mocked)", () => {
     await expect.poll(() => circleIsFramed(page)).toBe(true);
   });
 
+  test("frames the radius when it changes while the map is still zooming", async ({
+    page,
+  }) => {
+    await openMap(page);
+    await page.getByRole("button", { name: "Near me" }).click();
+    await expect(page.locator(".near-me-circle")).toHaveCount(1);
+    await expect.poll(() => circleIsFramed(page)).toBe(true);
+
+    // Done inside the page so the change always lands during the zoom: Leaflet
+    // drops any view set while a zoom animates, and that lasts only 250ms.
+    const midZoom = await page.evaluate(async () => {
+      const frame = () => new Promise(requestAnimationFrame);
+      while (document.querySelector(".leaflet-zoom-anim")) await frame();
+      document.querySelector<HTMLElement>(".leaflet-control-zoom-in")!.click();
+      while (!document.querySelector(".leaflet-zoom-anim")) await frame();
+      const distance =
+        document.querySelector<HTMLSelectElement>("#near-me-radius")!;
+      distance.value = "250";
+      distance.dispatchEvent(new Event("change", { bubbles: true }));
+      return document.querySelector(".leaflet-zoom-anim") !== null;
+    });
+    expect(midZoom).toBe(true);
+
+    await expect(
+      page.getByText(/^Within 250 km of you: 4 spaces$/),
+    ).toBeVisible();
+    await expect.poll(() => circleIsFramed(page)).toBe(true);
+  });
+
+  test("opens the map on the radius when Near me was turned on in the list", async ({
+    page,
+  }) => {
+    await page.goto("/facilities");
+    await page.getByRole("button", { name: "Near me" }).click();
+    await page.getByLabel("Distance").selectOption("250");
+    await expect(
+      page.getByText(/^Within 250 km of you: 4 spaces$/),
+    ).toBeVisible();
+
+    await page.getByRole("radio", { name: "Map" }).click();
+    await expect(page.locator(".near-me-circle")).toHaveCount(1);
+    // Past the 250ms a zoom takes, so a frame that is then lost is caught.
+    await page.waitForTimeout(600);
+    expect(await circleIsFramed(page)).toBe(true);
+  });
+
   test("Clear takes both off the map and puts the list back", async ({
     page,
   }) => {

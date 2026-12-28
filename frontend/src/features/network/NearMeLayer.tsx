@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import L from "leaflet";
 import { useMap } from "react-leaflet";
+import { frameMap } from "./frameMap";
 import { fitPadding } from "./mapFraming";
 
 /** You are here: not a thing to click or tab to, so a plain non-interactive icon. */
@@ -44,11 +45,12 @@ export function NearMeLayer({
 
     const size = map.getSize();
     const pad = fitPadding(size.x, size.y);
-    // Not animated: Leaflet drops a zoom requested while another animates, so
-    // a radius picked right after the first fix would leave the map unframed.
-    map.fitBounds(circle.getBounds(), { padding: [pad, pad], animate: false });
+    const cancelFrame = frameMap(map, circle.getBounds(), {
+      padding: [pad, pad],
+    });
 
     return () => {
+      cancelFrame();
       you.remove();
       circle.remove();
     };
