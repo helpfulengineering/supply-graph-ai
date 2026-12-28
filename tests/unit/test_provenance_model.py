@@ -1,5 +1,7 @@
 """Unit tests for the provenance model, signing, and ohm-metadata helper (Slice 3)."""
 
+from datetime import datetime, timezone
+
 import pytest
 
 from src.core.federation.identity import generate_identity
@@ -44,6 +46,17 @@ def test_tampered_provenance_fails_verification():
     sign_provenance(prov, author.private_key, author.did)
     prov.on_behalf_of = "did:key:zEvilSpace"  # tamper after signing
     assert not verify_provenance(prov)
+
+
+def test_the_time_of_a_copy_is_outside_the_signature_and_absent_when_unknown():
+    author = generate_identity("Ada")
+    prov = RecordProvenance(authored_by=[Credit(subject_did=author.did)])
+    sign_provenance(prov, author.private_key, author.did)
+    assert "synced_at" not in prov.model_dump()
+
+    prov.synced_at = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    assert verify_provenance(prov)
+    assert "synced_at" in prov.model_dump()
 
 
 def test_apply_ohm_metadata_stamps_created_by():

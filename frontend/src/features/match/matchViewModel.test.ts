@@ -44,6 +44,16 @@ describe("toMatchView", () => {
     expect(view.solutions.map((s) => s.facilityName)).toEqual(["A", "C", "B"]);
   });
 
+  it("carries the date of a synced facility's machines", () => {
+    const view = toMatchView({
+      data: { solutions: [{ status_as_of: "2026-12-01" }, {}] },
+    });
+    expect(view.solutions.map((s) => s.statusAsOf)).toEqual([
+      "2026-12-01",
+      null,
+    ]);
+  });
+
   it("keeps the size result only when size applies", () => {
     const fits = ["verified", "unverified", "not_applicable", undefined] as const;
     const view = toMatchView({

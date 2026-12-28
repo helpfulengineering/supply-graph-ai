@@ -78,6 +78,7 @@
         "processing_timestamp": "*",
         "rank": "*",
         "score": "*",
+        "status_as_of": "*",
         "tree": "*"
       }
     ],

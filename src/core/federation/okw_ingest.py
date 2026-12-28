@@ -102,6 +102,7 @@ async def verify_and_store_okw(
     provenance = RecordProvenance(
         authored_by=[Credit(subject_did=publisher_did, role="synced_from")],
         published_by=publisher_did,
+        synced_at=record.catalog_record.updated_at,
     )
     await okw_service.create(
         record.facility,

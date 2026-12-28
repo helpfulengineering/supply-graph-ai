@@ -51,6 +51,11 @@ export function MatchResultCard({
                   {firstLine}
                 </p>
               )}
+              {solution.statusAsOf && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Machine status as of {solution.statusAsOf}
+                </p>
+              )}
             </div>
             {/*
               Coverage leads, confidence follows. A bare percentage was the bug:

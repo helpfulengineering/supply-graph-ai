@@ -97,14 +97,19 @@ class RecordProvenance(BaseModel):
     # because provenance is stored in its own plane.
     space_claim: Optional[SpaceClaim] = None
     affiliation: Optional[CapabilityGrant] = None
+    # When the publisher made the copy this node holds. Only on a copy, and
+    # written by this node, so the member's signature does not cover it.
+    synced_at: Optional[datetime] = None
 
     @model_serializer(mode="wrap")
-    def _omit_absent_signing_time(self, handler, _info):
+    def _omit_absent_times(self, handler, _info):
         # Records signed before the chain carried a time have no key. Dumping
         # null would change the catalog payload those nodes already signed.
         data = handler(self)
-        if isinstance(data, dict) and data.get("signed_at") is None:
-            data.pop("signed_at")
+        if isinstance(data, dict):
+            for key in ("signed_at", "synced_at"):
+                if data.get(key) is None:
+                    data.pop(key, None)
         return data
 
     def signing_payload(self) -> dict:

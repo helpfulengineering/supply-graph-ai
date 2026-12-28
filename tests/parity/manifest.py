@@ -811,6 +811,12 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         requires_fe_call="/api/okw/{id}/machines",
     ),
     SiteDoc(
+        "okw",
+        "Build a machine importer",
+        "deployed",
+        path="guides/build-a-machine-importer.md",
+    ),
+    SiteDoc(
         "okh",
         "Browse and add designs",
         "deployed",

@@ -1229,6 +1229,7 @@ class MatchingService:
                 confidence_score=confidence_score,
                 match_type=best_overall_match_type,
                 machine_fit=weakest_fit(match.size_verdict for match in matches),
+                uses_machines=any(match.met and match.fit for match in matches),
                 estimated_cost=None,  # Could be calculated based on facility rates
                 estimated_time=None,  # Could be calculated based on process complexity
             )
