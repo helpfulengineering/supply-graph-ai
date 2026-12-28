@@ -566,8 +566,10 @@ FOOT = {"length": 12, "width": 12, "unit": "in"}
 
 
 @pytest.fixture
-def fit(client, creator):
+def fit(client, creator, monkeypatch):
     """fit(facility_id, **request): None without a match, else its machine_fit."""
+    # Not the live Maps of Making network.
+    monkeypatch.setenv("OKW_SOURCE", "storage")
 
     def _fit(facility_id, **request):
         design = {
