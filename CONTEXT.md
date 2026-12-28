@@ -11,6 +11,18 @@ Do not add implementation details, specs, or plans — glossary terms only.
 
 **OKW Facility** — A structured description of a place's manufacturing capabilities: what processes it can perform, at what quality level, and where it is located. Ranges from a makerspace or factory down to a single member's home 3D printer; a member's equipment is a facility authored by that member, not an attribute of their account.
 
+**Machine** — One physical piece of fabrication equipment at a facility that performs a manufacturing process: a CNC mill, a 3D printer, a welding rig. Five identical printers are five machines. Older records may describe several identical machines as one grouped entry; it stays a group until the facility's admin splits it.
+_Avoid_: using "machine" for hand tools or consumables, which are covered by a capability.
+
+**Machine Status** — Whether a machine can be used. One of: *operational*, *down* (temporarily out, expected back), *broken* (not working, no repair scheduled), *retired* (gone for good: replaced, sold or scrapped; kept as history). Only an operational machine can match. A down or broken machine still answers for its process; a retired one does not.
+_Avoid_: confusing it with *condition*, which describes wear ("Fair", "Excellent") and never affects matching.
+
+**Machine Draft** — A proposed machine that has been checked but not registered. Every way of entering a machine produces a draft, and a person confirms it. Drafts are never stored.
+
+**De-register** — To delete a machine's entry entirely, for mistakes and duplicates. A machine that really existed and is gone is retired, not de-registered.
+
+**Capability** — Something a facility can do, stated as a manufacturing process, e.g. "Carpentry: Inlay". It comes from a machine, or is *declared* by the facility without one. Once a facility has a machine for a process, its machines answer for that process and the declaration does not count. Hand tools and consumables are represented by the declared capability they support, never listed one by one.
+
 **Component** — A distinct sub-assembly or purchased part within an OKH design. Trackable, replaceable, and salvageable as a unit. May optionally be backed by its own OKH manifest (enabling nested design structure). Examples: stepper motor, Raspberry Pi, printed housing.
 
 **OKH Package** — A self-contained archive of an OKH manifest plus all externally-linked files (design files, manufacturing files, BOMs, etc.), organized into a standard directory structure.
@@ -20,6 +32,9 @@ Do not add implementation details, specs, or plans — glossary terms only.
 ## Processes
 
 **Matching** — The process of finding OKW facilities capable of manufacturing the requirements described in an OKH manifest. Produces a ranked list of facility matches with explanations.
+
+**Machine Fit** — Whether one particular machine can satisfy one manufacturing requirement of a design, judged on process, size and status. One of: *fits*, *does not fit*, or *unverified* (the machine or the design does not state enough to tell). An unverified machine still counts towards a match, but the match says so.
+_Avoid_: reading "unverified" as a refusal.
 
 **Supply Tree** — The result of a matching process: a hierarchical structure describing how a design can be produced across one or more facilities, including sub-assembly dependencies.
 
@@ -63,6 +78,8 @@ _Avoid_: "space" outside code (it reads as makerspace only).
 **Content Hash** — A SHA-256 digest of the canonical JSON representation of an OKH manifest, used as a stable, globally unique identity key for a design across systems. Truncated form serves as a human-readable short ID.
 
 **Visibility** — How far a record may travel from the node that holds it. One of: *private* (its creator only), *members* (any member of this node; never leaves the node), *followers* (anyone, and shared with nodes that follow this one), *public* (anyone, and eligible for broader listing).
+
+**Inventory Visibility** — Who may see the details of a facility's machines, using the same four levels as visibility. One setting covers the whole inventory, and it can never be wider than the facility's own visibility. It governs detail, not matching: a hidden machine still counts towards a match, with its details withheld. A machine's serial number, owner, separate location and notes are seen by the facility's creator only, at every level.
 
 **Pinned Version** — A specific package version whose content hash has been explicitly locked by a user, signifying that the design files at that hash have been tested or certified. Enables reproducible builds and trusted distribution.
 

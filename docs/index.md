@@ -14,6 +14,7 @@ Public glossary seed: [`CONTEXT.md`](../CONTEXT.md).
 * [Federation MVP ADR](architecture/federation-mvp-adr.md)
 * [Facility claim ladder ADR](architecture/facility-claim-ladder-adr.md)
 * [Process taxonomy ADR](architecture/process-taxonomy-adr.md)
+* [Machine registry ADR](architecture/machine-registry-adr.md)
 * [File type taxonomy ADR](architecture/file-type-taxonomy-adr.md)
 * [Identity model](architecture/identity-model.md)
 * [Security modes](architecture/security-modes.md)

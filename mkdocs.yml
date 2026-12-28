@@ -54,6 +54,7 @@ nav:
     - Federation MVP ADR: architecture/federation-mvp-adr.md
     - Facility claim ladder ADR: architecture/facility-claim-ladder-adr.md
     - Process Taxonomy ADR: architecture/process-taxonomy-adr.md
+    - Machine registry ADR: architecture/machine-registry-adr.md
     - File type taxonomy ADR: architecture/file-type-taxonomy-adr.md
     - Members visibility ADR: architecture/members-visibility-adr.md
     - Member sign-in ADR: architecture/member-sign-in-adr.md
