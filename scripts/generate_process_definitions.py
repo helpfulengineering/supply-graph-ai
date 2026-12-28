@@ -70,6 +70,8 @@ def _render(definitions) -> str:
             lines.append("        aliases=frozenset(),")
         if d.wikidata_qid:
             lines.append(f"        wikidata_qid={d.wikidata_qid!r},")
+        if d.size_check:
+            lines.append(f"        size_check={d.size_check!r},")
         lines.append("    ),")
     lines.append("]")
     return "\n".join(lines)

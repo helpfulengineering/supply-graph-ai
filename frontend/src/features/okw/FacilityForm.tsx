@@ -26,6 +26,7 @@ import {
   formToUpdateBody,
   importJsonToForm,
   type FacilityFormState,
+  resolveManufacturingProcesses,
   type TaxonomyProcess,
 } from "./facilityFormModel";
 
@@ -77,15 +78,13 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
 
   const processOptions = useMemo(() => {
     const ids = new Set([
-      ...state.selectedParents,
-      ...state.selectedSubtypes,
+      ...state.selectedProcesses,
       ...state.equipment.map((e) => e.processId),
     ]);
     return taxonomy.filter((p) => ids.has(p.canonical_id) || !p.parent);
   }, [
     taxonomy,
-    state.selectedParents,
-    state.selectedSubtypes,
+    state.selectedProcesses,
     state.equipment,
   ]);
 
@@ -325,8 +324,8 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
         <section className={cn(PANEL, "space-y-3")}>
           <h2 className={SECTION_LABEL}>Processes</h2>
           <p className="text-xs text-muted-foreground">
-            Select parent types; expand a parent to pick more specific subtypes
-            when you want.
+            Tick a process to see its more specific types, and pick those when
+            you want.
           </p>
           {taxonomyQuery.isLoading && (
             <p className="text-sm text-muted-foreground">Loading taxonomy…</p>
@@ -341,12 +340,9 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
           {taxonomy.length > 0 && (
             <ProcessTaxonomyPicker
               taxonomy={taxonomy}
-              selectedParents={state.selectedParents}
-              selectedSubtypes={state.selectedSubtypes}
+              selected={state.selectedProcesses}
               disabled={busy}
-              onChange={({ parents, subtypes }) =>
-                patch({ selectedParents: parents, selectedSubtypes: subtypes })
-              }
+              onChange={(selectedProcesses) => patch({ selectedProcesses })}
             />
           )}
         </section>
@@ -491,9 +487,10 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
                       ...state.equipment,
                       {
                         processId:
-                          state.selectedSubtypes[0] ||
-                          state.selectedParents[0] ||
-                          "",
+                          resolveManufacturingProcesses(
+                            state.selectedProcesses,
+                            taxonomy,
+                          )[0] ?? "",
                         make: "",
                         model: "",
                       },

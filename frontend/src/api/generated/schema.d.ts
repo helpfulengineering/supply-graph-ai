@@ -9846,6 +9846,11 @@ export interface components {
             children: string[];
             /** Wikidata Iri */
             wikidata_iri?: string | null;
+            /**
+             * Size Check
+             * @enum {string}
+             */
+            size_check: "box" | "sheet" | "turning" | "none";
         };
         /**
          * ProcessRequirement

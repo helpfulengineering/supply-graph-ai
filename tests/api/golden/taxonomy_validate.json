@@ -2,7 +2,7 @@
   "data": {
     "errors": [],
     "source": "<repo>/src/config/taxonomy/processes.yaml",
-    "total_processes": 51,
+    "total_processes": 58,
     "valid": true
   },
   "message": "Taxonomy validation completed",

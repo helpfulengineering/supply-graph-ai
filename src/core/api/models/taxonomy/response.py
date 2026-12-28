@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel
 
+from ....taxonomy.process_taxonomy import SizeCheck
 from ..base import SuccessResponse
 
 
@@ -26,6 +27,8 @@ class ProcessDefinition(BaseModel):
     aliases: List[str]
     children: List[str]
     wikidata_iri: Optional[str] = None
+    #: How a part's size is compared with a machine's, inherited from the parent.
+    size_check: SizeCheck
 
 
 class TaxonomyIndexData(BaseModel):
