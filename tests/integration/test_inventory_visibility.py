@@ -4,6 +4,8 @@ The machines still match for everyone. Only their details are withheld.
 """
 
 import json
+import os
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -239,14 +241,36 @@ def test_searching_by_capability_finds_what_a_machine_does(client, make):
         assert (facility_id in resp.text) is found
 
 
-def test_the_upload_match_does_not_use_a_private_facility(client, viewers, make):
+@pytest.fixture
+def uploaded_design():
+    """A design to upload. The route stores it, unowned, so no one can delete it
+    over the API, and later tests share the store."""
+    design_id = str(uuid4())
+    yield {
+        **okh_manifest_dict(),
+        "id": design_id,
+        "manufacturing_processes": ["3D Printing"],
+    }
+    stored = [
+        path
+        for path in Path(os.environ["LOCAL_STORAGE_PATH"]).rglob("*")
+        if path.is_file() and design_id.encode() in path.read_bytes()
+    ]
+    assert stored, "the upload is not where this looks, so nothing was cleaned up"
+    for path in stored:
+        path.unlink()
+
+
+def test_the_upload_match_does_not_use_a_private_facility(
+    client, viewers, make, uploaded_design
+):
     facility_id = make("private")
-    manifest = {**okh_manifest_dict(), "manufacturing_processes": ["3D Printing"]}
+    design = json.dumps(uploaded_design)
     seen = {}
     for viewer in ("creator", "member"):
         resp = client.post(
             "/api/match/upload",
-            files={"okh_file": ("d.json", json.dumps(manifest), "application/json")},
+            files={"okh_file": ("d.json", design, "application/json")},
             headers=viewers[viewer],
         )
         assert resp.status_code == 200, resp.text
