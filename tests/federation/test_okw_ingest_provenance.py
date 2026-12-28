@@ -59,3 +59,4 @@ async def test_okw_ingest_stamps_synced_from_provenance(tmp_path) -> None:
     assert prov.published_by == publisher.did
     assert prov.authored_by[0].role == "synced_from"
     assert prov.authored_by[0].subject_did == publisher.did
+    assert prov.synced_at == catalog.updated_at

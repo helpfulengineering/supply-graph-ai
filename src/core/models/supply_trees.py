@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from uuid import UUID, uuid4
@@ -199,6 +199,11 @@ class SupplyTree:
     machine_fit: str = "not_applicable"
     """Whether machines are large enough: 'verified', 'unverified' or
     'not_applicable'. The weakest result among the requirements that are met."""
+    uses_machines: bool = False
+    """Whether a machine meets any of the requirements."""
+    status_as_of: Optional[date] = None
+    """For a facility copied from another node whose machines are used: the date of
+    the copy, so of their status."""
     metadata: Dict[str, Any] = field(default_factory=dict)
     creation_time: datetime = field(default_factory=datetime.now)
 
@@ -275,6 +280,7 @@ class SupplyTree:
             "capabilities_used": self.capabilities_used,
             "match_type": self.match_type,
             "machine_fit": self.machine_fit,
+            "status_as_of": self.status_as_of and self.status_as_of.isoformat(),
             "metadata": self.metadata,
             "creation_time": self.creation_time.isoformat(),
             # New hierarchical fields
@@ -350,6 +356,11 @@ class SupplyTree:
             capabilities_used=data.get("capabilities_used", []),
             match_type=data.get("match_type", "unknown"),
             machine_fit=data.get("machine_fit", "not_applicable"),
+            status_as_of=(
+                date.fromisoformat(data["status_as_of"])
+                if data.get("status_as_of")
+                else None
+            ),
             metadata=data.get("metadata", {}),
             creation_time=(
                 datetime.fromisoformat(data["creation_time"])
@@ -381,6 +392,7 @@ class SupplyTree:
         estimated_cost: Optional[float] = None,
         estimated_time: Optional[str] = None,
         machine_fit: str = "not_applicable",
+        uses_machines: bool = False,
     ) -> "SupplyTree":
         """
         Create a SupplyTree from a facility and manifest.
@@ -430,6 +442,7 @@ class SupplyTree:
             capabilities_used=capabilities_used,
             match_type=match_type,
             machine_fit=machine_fit,
+            uses_machines=uses_machines,
             metadata=metadata,
         )
 
@@ -575,6 +588,14 @@ class SupplyTreeSolution:
     def machine_fit(self) -> str:
         """The weakest ``SupplyTree.machine_fit`` of its trees."""
         return weakest_fit(tree.machine_fit for tree in self.all_trees)
+
+    @property
+    def status_as_of(self) -> Optional[date]:
+        """The oldest ``SupplyTree.status_as_of`` of its trees."""
+        return min(
+            (tree.status_as_of for tree in self.all_trees if tree.status_as_of),
+            default=None,
+        )
 
     @property
     def rank_key(self) -> Tuple[float, bool]:
@@ -855,6 +876,7 @@ class SupplyTreeSolution:
             ),
             "score": self.score,
             "machine_fit": self.machine_fit,
+            "status_as_of": self.status_as_of and self.status_as_of.isoformat(),
             "metrics": self.metrics,
             "metadata": self.metadata,
             "is_nested": self.is_nested,

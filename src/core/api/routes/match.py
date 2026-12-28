@@ -53,6 +53,7 @@ from ...models.visibility import ViewerScope
 from ..dependencies import can_read, get_viewer, require_write, viewer_scope
 from ...services.okh_service import OKHService
 from ...services.okw_service import (
+    date_synced_machines,
     MomSpace,
     OKWService,
     load_facilities_from_local_okw_json_dir,
@@ -378,6 +379,10 @@ async def match_requirements_to_capabilities(
                     extra={"request_id": request_id, "max_depth": MAX_DEPTH},
                 )
 
+        # Facilities the caller sent are theirs already, but network_filter
+        # overrides them.
+        from_storage = request.okw_facilities is None or bool(request.network_filter)
+
         # 6. Route to appropriate matching method based on depth
         if max_depth > 0 and domain == "manufacturing":
             # Nested matching (manufacturing domain only for now)
@@ -400,6 +405,8 @@ async def match_requirements_to_capabilities(
             # Some tests/mocks return a single object; normalize for robustness.
             if not isinstance(solutions, (set, list, tuple)):
                 solutions = {solutions} if solutions else set()
+            if from_storage:
+                await date_synced_machines(solutions)
 
             # Pick the best-scoring solution for response formatting
             best_solution = max(solutions, key=lambda s: s.score) if solutions else None
@@ -439,13 +446,7 @@ async def match_requirements_to_capabilities(
                 request,
                 request_id,
                 domain=domain,
-                # Facilities the caller sent are theirs already, but network_filter
-                # overrides them.
-                viewer=(
-                    await viewer_scope(viewer)
-                    if request.okw_facilities is None or request.network_filter
-                    else None
-                ),
+                viewer=await viewer_scope(viewer) if from_storage else None,
             )
 
             # Process and format results
@@ -1028,6 +1029,7 @@ async def match_requirements_from_file(
         solutions = await matching_service.find_matches_with_manifest(
             okh_manifest, okw_facilities, largest_part=_part_size(part)
         )
+        await date_synced_machines(solutions)
         # Convert Set to List for iteration
         solutions = list(solutions)
 
@@ -2775,7 +2777,8 @@ async def _perform_enhanced_matching(
 ) -> List[dict]:
     """Perform enhanced matching with LLM support.
 
-    With a ``viewer``, results only show the machines that viewer may see.
+    ``viewer`` is None for facilities the caller supplied. Otherwise results only show
+    the machines that viewer may see, and the date of a synced facility's.
     """
     try:
         # Ensure facilities is a list
@@ -2834,6 +2837,9 @@ async def _perform_enhanced_matching(
                     max_solutions=request.max_results,
                     largest_part=largest_part,
                 )
+
+            if viewer is not None:
+                await date_synced_machines(solutions)
 
             # Convert SupplyTreeSolution objects to dict format expected by API
             results = []
@@ -2925,6 +2931,8 @@ async def _perform_enhanced_matching(
                     ),
                     "score": solution.score,
                     "machine_fit": solution.machine_fit,
+                    "status_as_of": solution.status_as_of
+                    and solution.status_as_of.isoformat(),
                     "metrics": solution.metrics,
                 }
                 if len(getattr(solution, "all_trees", [])) > 1:

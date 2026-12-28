@@ -58,19 +58,20 @@ recorded for soldering.
 ### Is their machine large enough?
 
 Where a workshop has registered its machines, OHM compares the size of each part with
-what the machine takes. Each result says how that went, as `machine_fit`:
+what the machine takes. Each result says how that went. The API calls it `machine_fit`:
 
-| `machine_fit` | Meaning |
-|---|---|
-| `verified` | Every size that matters is known, and a working machine takes it. |
-| `unverified` | The process matches, but a size is missing or cannot be compared. Ask the workshop. |
-| `not_applicable` | Size plays no part, or the workshop only declares the process and the design states no size. |
+| On the Match page | `machine_fit` | Meaning |
+|---|---|---|
+| Size verified | `verified` | Every size that matters is known, and a working machine takes it. |
+| Size not verified | `unverified` | The process matches, but a size is missing or cannot be compared. Ask the workshop. |
+| *nothing* | `not_applicable` | Size plays no part, or the workshop only declares the process and the design states no size. |
 
 It covers the requirements the workshop does meet. A machine that is too small, or not
 working, does not count: the requirement is then shown as missing.
 
 Few designs state the size of their parts yet. If yours does not, say how large the
-largest part is:
+largest part is. On the Match page, fill in **Largest part**, in mm or inches. From the
+command line:
 
 ```bash
 ohm match requirements design.okh.json --largest-part 12x12in
@@ -78,12 +79,21 @@ ohm match requirements design.okh.json --largest-part 305x305x100mm
 ```
 
 Over the API, send `"largest_part": {"length": 12, "width": 12, "unit": "in"}` with the
-match. Give at least two dimensions, in `mm`, `cm`, `m` or `in`. It applies to that match
-only, and a size stated in the design always comes first. With two dimensions, the result
-stays `unverified` for processes such as 3D printing, where the height matters too.
+match. The unit is `mm`, `cm`, `m` or `in`.
+
+Give at least two dimensions. The size applies to that match only, and a size stated in
+the design always comes first. With two dimensions, the result stays "not verified" for
+processes such as 3D printing, where the height matters too.
 
 A workshop can keep its machines hidden. It still matches, and you are told whether a
 machine fits, but not which one.
+
+### Machines from another node
+
+A facility copied from another node is not updated afterwards, so its machines may have
+broken down or been replaced since. When a result relies on them, it says **Machine status
+as of** a date: the day of the copy. The API calls it `status_as_of`. Ask the workshop
+before you count on an old one.
 
 ### Near misses, and how much slack to allow
 

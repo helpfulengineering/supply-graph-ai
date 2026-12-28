@@ -503,6 +503,7 @@ async def attribute_existing(
         on_behalf_of=on_behalf_of,
         space_claim=claim,
         affiliation=grant,
+        synced_at=existing.synced_at if existing else None,
     )
     auth_service = await AuthenticationService.get_instance()
     return auth_service.sign_provenance_if_possible(provenance)

@@ -10474,6 +10474,8 @@ export interface components {
             signature: string;
             space_claim?: components["schemas"]["SpaceClaim"] | null;
             affiliation?: components["schemas"]["CapabilityGrant"] | null;
+            /** Synced At */
+            synced_at?: string | null;
             /**
              * Organisation Verified
              * @default false
@@ -10633,6 +10635,8 @@ export interface components {
             signature: string;
             space_claim?: components["schemas"]["SpaceClaim"] | null;
             affiliation?: components["schemas"]["CapabilityGrant"] | null;
+            /** Synced At */
+            synced_at?: string | null;
         };
         /**
          * RecoveryRedeem

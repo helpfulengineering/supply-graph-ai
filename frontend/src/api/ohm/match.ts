@@ -66,6 +66,8 @@ export interface RawSolution {
   rank?: number;
   /** Whether machine sizes were checked against part sizes. */
   machine_fit?: "verified" | "unverified" | "not_applicable" | null;
+  /** Date of the copy, when machines of a facility synced from a peer are used. */
+  status_as_of?: string | null;
   explanation_human?: string | null;
   /** Structured explanation; carries per-requirement match status. */
   explanation?: {

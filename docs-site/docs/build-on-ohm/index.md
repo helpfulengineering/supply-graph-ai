@@ -10,6 +10,8 @@ the web app.
 - **[Using the ohm CLI](../guides/use-the-cli.md)** — the command-line tool, for
   scripts and bulk work. Set `OHM_API_KEY` and it sends your key with every
   request.
+- **[Build a machine importer](../guides/build-a-machine-importer.md)** — turn spec
+  sheets or an inventory into registered machines, with a person checking each one.
 
 Reading shared records needs no credential. Writing does:
 **[Get a write key](../guides/get-a-write-key.md)**.

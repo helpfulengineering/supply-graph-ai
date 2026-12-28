@@ -60,7 +60,8 @@
           "okw_reference": "*",
           "parent_tree_id": "*",
           "production_stage": "*",
-          "required_by": []
+          "required_by": [],
+          "status_as_of": "*"
         }
       ],
       "component_mapping": {
@@ -105,7 +106,8 @@
             "okw_reference": "*",
             "parent_tree_id": "*",
             "production_stage": "*",
-            "required_by": []
+            "required_by": [],
+            "status_as_of": "*"
           }
         ]
       },
@@ -171,10 +173,12 @@
           "okw_reference": "*",
           "parent_tree_id": "*",
           "production_stage": "*",
-          "required_by": []
+          "required_by": [],
+          "status_as_of": "*"
         }
       ],
       "score": "*",
+      "status_as_of": "*",
       "total_estimated_cost": "*",
       "total_estimated_time": "*",
       "tree_count": "*",

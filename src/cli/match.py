@@ -554,7 +554,10 @@ async def requirements(
                 else:
                     from src.config.storage_config import resolve_effective_source
 
-                    from ..core.services.okw_service import resolve_match_facilities
+                    from ..core.services.okw_service import (
+                        date_synced_machines,
+                        resolve_match_facilities,
+                    )
 
                     # Same shared resolver the API uses: env sets the universe
                     # (union → storage ∪ MoM, storage → blob only, mom → MoM only),
@@ -627,6 +630,9 @@ async def requirements(
                         largest_part=part_size,
                     )
 
+                    if not facility_file:
+                        await date_synced_machines(solutions)
+
                     # Pick the best-scoring solution for display and saving
                     best_solution = (
                         max(solutions, key=lambda s: s.score) if solutions else None
@@ -676,6 +682,9 @@ async def requirements(
                         explicit_domain=detected_domain,
                         largest_part=part_size,
                     )
+
+                    if not facility_file:
+                        await date_synced_machines(results)
 
                     # Convert Set to List
                     results_list = list(results)
@@ -1859,6 +1868,9 @@ async def _display_match_results(
             match_type = solution.get("match_type", "unknown")
             if match_type != "unknown":
                 click.echo(f"   Match Type: {match_type}")
+
+            if solution.get("status_as_of"):
+                click.echo(f"   Machine status as of {solution['status_as_of']}")
 
             # Show match explanation when --explain was used
             explanation_human = solution.get("explanation_human")

@@ -15,6 +15,7 @@ const solution: RankedSolution = {
   facility: null,
   coverage: null,
   machineFit: null,
+  statusAsOf: null,
 };
 
 function renderCard(
@@ -45,6 +46,15 @@ describe("MatchResultCard", () => {
   it("says nothing about size when it does not apply", () => {
     renderCard();
     expect(screen.queryByText(/size/i)).toBeNull();
+  });
+
+  it("dates the machines of a synced facility, and only those", () => {
+    renderCard();
+    expect(screen.queryByText(/as of/)).toBeNull();
+    renderCard({ solution: { ...solution, statusAsOf: "2026-12-01" } });
+    expect(
+      screen.getByText("Machine status as of 2026-12-01"),
+    ).toBeInTheDocument();
   });
 
   it("is selectable", async () => {

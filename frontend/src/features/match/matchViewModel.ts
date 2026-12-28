@@ -37,6 +37,8 @@ export interface RankedSolution {
   coverage: RequirementStats | null;
   /** Null when size does not apply to this match, or the API said nothing. */
   machineFit: "verified" | "unverified" | null;
+  /** For a synced facility whose machines are used: how old their status is. */
+  statusAsOf: string | null;
 }
 
 export interface MatchView {
@@ -69,6 +71,7 @@ export function toMatchView(raw: RawMatchResponse): MatchView {
         s.machine_fit === "verified" || s.machine_fit === "unverified"
           ? s.machine_fit
           : null,
+      statusAsOf: s.status_as_of ?? null,
     }))
     .sort((a, b) => b.confidence - a.confidence || a.rank - b.rank);
 

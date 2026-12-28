@@ -135,6 +135,10 @@ their publisher shares them, owned by the node's root account, and listed under
 owner, like the designs above. A catalogue entry whose visibility this node does not
 recognise is refused rather than guessed at.
 
+A copied facility is not updated when the original changes. Match results that rely on its
+machines say how old their status is: see
+[Machines from another node](find-who-can-build-it.md#machines-from-another-node).
+
 ## What leaves your node
 
 Your node publishes a **catalogue** that followers read. A design is in it only

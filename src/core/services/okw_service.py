@@ -22,6 +22,7 @@ from ..models.disclosure import (
     project_facility,
     visible_equipment,
 )
+from ..models.supply_trees import SupplyTreeSolution
 from ..models.visibility import (
     DEFAULT_VISIBILITY,
     LEGACY_VISIBILITY,
@@ -1574,6 +1575,23 @@ class OKWService(BaseService["OKWService"]):
         except Exception as e:
             logger.error(f"Failed to register domains for fallback mode: {e}")
             # Don't raise the exception - let the service continue without domains
+
+
+async def date_synced_machines(solutions: Iterable[SupplyTreeSolution]) -> None:
+    """Set ``status_as_of`` where a solution uses a synced facility's machines.
+
+    Only for facilities this node stores, not for ones a caller supplied.
+    """
+    trees = [t for s in solutions for t in s.all_trees if t.uses_machines]
+    if not trees:
+        return
+    okw_service = await OKWService.get_instance()
+    found = await asyncio.gather(
+        *(okw_service.get_provenance(UUID(tree.okw_reference)) for tree in trees)
+    )
+    for tree, provenance in zip(trees, found):
+        if provenance and provenance.synced_at:
+            tree.status_as_of = provenance.synced_at.date()
 
 
 async def resolve_match_facilities(
