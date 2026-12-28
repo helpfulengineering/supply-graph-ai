@@ -5,13 +5,24 @@ This module defines the data models for API key management,
 authentication, and authorization.
 """
 
-from datetime import datetime
-from typing import List, Optional
+from datetime import datetime, timezone
+from typing import Annotated, List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from .account import ROOT_ACCOUNT_ID
+
+
+def _naive_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+# A time in UTC without a timezone, like ``datetime.utcnow()``, which it is
+# compared with. A time sent with a timezone is converted.
+NaiveUtc = Annotated[datetime, AfterValidator(_naive_utc)]
 
 
 class APIKey(BaseModel):
@@ -30,7 +41,7 @@ class APIKey(BaseModel):
     permissions: List[str] = Field(default_factory=list)
     created_at: datetime
     last_used_at: Optional[datetime] = None
-    expires_at: Optional[datetime] = None
+    expires_at: Optional[NaiveUtc] = None
     revoked: bool = False
     created_by: str = "system"
     # ``session`` is a browser sign-in. It lives in this store so revoking
@@ -48,7 +59,7 @@ class APIKeyCreate(BaseModel):
     name: str
     description: Optional[str] = None
     permissions: List[str] = Field(default_factory=lambda: ["read"])
-    expires_at: Optional[datetime] = None
+    expires_at: Optional[NaiveUtc] = None
     account_id: Optional[UUID] = None  # owning account; defaults to the root account
 
 

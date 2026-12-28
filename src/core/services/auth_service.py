@@ -113,6 +113,12 @@ logger = logging.getLogger(__name__)
 #: many.
 SELF_SERVICE_PERMISSIONS = ["read", "write"]
 
+
+def self_service_expiry() -> datetime:
+    """When a key issued without an operator expires, and the latest it may."""
+    return datetime.utcnow() + timedelta(days=get_security_policy().key_ttl_days)
+
+
 #: One message for a wrong password, an unknown username, and a username that
 #: is not a username. Anything more specific is an oracle.
 LOGIN_FAILURE = "Username or password is incorrect."
@@ -706,9 +712,7 @@ class AuthenticationService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="A revoked key cannot be renewed",
             )
-        key.expires_at = datetime.utcnow() + timedelta(
-            days=get_security_policy().key_ttl_days
-        )
+        key.expires_at = self_service_expiry()
         await self._auth_storage.save_key(key)
         return APIKeyResponse(
             key_id=key.key_id,
@@ -898,8 +902,7 @@ class AuthenticationService:
                 permissions=list(SELF_SERVICE_PERMISSIONS),
                 account_id=account.id,
                 # Bounded, so an abandoned key stops working on its own.
-                expires_at=datetime.utcnow()
-                + timedelta(days=get_security_policy().key_ttl_days),
+                expires_at=self_service_expiry(),
             )
         )
         recovery_code = await self._issue_recovery_code(account)
@@ -1140,6 +1143,7 @@ class AuthenticationService:
                 # Never inherits what the account held: a way back in, not a way up.
                 permissions=list(SELF_SERVICE_PERMISSIONS),
                 account_id=account.id,
+                expires_at=self_service_expiry(),
             )
         )
         replacement = await self._issue_recovery_code(account)

@@ -616,6 +616,7 @@ async def keys_create(
         click.echo(format_llm_output(result, cli_ctx))
         return
     cli_ctx.log(f"Created key {result.get('key_id')}", "success")
+    cli_ctx.log(f"Expires: {result.get('expires_at') or 'never'}", "success")
     cli_ctx.log(f"Token (store now, shown once): {result.get('token')}", "warning")
 
 

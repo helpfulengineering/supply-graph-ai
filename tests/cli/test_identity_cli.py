@@ -36,6 +36,21 @@ def test_registration_set_sends_the_operators_choice(monkeypatch):
     assert "closed" in result.output
 
 
+def test_creating_a_key_shows_when_it_expires(monkeypatch):
+    for expires_at, shown in (("2027-06-26T09:30:00", "2027-06-26"), (None, "never")):
+
+        async def fake(cli_ctx, method, path, json=None):
+            return {"key_id": "k", "token": "t", "expires_at": expires_at}
+
+        monkeypatch.setattr("src.cli.identity._request", fake)
+        result = CliRunner().invoke(
+            identity_group,
+            ["keys", "create", "--name", "ci"],
+            obj=CLIContext(CLIConfig()),
+        )
+        assert f"Expires: {shown}" in result.output
+
+
 def test_invite_mint_sends_the_expiry_and_use_limit(monkeypatch):
     runner = CliRunner()
     seen = {}

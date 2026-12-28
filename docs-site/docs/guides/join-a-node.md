@@ -75,7 +75,8 @@ can do. From here you can:
 Keys expire. That is deliberate: a key that lives forever is one that is still
 valid years after the laptop it was typed into was sold. The lifetime depends
 on the node's posture — 180 days in `peacetime`, 365 in `crisis`, 30 in
-`shielded`.
+`shielded`. That is also the longest you can ask for. A new key's expiry date is
+shown when you create it.
 
 ## If you lose your key
 
