@@ -22,6 +22,8 @@ reviewed and approved" criterion refers to.
   random bytes, stored as a SHA-256 digest under `auth/api-keys/` with a digest
   index, and checked with a constant-time compare. Keys can expire and be
   revoked.
+  A revocation is also stored on its own under `auth/revocations/`, and wins over
+  the key's record, so a request already in progress cannot undo it.
 - Recovery codes use the same generator and digest scheme. Redeeming one
   revokes every key on the account and issues a new code.
 - Rate limits are in-process and keyed by client IP. `register` allows 10 per

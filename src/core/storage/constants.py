@@ -8,6 +8,8 @@ SUPPLY_TREE_SOLUTIONS_METADATA_PREFIX = f"{SUPPLY_TREE_SOLUTIONS_PREFIX}/metadat
 AUTH_API_KEYS_PREFIX = "auth/api-keys"
 # digest -> key_id pointers, so a token resolves in one lookup (#409)
 AUTH_API_KEY_INDEX_PREFIX = "auth/api-key-index"
+# One object per revoked key, never overwritten or deleted (see AuthStorage)
+AUTH_REVOCATIONS_PREFIX = "auth/revocations"
 # digest -> account_id pointers, so a recovery code resolves in one lookup (#414)
 AUTH_RECOVERY_INDEX_PREFIX = "auth/recovery-index"
 # username -> account_id, so sign-in resolves in one lookup (#570)

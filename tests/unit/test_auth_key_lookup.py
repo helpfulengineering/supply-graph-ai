@@ -29,6 +29,8 @@ class _InMemoryManager:
         self._objects[key] = data
 
     async def get_object(self, key):
+        if key not in self._objects:
+            raise FileNotFoundError(key)
         return self._objects[key]
 
     async def delete_object(self, key):
