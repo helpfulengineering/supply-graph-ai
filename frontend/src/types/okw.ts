@@ -1,4 +1,5 @@
 /** OKW facility view types (subset of the facility payload the catalog renders). */
+import type { Machine } from "../api/ohm/machines";
 
 export interface OkwAddress {
   city?: string | null;
@@ -12,12 +13,6 @@ export interface OkwLocation {
   country?: string | null;
 }
 
-export interface OkwEquipment {
-  equipment_type?: string | null;
-  make?: string | null;
-  model?: string | null;
-}
-
 export interface OkwFacility {
   id: string;
   name: string;
@@ -26,6 +21,12 @@ export interface OkwFacility {
   access_type: string | null;
   facility_status: string | null;
   description: string | null;
-  equipment?: OkwEquipment[];
+  equipment?: Machine[];
+  /** True when the facility does not show the viewer its machines. */
+  inventory_hidden?: boolean;
+  /** What it can do now, by its machines and what it declares. */
+  effective_processes?: string[];
+  /** Only for the account that created the facility. */
+  revision?: string | null;
   certifications?: string[];
 }

@@ -23,19 +23,15 @@ export const ACCESS_TYPES: AccessType[] = [
   "Membership",
 ];
 
+/** What of a part's size a machine for this process limits. */
+export type SizeCheck = "box" | "sheet" | "turning" | "none";
+
 export interface TaxonomyProcess {
   canonical_id: string;
   display_name: string;
   parent: string | null;
   children: string[];
-}
-
-export interface EquipmentRow {
-  processId: string;
-  make: string;
-  model: string;
-  /** The machine as loaded, whose other details the form does not show. */
-  stored?: LooseEquipment;
+  size_check?: SizeCheck;
 }
 
 export interface FacilityFormState {
@@ -55,7 +51,8 @@ export interface FacilityFormState {
   contactUrl: string;
   /** The contact as loaded, whose other details the form does not show. */
   storedContact?: LooseContact;
-  equipment: EquipmentRow[];
+  /** Machines from imported JSON. Once created, they have their own page. */
+  equipment: unknown[];
   author: string;
   onBehalfOf: string;
 }
@@ -119,17 +116,6 @@ export function formClientErrors(state: FacilityFormState): string[] {
   return errs;
 }
 
-function rowToEquipment(row: EquipmentRow) {
-  const process = row.processId || "equipment";
-  return {
-    ...(row.stored && row.processId === processOf(row.stored)
-      ? row.stored
-      : { ...row.stored, equipment_type: process, manufacturing_process: process }),
-    make: row.make.trim() || undefined,
-    model: row.model.trim() || undefined,
-  };
-}
-
 /** OKW nests the channels: a contact is an agent, and `contact.contact` how to reach them. */
 function formToContact(state: FacilityFormState): LooseContact | undefined {
   const email = state.contactEmail.trim() || undefined;
@@ -152,9 +138,6 @@ export function formToOkwContent(
     state.selectedProcesses,
     taxonomy,
   );
-  const equipment = state.equipment
-    .filter((e) => e.stored || e.make.trim() || e.model.trim())
-    .map(rowToEquipment);
 
   const city = state.city.trim();
   const country = state.country.trim();
@@ -183,14 +166,15 @@ export function formToOkwContent(
   const contact = formToContact(state);
   if (contact) content.contact = contact;
 
-  if (equipment.length) content.equipment = equipment;
+  if (state.equipment.length) content.equipment = state.equipment;
 
   return content;
 }
 
 /**
  * Body for PUT /api/okw/{id}. The server keeps what is left out, so a value
- * the user emptied has to be sent as null.
+ * the user emptied has to be sent as null. Machines are never sent: they have
+ * their own page.
  */
 export function formToUpdateBody(
   state: FacilityFormState,
@@ -211,16 +195,8 @@ export function formToUpdateBody(
     opening_hours: content.opening_hours ?? null,
     contact: content.contact ?? null,
     manufacturing_processes: content.manufacturing_processes ?? [],
-    equipment: content.equipment ?? [],
   };
 }
-
-type LooseEquipment = {
-  manufacturing_process?: string | null;
-  equipment_type?: string | null;
-  make?: string | null;
-  model?: string | null;
-};
 
 type LooseContact = {
   website?: string | null;
@@ -230,10 +206,6 @@ type LooseContact = {
     mobile?: string | null;
   } | null;
 };
-
-function processOf(equipment: LooseEquipment): string {
-  return equipment.manufacturing_process || equipment.equipment_type || "";
-}
 
 /** The form has one phone field, so write back to the number it showed. */
 function phoneField(channels: LooseContact["contact"]): "landline" | "mobile" {
@@ -259,7 +231,7 @@ type LooseFacility = {
     } | null;
   } | null;
   manufacturing_processes?: string[];
-  equipment?: LooseEquipment[];
+  equipment?: unknown[];
   contact?: LooseContact | null;
 };
 
@@ -290,12 +262,7 @@ export function facilityToForm(
     contactPhone: channels?.[phoneField(channels)] ?? "",
     contactUrl: facility.contact?.website ?? "",
     storedContact: facility.contact ?? undefined,
-    equipment: (facility.equipment ?? []).map((e) => ({
-      processId: processOf(e),
-      make: e.make ?? "",
-      model: e.model ?? "",
-      stored: e,
-    })),
+    equipment: facility.equipment ?? [],
   };
 }
 

@@ -11,7 +11,7 @@ import {
   matchResponseFixture,
   okhDetailFixture,
   okhRequirementsFixture,
-  okwCapabilitiesFixture,
+  inventoryVisibilityFixture,
   okwDetailFixture,
   packageMetadataFixture,
   packageSignatureFixture,
@@ -84,6 +84,32 @@ const SEEDED: Record<string, unknown> = {
   "/v1/api/okw/spaces": demoNetworkSpaces,
 };
 
+type DemoFacility = {
+  equipment: Record<string, unknown>[];
+  manufacturing_processes: string[];
+  [field: string]: unknown;
+};
+
+/**
+ * A facility as the node would answer. The seeds leave out what the node
+ * derives. No revision: a visitor created none of these, so sees no controls.
+ */
+function demoFacility(id: string): DemoFacility {
+  const seeded: DemoFacility = (
+    demoOkwDetail as unknown as Record<string, DemoFacility>
+  )[id] ?? { ...okwDetailFixture, id };
+  return {
+    ...seeded,
+    equipment: seeded.equipment.map((machine, i) => ({
+      id: `${id}-${i + 1}`,
+      ...machine,
+    })),
+    inventory_hidden: false,
+    effective_processes: seeded.manufacturing_processes,
+    revision: null,
+  };
+}
+
 /**
  * Reads that carry an id, matched in order.
  *
@@ -138,11 +164,21 @@ const PARAMETERISED: Array<{
   {
     method: "GET",
     pattern: /^\/v1\/api\/okw\/([^/]+)$/,
-    resolve: (id) =>
-      (demoOkwDetail as Record<string, unknown>)[id] ?? {
-        ...okwDetailFixture,
-        id,
-      },
+    resolve: demoFacility,
+  },
+  {
+    method: "GET",
+    pattern: /^\/v1\/api\/okw\/([^/]+)\/machines$/,
+    resolve: (id) => ({
+      machines: demoFacility(id).equipment.map((machine) => ({ machine })),
+      inventory_hidden: false,
+      revision: null,
+    }),
+  },
+  {
+    method: "GET",
+    pattern: /^\/v1\/api\/okw\/([^/]+)\/inventory-visibility$/,
+    resolve: (id) => ({ ...inventoryVisibilityFixture, id }),
   },
   {
     method: "GET",
@@ -244,7 +280,6 @@ const QUERY_POSTS: Record<string, unknown> = {
   "/v1/api/match/facility": facilityDesignsFixture,
   "/v1/api/okh/validate": validationResultFixture,
   "/v1/api/okh/extract": okhRequirementsFixture,
-  "/v1/api/okw/extract": okwCapabilitiesFixture,
   "/v1/api/okw/validate": validationResultFixture,
   "/v1/api/asset/salvage-match": salvageMatchFixture,
   // A CSV file, not a JSON body. The demo returns the same header the real

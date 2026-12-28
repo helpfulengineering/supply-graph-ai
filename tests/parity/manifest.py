@@ -547,6 +547,16 @@ UNCALLED_ENDPOINTS: tuple[Endpoint, ...] = (
     *_decision(
         "never",
         "superseded",
+        "Extracts capabilities from a facility record the caller posts. The "
+        "facility page used to post the record it had, but a viewer's copy can "
+        "leave machines out, so the answer understated what the facility does. "
+        "The page now reads effective_processes from GET /api/okw/{id}. "
+        "`ohm okw extract` still calls this.",
+        "/api/okw/extract",
+    ),
+    *_decision(
+        "never",
+        "superseded",
         "Aliases and older shapes of endpoints the UI already calls. "
         "/api/okh/from-storage is a POST alias for GET /api/okh/{id}; "
         "/api/okh/manifests/ is an alias for /api/okh/create, and "
@@ -612,28 +622,6 @@ UNCALLED_ENDPOINTS: tuple[Endpoint, ...] = (
     ),
     # --- Called by the UI; the scanner cannot see the URL ------------------
     # --- Planned: the backlog, deleted by the commit that wires the call ---
-    *_decision(
-        "planned",
-        "backlog",
-        "Who sees a facility's machines. The sharing panel gains the control in "
-        "slice 7 of docs/design/machine-registry-build-plan.md, replacing its "
-        "Equipment checkbox. Until then: `ohm okw inventory-visibility`.",
-        "/api/okw/{id}/inventory-visibility",
-    ),
-    *_decision(
-        "planned",
-        "backlog",
-        "Registering and managing a facility's machines. The page is slice 7 of "
-        "docs/design/machine-registry-build-plan.md. Until then: `ohm okw machine` "
-        "and `ohm okw declared`.",
-        "/api/okw/{id}/machines",
-        "/api/okw/{id}/machines/draft",
-        "/api/okw/{id}/machines/{machine_id}",
-        "/api/okw/{id}/machines/{machine_id}/status",
-        "/api/okw/{id}/machines/{machine_id}/replace",
-        "/api/okw/{id}/machines/{machine_id}/split",
-        "/api/okw/{id}/declared-processes/remove",
-    ),
     *_decision(
         "planned",
         "backlog",
@@ -820,7 +808,7 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         "Register your machines",
         "deployed",
         path="guides/register-your-machines.md",
-        # No requires_fe_call: the surface is `ohm okw machine` until the page is built.
+        requires_fe_call="/api/okw/{id}/machines",
     ),
     SiteDoc(
         "okh",

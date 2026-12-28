@@ -34,10 +34,12 @@ Go to **Facilities** → **New facility**, or open an existing record and choose
 
 - **Identity** — name, and how to get in touch
 - **Location** — address, access, practical details like a loading dock
-- **Equipment** — machines, by make and model
 - **Processes** — what the space can actually do, chosen from a standard list so
   it means the same thing to everyone
 - **Operations** — hours, capacity
+
+Machines have a page of their own: once the facility exists, open it and choose
+**Manage machines**. See [Register your machines](register-your-machines.md).
 
 You do not have to complete it in one go, and a partial record is genuinely
 better than none. If you only do one thing, do **processes** — that is what

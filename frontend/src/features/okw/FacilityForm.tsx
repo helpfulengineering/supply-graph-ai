@@ -26,14 +26,11 @@ import {
   formToUpdateBody,
   importJsonToForm,
   type FacilityFormState,
-  resolveManufacturingProcesses,
   type TaxonomyProcess,
 } from "./facilityFormModel";
 
 const fieldClass =
   "mt-1 w-full rounded-md border border-border px-3 py-2 text-sm bg-background";
-const compactClass =
-  "rounded-md border border-border px-2 py-1.5 text-sm bg-background";
 
 type Mode = "create" | "edit";
 
@@ -75,18 +72,6 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
 
   const patch = (partial: Partial<FacilityFormState>) =>
     setState((s) => ({ ...s, ...partial }));
-
-  const processOptions = useMemo(() => {
-    const ids = new Set([
-      ...state.selectedProcesses,
-      ...state.equipment.map((e) => e.processId),
-    ]);
-    return taxonomy.filter((p) => ids.has(p.canonical_id) || !p.parent);
-  }, [
-    taxonomy,
-    state.selectedProcesses,
-    state.equipment,
-  ]);
 
   async function save(onBehalfOf: string | undefined) {
     setError(null);
@@ -182,7 +167,7 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
           { label: "Facilities", href: "/facilities" },
           { label: title },
         ]}
-        description="Useful details up front; hours, equipment, and JSON import are optional. Visibility defaults to private until you share."
+        description="Useful details up front; hours and JSON import are optional. Visibility defaults to private until you share."
       />
 
       {!hasWrite && (
@@ -347,6 +332,24 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
           )}
         </section>
 
+        <section className={cn(PANEL, "space-y-2")}>
+          <h2 className={SECTION_LABEL}>Machines</h2>
+          {mode === "edit" ? (
+            <Link
+              href={`/facilities/${facilityId}/machines`}
+              className="inline-flex min-h-6 items-center text-sm font-medium text-primary-ink underline"
+            >
+              Manage this facility’s machines
+            </Link>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {state.equipment.length > 0
+                ? `Machines from the import: ${state.equipment.length}. They are saved with the facility.`
+                : "Register them once the facility is created."}
+            </p>
+          )}
+        </section>
+
         {mode === "create" && (
           <section className={cn(PANEL, "space-y-3")}>
             <h2 className={SECTION_LABEL}>Attribution (optional)</h2>
@@ -378,7 +381,7 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
             aria-expanded={advancedOpen}
           >
             {advancedOpen ? "Hide advanced" : "Show advanced"} — hours, contact,
-            equipment, import
+            import
           </button>
         </div>
 
@@ -420,86 +423,6 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
                   />
                 </label>
               </div>
-            </section>
-
-            <section className={cn(PANEL, "space-y-3")}>
-              <h2 className={SECTION_LABEL}>Equipment details</h2>
-              <p className="text-xs text-muted-foreground">
-                A new row needs a make or model to be saved.
-              </p>
-              {state.equipment.map((row, i) => (
-                <div key={i} className="grid gap-2 sm:grid-cols-4">
-                  <select
-                    value={row.processId}
-                    onChange={(e) => {
-                      const equipment = [...state.equipment];
-                      equipment[i] = { ...row, processId: e.target.value };
-                      patch({ equipment });
-                    }}
-                    className={compactClass}
-                  >
-                    <option value="">Process…</option>
-                    {processOptions.map((p) => (
-                      <option key={p.canonical_id} value={p.canonical_id}>
-                        {p.display_name}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    placeholder="Make"
-                    value={row.make}
-                    onChange={(e) => {
-                      const equipment = [...state.equipment];
-                      equipment[i] = { ...row, make: e.target.value };
-                      patch({ equipment });
-                    }}
-                    className={compactClass}
-                  />
-                  <input
-                    placeholder="Model"
-                    value={row.model}
-                    onChange={(e) => {
-                      const equipment = [...state.equipment];
-                      equipment[i] = { ...row, model: e.target.value };
-                      patch({ equipment });
-                    }}
-                    className={compactClass}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() =>
-                      patch({
-                        equipment: state.equipment.filter((_, j) => j !== i),
-                      })
-                    }
-                  >
-                    Remove
-                  </Button>
-                </div>
-              ))}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  patch({
-                    equipment: [
-                      ...state.equipment,
-                      {
-                        processId:
-                          resolveManufacturingProcesses(
-                            state.selectedProcesses,
-                            taxonomy,
-                          )[0] ?? "",
-                        make: "",
-                        model: "",
-                      },
-                    ],
-                  })
-                }
-              >
-                Add equipment
-              </Button>
             </section>
 
             <section className={cn(PANEL, "space-y-3")}>

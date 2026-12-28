@@ -18,6 +18,7 @@ import {
   SECTION_LABEL_SM,
 } from "../../components/ui/typography";
 
+/** Not "equipment": who sees the machines is a setting of its own. */
 const GROUPS: { id: DisclosureGroup; label: string; hint: string }[] = [
   {
     id: "identity",
@@ -25,7 +26,6 @@ const GROUPS: { id: DisclosureGroup; label: string; hint: string }[] = [
     hint: "Name and status (always included)",
   },
   { id: "location", label: "Location", hint: "Address, access, loading dock" },
-  { id: "equipment", label: "Equipment", hint: "Machines and tools" },
   { id: "operations", label: "Operations", hint: "Hours, contact, capacity" },
   { id: "supply", label: "Supply", hint: "Materials and products" },
 ];

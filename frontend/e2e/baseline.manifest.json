@@ -10,7 +10,7 @@
   "e2e/network.spec.ts": "644f0b5000a282778f90f8372e050f93102d4e811ea0fb768ac03a30b45f837c",
   "e2e/okh-catalog.spec.ts": "c6c0f5e806c2249feb2f1e34edcf0a2ad1121297f9b47f473653133f0d495ce0",
   "e2e/okh-detail.spec.ts": "35bafdc31c646de3f8920748d70cbbbe7f983592b5f3bc49568b4926439245c2",
-  "e2e/okw-detail.spec.ts": "84672b2fa941991a5ca8b9d955b78a4fb965765b4670a84d0636b36023c78611",
+  "e2e/okw-detail.spec.ts": "6b245de3d6687bd2a57f102eccd7d2589d8185f2a6ec8ae30d68c4619f4d8068",
   "e2e/packages.spec.ts": "699c2925d6fe9d7c92d3953d01c60fe14413f492bdf8d91d98d6deaf1826d3c2",
   "e2e/screenshots.spec.ts": "eb4008838981492fb137297ed9d19d8963d749ec70be8e36d740d49368819fe6",
   "e2e/settings.spec.ts": "c533c819c5badeaa2659b8ed03c2bb33a6713155ed9959be24132ba82e60c394",

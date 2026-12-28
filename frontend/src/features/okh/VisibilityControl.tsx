@@ -32,6 +32,70 @@ export const AUDIENCE: Record<VisibilityLevel, string> = {
     "Anyone who asks this node for its catalogue: every visitor and any other node.",
 };
 
+/** Pick a level, read who it reaches, then apply it. */
+export function LevelPicker({
+  label,
+  level,
+  audience,
+  disabled,
+  applying,
+  onApply,
+}: {
+  label: string;
+  level: VisibilityLevel;
+  audience: Record<VisibilityLevel, string>;
+  disabled: boolean;
+  applying: boolean;
+  onApply: (level: VisibilityLevel) => void;
+}) {
+  const [chosen, setChosen] = useState<VisibilityLevel | null>(null);
+  const pending = chosen && chosen !== level ? chosen : null;
+  return (
+    <>
+      <label className={LABEL}>
+        <span className="sr-only">{label}</span>
+        <select
+          value={pending ?? level}
+          disabled={disabled || applying}
+          onChange={(e) => setChosen(e.target.value as VisibilityLevel)}
+          className={`${FIELD} mt-1 w-full max-w-xs`}
+        >
+          {LEVELS.map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </label>
+      {pending && (
+        <div className="mt-3 space-y-2 text-sm" role="status">
+          <p className="text-foreground">
+            <span className="font-medium">Who will see this: </span>
+            {audience[pending]}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              disabled={applying}
+              onClick={() => onApply(pending)}
+            >
+              {applying ? "Applying…" : `Apply ${pending}`}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={applying}
+              onClick={() => setChosen(null)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function VisibilityControl({
   kind,
   id,
@@ -48,7 +112,6 @@ export function VisibilityControl({
   const { hasWrite, reportAuthFailure } = useAuth();
   const queryClient = useQueryClient();
   const queryKey = [kind, "visibility", id];
-  const [chosen, setChosen] = useState<VisibilityLevel | null>(null);
 
   const query = useQuery({
     queryKey,
@@ -64,16 +127,15 @@ export function VisibilityControl({
     onSuccess: (data) => {
       queryClient.setQueryData(queryKey, data);
       if (kind === "okw") {
-        void queryClient.invalidateQueries({
-          queryKey: ["okw", "disclosure-preview", id],
-        });
+        for (const key of ["disclosure-preview", "inventory-visibility"]) {
+          void queryClient.invalidateQueries({ queryKey: ["okw", key, id] });
+        }
       }
     },
     onError: reportAuthFailure,
   });
 
   const level = query.data?.visibility;
-  const pending = chosen && chosen !== level ? chosen : null;
   const showHint =
     hint !== undefined
       ? hint
@@ -102,46 +164,14 @@ export function VisibilityControl({
       )}
 
       {query.isSuccess && (
-        <label className={LABEL}>
-          <span className="sr-only">Visibility level</span>
-          <select
-            value={pending ?? level ?? "private"}
-            disabled={!hasWrite || mutation.isPending}
-            onChange={(e) => setChosen(e.target.value as VisibilityLevel)}
-            className={`${FIELD} mt-1 w-full max-w-xs`}
-          >
-            {LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {pending && (
-        <div className="mt-3 space-y-2 text-sm" role="status">
-          <p className="text-foreground">
-            <span className="font-medium">Who will see this: </span>
-            {AUDIENCE[pending]}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              disabled={mutation.isPending}
-              onClick={() => mutation.mutate(pending)}
-            >
-              {mutation.isPending ? "Applying…" : `Apply ${pending}`}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={mutation.isPending}
-              onClick={() => setChosen(null)}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
+        <LevelPicker
+          label="Visibility level"
+          level={level ?? "private"}
+          audience={AUDIENCE}
+          disabled={!hasWrite}
+          applying={mutation.isPending}
+          onApply={(next) => mutation.mutate(next)}
+        />
       )}
       {showHint ? (
         <p className="mt-2 text-xs text-muted-foreground">{showHint}</p>
