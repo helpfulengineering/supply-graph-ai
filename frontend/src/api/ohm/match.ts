@@ -7,6 +7,8 @@ import {
   requestIdFromError,
 } from "./client";
 
+export type LargestPart = components["schemas"]["LargestPart"];
+
 export interface RunMatchParams {
   /** Catalogue design id. Omit when matching an inline manifest. */
   okhId?: string;
@@ -32,6 +34,8 @@ export interface RunMatchParams {
    * offers "Detect automatically" as its first option.
    */
   domain?: string;
+  /** Size to assume for this run where the design states none. */
+  largestPart?: LargestPart;
   /** Restrict matching to these facility IDs; empty/undefined means all. */
   okwIds?: string[];
   /** Match against the filtered network (local ∪ MoM); supersedes okwIds. */
@@ -60,6 +64,8 @@ export interface RawSolution {
   confidence?: number;
   score?: number;
   rank?: number;
+  /** Whether machine sizes were checked against part sizes. */
+  machine_fit?: "verified" | "unverified" | "not_applicable" | null;
   explanation_human?: string | null;
   /** Structured explanation; carries per-requirement match status. */
   explanation?: {
@@ -140,6 +146,7 @@ export async function runMatch(
       // Omitted rather than nulled when unset: absent is what makes the server
       // auto-detect, which is a different instruction from "no domain".
       ...(params.domain ? { domain: params.domain } : {}),
+      ...(params.largestPart ? { largest_part: params.largestPart } : {}),
       // Network match (local ∪ MoM) can combine with an explicit id subset.
       ...(params.networkFilter ? { network_filter: params.networkFilter } : {}),
       ...(params.okwIds && params.okwIds.length > 0

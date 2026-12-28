@@ -405,6 +405,7 @@ export const matchResponseFixture = {
         confidence: 0.95,
         score: 0.95,
         rank: 1,
+        machine_fit: "verified",
         explanation_human:
           "✓ FabLab Drome MATCHED (confidence: 95%)\nAll requirements satisfied.",
         tree: { id: "tree-1" },
@@ -415,6 +416,7 @@ export const matchResponseFixture = {
         confidence: 0.6,
         score: 0.6,
         rank: 2,
+        machine_fit: "unverified",
         explanation_human: "Partial match; some processes unmet.",
         tree: { id: "tree-2" },
       },

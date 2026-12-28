@@ -23,11 +23,14 @@ import {
 import {
   buildInlineMatchRequest,
   buildMatchRequest,
+  NO_LARGEST_PART,
+  readLargestPart,
   SYSTEM_MODES,
   type SystemMode,
 } from "./matchRequest";
 import { DesignPicker } from "./DesignPicker";
 import { FacilityFilter, type FacilityOption } from "./FacilityFilter";
+import { LargestPartInput } from "./LargestPartInput";
 import { MatchResultCard } from "./MatchResultCard";
 import { toRfqSolutions } from "./rfqHandoff";
 import {
@@ -142,6 +145,8 @@ export function MatchView({
   // "" is "detect automatically", which is what the server does when the field
   // is absent — so the empty option is a real instruction, not a placeholder.
   const [domain, setDomain] = useState("");
+  const [largestPart, setLargestPart] = useState(NO_LARGEST_PART);
+  const { part, error: partError } = readLargestPart(largestPart);
   const domains = useQuery({
     queryKey: ["match-domains"],
     queryFn: listMatchDomains,
@@ -173,11 +178,12 @@ export function MatchView({
           ? MEMBERS_SCOPE
           : MATCH_NETWORK_SCOPE;
       const subset = membersOnly ? [] : ids;
-      return runMatch(
-        inlineManifest
+      return runMatch({
+        ...(inlineManifest
           ? buildInlineMatchRequest(inlineManifest, m, undefined, subset, scope)
-          : buildMatchRequest(id, m, undefined, subset, scope, domain),
-      );
+          : buildMatchRequest(id, m, undefined, subset, scope, domain)),
+        largestPart: part,
+      });
     },
     onSuccess: (raw, variables) => {
       setSelectedSolutionKeys([]);
@@ -256,6 +262,7 @@ export function MatchView({
   const canRun =
     (!!selected || !!inlineManifest) &&
     !mutation.isPending &&
+    !partError &&
     (!requiresFacilityChoice || facilityIds.length > 0);
 
   const facilityOptions = useMemo(
@@ -299,6 +306,12 @@ export function MatchView({
             isError={designs.isError}
           />
         )}
+
+        <LargestPartInput
+          value={largestPart}
+          error={partError}
+          onChange={setLargestPart}
+        />
 
         {/*
           Stacks below `sm`, sits on one baseline above it. As a single
