@@ -26,12 +26,15 @@ class Requirement:
     part_name: Optional[str] = None
 
 
-def read_requirements(extracted: List[Dict[str, Any]]) -> List[Requirement]:
+def read_requirements(
+    extracted: List[Dict[str, Any]], largest_part: Optional[PartSize] = None
+) -> List[Requirement]:
     """The extractor's requirements, each with the sizes the design states for it.
 
     A design often names a process twice: on a part, with a size, and for the whole
     design, without. The entry without takes every size stated for that process or a
-    more specific one. A part never does: its own size is what matters.
+    more specific one. A part never does: its own size is what matters. Where the
+    design states nothing, ``largest_part`` stands in.
     """
     named = [
         (process, entry, _stated_size(entry))
@@ -43,11 +46,14 @@ def read_requirements(extracted: List[Dict[str, Any]]) -> List[Requirement]:
         sizes = [size] if size else []
         if not size and entry.get("source") != "part":
             sizes = [s for other, _, s in named if s and _covers(process, other)]
+        source: Optional[SizeSource] = "design" if sizes else None
+        if largest_part and not sizes:
+            sizes, source = [largest_part], "request"
         requirements.append(
             Requirement(
                 process=process,
                 sizes=tuple(dict.fromkeys(sizes)),
-                size_source="design" if sizes else None,
+                size_source=source,
                 source=entry.get("source"),
                 part_name=entry.get("part_name"),
             )

@@ -27,6 +27,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from pydantic import ValidationError
 
 from src.config.settings import (
     MATCHING_EAGER_INIT,
@@ -59,6 +60,8 @@ from ...services.okw_service import (
     resolve_matching_local_okw_json_dir,
 )
 from ...services.storage_service import StorageService
+from ...matching.facility_offer import effective_processes, facility_offer, is_open
+from ...matching.machine_fit import PartSize
 from ...matching.match_modes import MATCH_MODE_NESTED, MATCH_MODE_SINGLE_LEVEL
 from ...taxonomy import taxonomy as _process_taxonomy
 from ...utils.logging import get_logger
@@ -96,6 +99,7 @@ from ...services.contact_export import (
 from ..models.match.request import (
     ContactExportRequest,
     FacilityMatchRequest,
+    LargestPart,
     MatchRequest,
     SimulateRequest,
     ValidateMatchRequest,
@@ -391,6 +395,7 @@ async def match_requirements_to_capabilities(
                 max_depth=max_depth,
                 domain=domain,
                 okh_service=nested_okh,
+                largest_part=_part_size(request.largest_part),
             )
             # Some tests/mocks return a single object; normalize for robustness.
             if not isinstance(solutions, (set, list, tuple)):
@@ -927,6 +932,11 @@ async def match_requirements_from_file(
     materials: Optional[str] = Form(
         None, description="Comma-separated list of required materials"
     ),
+    largest_part: Optional[str] = Form(
+        None,
+        description="JSON, as in POST /api/match: "
+        '{"length": 12, "width": 12, "unit": "in"}',
+    ),
     matching_service: MatchingService = Depends(get_matching_service),
     storage_service: StorageService = Depends(get_storage_service),
     okh_service: OKHService = Depends(get_okh_service),
@@ -954,6 +964,16 @@ async def match_requirements_from_file(
             raise HTTPException(
                 status_code=400,
                 detail=ERROR_UNSUPPORTED_YAML_JSON_FILE,
+            )
+
+        # Before the design is stored: a bad size must not leave one behind.
+        try:
+            part = (
+                LargestPart.model_validate_json(largest_part) if largest_part else None
+            )
+        except ValidationError as e:
+            raise HTTPException(
+                status_code=422, detail=f"Invalid largest_part: {e.errors()[0]['msg']}"
             )
 
         # Read and parse the file content
@@ -1006,7 +1026,7 @@ async def match_requirements_from_file(
 
         # Find matches (domain will be auto-detected from manifest/facilities)
         solutions = await matching_service.find_matches_with_manifest(
-            okh_manifest, okw_facilities
+            okh_manifest, okw_facilities, largest_part=_part_size(part)
         )
         # Convert Set to List for iteration
         solutions = list(solutions)
@@ -1464,6 +1484,10 @@ async def detect_domain_from_input(
 
 
 # Helper functions
+def _part_size(stated: Optional[LargestPart]) -> Optional[PartSize]:
+    return PartSize.parse(stated.model_dump()) if stated else None
+
+
 def _has_nested_components(okh_manifest: OKHManifest) -> bool:
     """Check if OKH manifest has nested components"""
     # Check for nested components in sub_parts
@@ -2826,7 +2850,9 @@ async def _perform_enhanced_matching(
                     "Requirements data must be OKHManifest for manufacturing domain"
                 )
 
+            largest_part = _part_size(request.largest_part)
             composite_warning: Optional[str] = None
+            solutions = None
             if request.allow_facility_combinations:
                 try:
                     solutions = await matching_service.find_composite_matches_with_manifest(
@@ -2839,18 +2865,13 @@ async def _perform_enhanced_matching(
                         ),
                         combination_strategy=request.combination_strategy or "greedy",
                         explicit_domain=domain,
+                        largest_part=largest_part,
                     )
                     if not solutions:
                         composite_warning = "Composite solver returned no solutions; falling back to single-facility matching."
                         logger.info(
                             composite_warning,
                             extra={"request_id": request_id, "domain": domain},
-                        )
-                        solutions = await matching_service.find_matches_with_manifest(
-                            okh_manifest=requirements_data,
-                            facilities=facilities,
-                            explicit_domain=domain,
-                            max_solutions=request.max_results,
                         )
                 except Exception as composite_error:
                     composite_warning = (
@@ -2862,18 +2883,13 @@ async def _perform_enhanced_matching(
                         extra={"request_id": request_id, "domain": domain},
                         exc_info=True,
                     )
-                    solutions = await matching_service.find_matches_with_manifest(
-                        okh_manifest=requirements_data,
-                        facilities=facilities,
-                        explicit_domain=domain,
-                        max_solutions=request.max_results,
-                    )
-            else:
+            if not solutions:
                 solutions = await matching_service.find_matches_with_manifest(
                     okh_manifest=requirements_data,
                     facilities=facilities,
                     explicit_domain=domain,
                     max_solutions=request.max_results,
+                    largest_part=largest_part,
                 )
 
             # Convert SupplyTreeSolution objects to dict format expected by API
@@ -3039,6 +3055,7 @@ async def _perform_enhanced_matching(
                                 requirements_data,
                                 by_id[str(result["facility_id"])],
                                 domain,
+                                largest_part,
                             )
                         )
                     except Exception as e:

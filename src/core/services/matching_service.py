@@ -12,7 +12,7 @@ from ..domains.cooking.direct_matcher import CookingDirectMatcher
 from ..domains.manufacturing.direct_matcher import MfgDirectMatcher
 from ..matching.capability_rules import CapabilityMatcher, CapabilityRuleManager
 from ..matching.facility_offer import facility_offer, is_open
-from ..matching.machine_fit import Outcome, best_fit
+from ..matching.machine_fit import Outcome, PartSize, best_fit
 from ..matching.match_modes import (
     MATCH_MODE_FACILITY_COMBINATION,
     MATCH_MODE_NESTED,
@@ -216,6 +216,7 @@ class MatchingService:
         optimization_criteria: Optional[Dict[str, float]] = None,
         explicit_domain: Optional[str] = None,
         max_solutions: Optional[int] = None,
+        largest_part: Optional[PartSize] = None,
     ) -> Set[SupplyTreeSolution]:
         """Run domain detection, requirement extraction, and per-facility matching.
 
@@ -225,6 +226,7 @@ class MatchingService:
             optimization_criteria: Optional scoring weights.
             explicit_domain: When set, skips content-based domain detection.
             max_solutions: Optional early-stop count for matched facilities.
+            largest_part: Size to assume where the design states none.
 
         Returns:
             Distinct ``SupplyTreeSolution`` objects (deduplicated by facility where applicable).
@@ -253,7 +255,7 @@ class MatchingService:
             extractor = domain_services.extractor
 
             # Extract requirements using the domain extractor
-            requirements = self._requirements(okh_manifest, extractor)
+            requirements = self._requirements(okh_manifest, extractor, largest_part)
             facilities = [f for f in facilities if is_open(f)]
 
             logger.info(
@@ -441,6 +443,7 @@ class MatchingService:
         return_alternative_solutions: bool = True,
         combination_strategy: str = "greedy",
         explicit_domain: Optional[str] = None,
+        largest_part: Optional[PartSize] = None,
     ) -> Set[SupplyTreeSolution]:
         """
         Build aggregate multi-facility solutions when one facility is insufficient.
@@ -457,6 +460,7 @@ class MatchingService:
             return_alternative_solutions: When true, may return multiple non-dominated covers.
             combination_strategy: Only ``"greedy"`` is supported; other values log and fall back.
             explicit_domain: Optional domain override for detection.
+            largest_part: Size to assume where the design states none.
 
         Returns:
             A set of solutions; empty if the facility pool is empty or requirements cannot be extracted.
@@ -493,7 +497,7 @@ class MatchingService:
         domain_services = DomainRegistry.get_domain_services(domain)
         extractor = domain_services.extractor
 
-        requirements = self._requirements(okh_manifest, extractor)
+        requirements = self._requirements(okh_manifest, extractor, largest_part)
         if not requirements:
             logger.warning(
                 "Composite matching aborted: no process requirements extracted",
@@ -663,10 +667,15 @@ class MatchingService:
             "veto_threshold": MATCHING_NLP_VETO_THRESHOLD,
         }
 
-    def _requirements(self, manifest: OKHManifest, extractor: Any) -> List[Requirement]:
+    def _requirements(
+        self,
+        manifest: OKHManifest,
+        extractor: Any,
+        largest_part: Optional[PartSize],
+    ) -> List[Requirement]:
         extracted = extractor.extract_requirements(manifest.to_dict()).data
         content = extracted.content if extracted else {}
-        return read_requirements(content.get("process_requirements", []))
+        return read_requirements(content.get("process_requirements", []), largest_part)
 
     def _offer(self, facility: Any, extractor: Any) -> Offer:
         machines: Tuple[Equipment, ...] = ()
@@ -756,6 +765,7 @@ class MatchingService:
         manifest: OKHManifest,
         facility: ManufacturingFacility,
         domain: str = "manufacturing",
+        largest_part: Optional[PartSize] = None,
     ) -> MatchExplanation:
         """Explain how one facility meets each of a design's requirements.
 
@@ -763,7 +773,7 @@ class MatchingService:
         showing it to someone who may not see them.
         """
         extractor = DomainRegistry.get_domain_services(domain).extractor
-        requirements = self._requirements(manifest, extractor)
+        requirements = self._requirements(manifest, extractor, largest_part)
         details = [
             match.detail()
             for match in await self._evaluate(
@@ -1818,6 +1828,7 @@ class MatchingService:
         domain: str = "manufacturing",
         okh_service: Optional[OKHService] = None,
         manifest_path: Optional[str] = None,
+        largest_part: Optional[PartSize] = None,
     ) -> Set[SupplyTreeSolution]:
         """
         Match OKH with nested components across multiple facilities.
@@ -1841,6 +1852,7 @@ class MatchingService:
             domain: Domain for matching (default: "manufacturing")
             okh_service: OKHService instance for resolving references (optional)
             manifest_path: Optional storage-relative path hint for child manifest resolution.
+            largest_part: Size to assume for components that state none.
 
         Returns:
             Set of SupplyTreeSolution with all matched components (nested if multiple trees)
@@ -1952,6 +1964,7 @@ class MatchingService:
                         manifest=manifest,
                         facilities=facilities,
                         domain=domain,
+                        largest_part=largest_part,
                     )
 
                     component_supply_trees[component.id] = component_trees
@@ -2257,6 +2270,7 @@ class MatchingService:
         facilities: List[ManufacturingFacility],
         domain: str,
         min_confidence: float = 0.0,
+        largest_part: Optional[PartSize] = None,
     ) -> List[SupplyTree]:
         """
         Match a component to facilities with component-specific logic.
@@ -2274,6 +2288,7 @@ class MatchingService:
             facilities: List of facilities to match against
             domain: Domain for matching
             min_confidence: Minimum confidence threshold (default: 0.0, accept all)
+            largest_part: Size to assume if the component states none
 
         Returns:
             List of SupplyTrees for this component
@@ -2340,7 +2355,8 @@ class MatchingService:
                     "outer_dimensions": dimensions,
                 }
                 for process in component_processes
-            ]
+            ],
+            largest_part,
         )
 
         # Match component to each facility

@@ -14,6 +14,7 @@ import click
 from click import Context
 import yaml
 
+from ..core.matching.machine_fit import PartSize
 from ..core.models.base.base_types import NormalizedCapabilities
 from ..core.models.okh import OKHManifest
 from ..core.matching.match_modes import MATCH_MODE_NESTED, MATCH_MODE_SINGLE_LEVEL
@@ -28,6 +29,7 @@ from .base import (
     log_llm_usage,
 )
 from .decorators import standard_cli_command
+from .okw_machines import parse_size
 from .progress import emit_status_line
 
 
@@ -183,6 +185,13 @@ def match_group() -> None:
     default=False,
     help="Return only the top composite solution instead of alternatives.",
 )
+@click.option(
+    "--largest-part",
+    help=(
+        "Size to assume where the design states none, e.g. 12x12in or 305x305x100mm. "
+        "Machines too small for it do not match."
+    ),
+)
 @click.option("--output", "-o", help="Output file path")
 @click.option(
     "--explain",
@@ -306,6 +315,7 @@ async def requirements(
     max_facilities_per_solution: int,
     combination_strategy: str,
     no_alternative_solutions: bool,
+    largest_part: Optional[str],
     output: Optional[str],
     verbose: bool,
     output_format: str,
@@ -401,7 +411,9 @@ async def requirements(
             "max_facilities_per_solution": max_facilities_per_solution,
             "combination_strategy": combination_strategy,
             "return_alternative_solutions": not no_alternative_solutions,
+            "largest_part": parse_size(largest_part) if largest_part else None,
         }
+        part_size = PartSize.parse(nested_params["largest_part"])
 
         # Create request data based on domain and input type
         if detected_domain == "manufacturing":
@@ -612,6 +624,7 @@ async def requirements(
                         domain=detected_domain,
                         okh_service=okh_service,
                         manifest_path=manifest_path,
+                        largest_part=part_size,
                     )
 
                     # Pick the best-scoring solution for display and saving
@@ -652,12 +665,16 @@ async def requirements(
                             facilities,
                             matching_service,
                             detected_domain,
+                            part_size,
                         )
                     return result
                 else:
                     # Single-level matching
                     results = await matching_service.find_matches_with_manifest(
-                        manifest, facilities, explicit_domain=detected_domain
+                        manifest,
+                        facilities,
+                        explicit_domain=detected_domain,
+                        largest_part=part_size,
                     )
 
                     # Convert Set to List
@@ -706,6 +723,7 @@ async def requirements(
                                 facilities,
                                 matching_service,
                                 detected_domain,
+                                part_size,
                             )
                         return result
                     else:
@@ -1609,6 +1627,7 @@ async def _attach_explanations_to_solutions(
     facilities: List[Any],
     matching_service: MatchingService,
     domain: str,
+    largest_part: Optional[PartSize],
 ) -> None:
     """Attach match explanation and explanation_human to each solution (manufacturing fallback)."""
     solutions = result.get("solutions", [])
@@ -1619,7 +1638,10 @@ async def _attach_explanations_to_solutions(
         tree = solution.get("tree") or (solution.get("all_trees") or [{}])[0]
         try:
             explanation = await matching_service.get_match_explanation(
-                manifest, facility_by_id[tree.get("okw_reference")], domain
+                manifest,
+                facility_by_id[tree.get("okw_reference")],
+                domain,
+                largest_part,
             )
             solution["explanation"] = explanation.to_dict()
             solution["explanation_human"] = explanation.to_human_readable()

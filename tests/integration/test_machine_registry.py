@@ -11,7 +11,7 @@ from src.cli.main import cli
 from src.core.models.machine_registry import MachineInput
 from src.core.models.visibility import ViewerScope
 from src.core.services.machine_registry import register
-from tests.record_fixtures import okw_facility_dict
+from tests.record_fixtures import okh_manifest_dict, okw_facility_dict
 
 pytestmark = pytest.mark.integration
 
@@ -560,3 +560,72 @@ def test_every_machine_command(api, make, ohm):
     [machine] = _machines(api, grouped)
     run("machine", "split", grouped, machine["id"])
     assert len(_machines(api, grouped)) == 2
+
+
+FOOT = {"length": 12, "width": 12, "unit": "in"}
+
+
+@pytest.fixture
+def fit(client, creator):
+    """fit(facility_id, **request): None without a match, else its machine_fit."""
+
+    def _fit(facility_id, **request):
+        design = {
+            **okh_manifest_dict(),
+            "manufacturing_processes": ["resin printing"],
+            "parts": [{"name": "case", "tsdc": ["resin printing"]}],
+        }
+        resp = client.post(
+            "/api/match",
+            json={"okh_manifest": design, "okw_ids": [facility_id], **request},
+            headers=creator,
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()["data"]
+        nested = "max_depth" in request
+        found = data["solution"]["all_trees"] if nested else data["solutions"]
+        return next((match["machine_fit"] for match in found), None)
+
+    return _fit
+
+
+def test_registering_a_machine_changes_who_matches(api, make, fit):
+    """The case this release is for: a resin printer that takes 12 x 12 inches."""
+    facility_id = make(manufacturing_processes=["3D Printing"])
+    size = {"length": 305, "width": 305, "height": 305}
+    result = _add(api, facility_id, {**FORM, "size": size})
+    machine_id = result["machines"][0]["machine"]["id"]
+
+    assert fit(facility_id, largest_part={**FOOT, "height": 12}) == "verified"
+    assert fit(facility_id, largest_part=FOOT) == "unverified"
+    assert fit(facility_id, largest_part={**FOOT, "width": 13}) is None
+    assert fit(facility_id, largest_part=FOOT, max_depth=1) == "unverified"
+    assert fit(facility_id, largest_part={**FOOT, "width": 13}, max_depth=1) is None
+
+    combined = {"allow_facility_combinations": True}
+    assert fit(facility_id, largest_part=FOOT, **combined) == "unverified"
+    assert fit(facility_id, largest_part={**FOOT, "width": 13}, **combined) is None
+
+    path = f"{facility_id}/machines/{machine_id}/status"
+    api("PUT", path, {"status": "broken"})
+    assert fit(facility_id) is None
+    api("PUT", path, {"status": "operational"})
+    assert fit(facility_id) == "unverified"
+
+
+def test_a_largest_part_needs_two_dimensions(client, creator):
+    design = okh_manifest_dict()
+    for bad in ({"length": 12}, {"length": 12, "width": 0}, {**FOOT, "unit": "ft"}):
+        request = {"okh_manifest": design, "largest_part": bad}
+        assert client.post("/api/match", json=request).status_code == 422, bad
+
+        design_id = str(uuid4())
+        resp = client.post(
+            "/api/match/upload",
+            files={"okh_file": ("d.json", json.dumps({**design, "id": design_id}))},
+            data={"largest_part": json.dumps(bad)},
+            headers=creator,
+        )
+        assert resp.status_code == 422, resp.text
+        stored = client.get(f"/api/okh/{design_id}", headers=creator)
+        assert stored.status_code == 404, "a refused upload must store nothing"

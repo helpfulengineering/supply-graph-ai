@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 
+from src.core.matching.machine_fit import PartSize
 from src.core.models.okh import OKHManifest
 from src.core.models.okw import ManufacturingFacility
 from src.core.services.matching_service import MatchingService
@@ -262,3 +263,51 @@ async def test_at_equal_scores_an_unverified_size_ranks_last(service):
     ranked = sorted(found, key=lambda s: s.rank_key, reverse=True)
     assert ranked[0].score == ranked[1].score
     assert [s.machine_fit for s in ranked] == ["verified", "unverified"]
+
+
+FOOT_PART = PartSize.parse({"length": 12, "width": 12, "unit": "in"})
+
+
+@pytest.mark.parametrize(
+    "size, design_size, expected",
+    [
+        (305, None, "unverified"),  # The height was not given.
+        (300, None, None),
+        (300, {"x": 9, "y": 9, "z": 9}, "verified"),  # The design knows better.
+        (305, {"x": 400, "y": 9, "z": 9}, None),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_largest_part_stands_in_for_a_missing_size(
+    service, size, design_size, expected
+):
+    facility = shop(machine("3d_printing_sla", size))
+    manifest = design("resin", parts=[("resin", design_size)] if design_size else [])
+    for found in (
+        await service.find_matches_with_manifest(
+            manifest, [facility], largest_part=FOOT_PART
+        ),
+        await service.find_composite_matches_with_manifest(
+            manifest, [facility], largest_part=FOOT_PART
+        ),
+    ):
+        assert [s.machine_fit for s in found] == ([expected] if expected else [])
+
+    explanation = await service.get_match_explanation(
+        manifest, facility, largest_part=FOOT_PART
+    )
+    sources = {d.machine_fit.size_source for d in explanation.requirement_matches}
+    assert sources == {"design" if design_size else "request"}
+
+
+@pytest.mark.asyncio
+async def test_a_largest_part_applies_to_components(service):
+    manifest = design("resin", parts=[("resin", None)])
+    small = shop(machine("3d_printing_sla", 300))
+    scores = []
+    for largest_part in (None, FOOT_PART):
+        [nested] = await service.match_with_nested_components(
+            manifest, [small], max_depth=1, largest_part=largest_part
+        )
+        scores.append([t.confidence_score for t in nested.all_trees])
+    assert scores == [[1.0], [0.0]]

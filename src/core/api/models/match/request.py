@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ....models.machine_registry import MachineSize
 from ..base import BaseAPIRequest, LLMRequestMixin
 
 
@@ -12,6 +13,16 @@ class OptimizationCriteria(BaseModel):
     priority: str  # "cost", "time", "quality"
 
     weights: Dict[str, float] = Field(default_factory=dict)
+
+
+class LargestPart(MachineSize):
+    """The largest part to be made, in the unit of your choice."""
+
+    @model_validator(mode="after")
+    def at_least_two(self) -> "LargestPart":
+        if [self.length, self.width, self.height].count(None) > 1:
+            raise ValueError("Give at least two of length, width and height")
+        return self
 
 
 class MatchRequest(BaseAPIRequest, LLMRequestMixin):
@@ -44,6 +55,14 @@ class MatchRequest(BaseAPIRequest, LLMRequestMixin):
         description=(
             "Upper bound on facilities considered during matching after requirement-aware "
             "prefiltering. Lower values improve latency on large OKW pools."
+        ),
+    )
+
+    largest_part: Optional[LargestPart] = Field(
+        None,
+        description=(
+            "Size to assume for this run where the design states none. A machine too "
+            "small for it does not match."
         ),
     )
 

@@ -59,6 +59,25 @@ _size = click.option(
 )
 
 
+def parse_size(text: str) -> dict[str, Any]:
+    """'335x200x300mm' or '12x12in' as length, width, height and unit."""
+    match = re.fullmatch(
+        r"([\d.]+)x([\d.]+)(?:x([\d.]+))?\s*(mm|cm|m|in)?", text.strip().lower()
+    )
+    try:
+        *lengths, unit = match.groups()
+        size = {
+            axis: float(length)
+            for axis, length in zip(("length", "width", "height"), lengths)
+            if length
+        }
+        if 0 in size.values():
+            raise ValueError
+    except (AttributeError, ValueError):
+        raise click.BadParameter(f"'{text}' is not a size like 335x200x300mm")
+    return {**size, "unit": unit or "mm"}
+
+
 def _details(assignments: tuple[str, ...], size: Optional[str]) -> dict[str, Any]:
     details: dict[str, Any] = {}
     for assignment in assignments:
@@ -70,15 +89,7 @@ def _details(assignments: tuple[str, ...], size: Optional[str]) -> dict[str, Any
         structured = value[:1] in ("[", "{")
         details[field.strip()] = yaml.safe_load(value) if structured else value or None
     if size:
-        match = re.fullmatch(
-            r"([\d.]+)x([\d.]+)(?:x([\d.]+))?\s*(mm|cm|m|in)?", size.strip().lower()
-        )
-        if not match:
-            raise click.BadParameter(f"'{size}' is not a size like 335x200x300mm")
-        length, width, height, unit = match.groups()
-        details["size"] = {"length": length, "width": width, "unit": unit or "mm"}
-        if height:
-            details["size"]["height"] = height
+        details["size"] = parse_size(size)
     return details
 
 
