@@ -5,8 +5,7 @@ on:
     branches: [main, dev]
     tags: ["v*.*.*"]
   pull_request:
-    # feat/machine-registry collects the slices of 0.18.0. Drop it once merged.
-    branches: [main, dev, feat/machine-registry]
+    branches: [main, dev]
   workflow_dispatch:
 
 env:

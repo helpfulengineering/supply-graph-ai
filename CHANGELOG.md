@@ -7,6 +7,105 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-28
+
+### Added
+
+- Machines in a facility record can hold an ID, a name, a status, an expected
+  return date, how they were entered, and lathe sizes. A machine without an ID gets
+  one that stays the same, written the next time the facility is saved. Sizes accept
+  fractions, such as 304.8 mm.
+- Choose who sees a facility's machines, separately from who sees the facility:
+  `GET` and `PUT /api/okw/{id}/inventory-visibility`, and
+  `ohm okw inventory-visibility show|set`. The levels are private, members, followers
+  and public. Hidden machines still match designs, without their details in the
+  result. Serial numbers, owners, locations and notes are only returned to the
+  account that created the facility.
+- Register a facility's machines and keep them up to date, with `ohm okw machine` and
+  `/api/okw/{id}/machines`. Register a whole workshop from one JSON or YAML file, check a
+  machine before registering it, change its status, replace it, or split a grouped entry.
+  Only the account that created the facility can change them. Facilities and machines now
+  carry a `revision`; send it back as `expected_revision` and a change is refused with 412
+  if someone else changed the record first. See the guide "Register your machines".
+- Matching compares part sizes with a facility's machines. Every solution gains
+  `machine_fit`: `verified`, `unverified` or `not_applicable`, and the explanation says which
+  machine fits, or that it is too small. For designs that do not state part sizes, give the
+  largest part: `ohm match requirements --largest-part 12x12in`, or `largest_part` in
+  `POST /api/match` and `/api/match/upload`.
+- Register your machines in the web app. A facility's new Machines page lists them, and the
+  account that created the facility can register, edit, replace, split, de-register, and
+  change the status of each one. You see what a machine will match before you register it.
+- Give the largest part you need on the Match page, in mm or inches, for designs that do not
+  state part sizes. Each result now says "Size verified" or "Size not verified", or nothing
+  when size does not apply.
+- Match results that rely on the machines of a facility copied from another node say how old
+  their status is: "Machine status as of 2026-12-01" on the Match page and in `ohm match`, and
+  `status_as_of` in the API. New guide: Build a machine importer.
+
+### Changed
+
+- Resin printing is now its own process, with SLA and DLP under it, so "resin
+  printing" and "MSLA" no longer count as plain 3D printing. Carpentry is new, with
+  joinery, inlay, wood turning, wood carving and wood finishing. This changes some
+  matches: woodturning no longer matches CNC turning, and the labels "FDM 3D
+  Printing", "SLA 3D Printing", "SLS 3D Printing" and "DLP 3D Printing" keep their
+  type instead of being read as plain 3D printing. The facility form shows all
+  three levels of process, and `GET /api/taxonomy` returns `size_check`, which says
+  how a part's size is compared for each process.
+- A facility's machines now count towards what it can do. Each machine can carry a
+  status: `operational`, `down`, `broken` or `retired`. The map, the coordinator's
+  member list and the Maps of Making document show processes that come only from a
+  working machine, and drop a process while the only machine for it is down or
+  broken. `GET /api/okw/{id}` returns this list as `effective_processes`.
+- **The machines of a public facility are no longer public by default.** Until the
+  owner chooses a level, only signed-in members see them, and responses say so with
+  `inventory_hidden: true`. Facilities whose owner had ticked Equipment in the sharing
+  panel for their current audience keep showing them. To show machines to everyone,
+  run `ohm okw inventory-visibility set <id> public`. A supply tree no longer carries
+  `equipment_count`.
+- A facility with registered machines may match fewer designs. Its machines answer for
+  their own process and every broader one, so a declared "3D printing" no longer counts
+  while the resin printer is down, and a machine only counts for its own kind of process: a
+  filament printer no longer matches a resin design. Facilities marked `Closed` no longer
+  match at all. Facilities without machines match as before.
+- "Machine inventory visible to" in a facility's Sharing panel replaces the Equipment
+  checkbox, and the facility form links to the Machines page instead of editing equipment.
+  "What does matching see?" on the facility page now counts machines you may not see.
+
+### Fixed
+
+- The network map now always frames the Near me circle. The circle could be left
+  partly out of view when the distance changed while the map was still zooming, and
+  whenever Near me was turned on in the list before opening the map.
+- Editing a facility no longer erases what the edit did not touch. The web form
+  wiped the owner, affiliations, capacity, products, map coordinates and any
+  machine without a make or model, and loading a facility dropped machine sizes,
+  partners, reviews and record metadata, so any save erased them. `PUT
+  /api/okw/{id}` now keeps fields the request leaves out; send `null` or an empty
+  list to clear one. Contact details typed into the web form are kept, and whoever
+  uploads a facility file can edit it afterwards. Data erased by earlier edits
+  cannot be recovered.
+- `GET /api/okw/search?capabilities=` failed as soon as a facility had a machine. It
+  now finds facilities by what they can do, using the same process names as matching.
+- Matching against more than 200 facilities considers the most suitable ones. The first 200
+  were taken whatever they could do, so a suitable facility further down was never found.
+- An API key created with a timezone in `expires_at` now works. It used to be refused every time.
+
+### Security
+
+- `POST /api/match/upload` matched against every facility on the node, private ones
+  included, and named them in its results. It now uses only facilities the caller may
+  see. `GET /api/okw/{id}/disclosure` and its `/preview` answered for private
+  facilities to anyone with the id; they now return 404.
+- Disabling an account now stops its API keys and browser sessions from the next request on.
+  Before, only password sign-in and recovery were blocked. No new key can be created for a
+  disabled account, and the root account and the last admin cannot be disabled. An account you
+  disabled earlier loses access when you upgrade.
+- Keys that ordinary users create now expire after the node's `key_ttl_days` (180 by default),
+  as do keys issued by `ohm identity recover`. They used to last forever, or until any date the
+  user chose. A longer expiry is refused. Keys that exist already, and keys an admin creates,
+  are unchanged. The account page and `ohm identity keys create` show when a new key expires.
+
 ## [0.17.2] - 2026-12-28
 
 ### Fixed

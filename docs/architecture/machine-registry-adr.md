@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Not yet implemented. The build is described in the
+Accepted. Shipped in 0.18.0. The build is described in the
 [technical spec](../design/machine-registry-spec.md) and the
 [build plan](../design/machine-registry-build-plan.md).
 
