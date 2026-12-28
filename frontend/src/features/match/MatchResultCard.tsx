@@ -65,6 +65,17 @@ export function MatchResultCard({
               >
                 {coverageLabel(solution.coverage)}
               </Badge>
+              {solution.machineFit && (
+                <Badge
+                  variant={
+                    solution.machineFit === "verified" ? "green" : "default"
+                  }
+                >
+                  {solution.machineFit === "verified"
+                    ? "Size verified"
+                    : "Size not verified"}
+                </Badge>
+              )}
               <span className="text-xs text-muted-foreground">
                 confidence {confidencePct(solution.confidence)}%
               </span>

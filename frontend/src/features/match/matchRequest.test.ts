@@ -3,6 +3,8 @@ import {
   buildInlineMatchRequest,
   buildMatchRequest,
   buildRecipeMatchRequest,
+  NO_LARGEST_PART,
+  readLargestPart,
 } from "./matchRequest";
 
 describe("buildMatchRequest", () => {
@@ -163,5 +165,33 @@ describe("buildRecipeMatchRequest", () => {
     expect(buildRecipeMatchRequest("recipe-1", "standard", undefined, [])).not.toHaveProperty(
       "okwIds",
     );
+  });
+});
+
+describe("readLargestPart", () => {
+  const read = (typed: Partial<typeof NO_LARGEST_PART>) =>
+    readLargestPart({ ...NO_LARGEST_PART, ...typed });
+
+  it("sends the sides that were given, in the unit that was chosen", () => {
+    expect(read({ length: "12", width: "12.5", unit: "in" })).toEqual({
+      part: { length: 12, width: 12.5, unit: "in" },
+      error: null,
+    });
+  });
+
+  it("sends nothing when nothing was typed", () => {
+    expect(read({ unit: "in" })).toEqual({ error: null });
+  });
+
+  it("asks for a second side", () => {
+    expect(read({ height: "12" })).toEqual({
+      error: "Give at least two of length, width and height.",
+    });
+  });
+
+  it.each(["0", "-3"])("refuses a side of %s", (width) => {
+    expect(read({ length: "12", width })).toEqual({
+      error: "Sizes must be more than zero.",
+    });
   });
 });

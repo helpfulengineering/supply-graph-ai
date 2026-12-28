@@ -14,6 +14,7 @@ const solution: RankedSolution = {
   treeId: "tree-1",
   facility: null,
   coverage: null,
+  machineFit: null,
 };
 
 function renderCard(
@@ -33,6 +34,19 @@ function renderCard(
 }
 
 describe("MatchResultCard", () => {
+  it.each([
+    ["verified", "Size verified"],
+    ["unverified", "Size not verified"],
+  ] as const)("labels a %s size", (machineFit, label) => {
+    renderCard({ solution: { ...solution, machineFit } });
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it("says nothing about size when it does not apply", () => {
+    renderCard();
+    expect(screen.queryByText(/size/i)).toBeNull();
+  });
+
   it("is selectable", async () => {
     const { onToggle } = renderCard();
     expect(
