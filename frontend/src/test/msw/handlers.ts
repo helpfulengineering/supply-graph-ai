@@ -38,7 +38,8 @@ import {
   fileTypesValidationFixture,
   okhRequirementsFixture,
   okhTemplateFixture,
-  okwCapabilitiesFixture,
+  inventoryVisibilityFixture,
+  machinesFixture,
   okwTemplateFixture,
   rulesCompareFixture,
   rulesExportFixture,
@@ -81,9 +82,6 @@ export const handlers = [
   http.get("*/v1/api/okw/inventory", () => HttpResponse.json(inventoryFixture)),
   http.get("*/v1/api/okh/template", () =>
     HttpResponse.json(okhTemplateFixture),
-  ),
-  http.post("*/v1/api/okw/extract", () =>
-    HttpResponse.json(okwCapabilitiesFixture),
   ),
   http.get("*/v1/api/okw/template", () =>
     HttpResponse.json(okwTemplateFixture),
@@ -250,6 +248,12 @@ export const handlers = [
       },
     });
   }),
+  http.get("*/v1/api/okw/:id/machines", () =>
+    HttpResponse.json(machinesFixture),
+  ),
+  http.get("*/v1/api/okw/:id/inventory-visibility", () =>
+    HttpResponse.json(inventoryVisibilityFixture),
+  ),
   http.get("*/v1/api/okw/:id", () => HttpResponse.json(okwDetailFixture)),
   http.post("*/v1/api/okw/validate", () =>
     HttpResponse.json(validationResultFixture),

@@ -74,6 +74,7 @@ function concrete(path: string): string {
   return `/v1${path}`
     .replace("{id}", "okh-0001")
     .replace("{job_id}", "job-1")
+    .replace("{machine_id}", "machine-1")
     .replace("{did}", "did:key:z6Mktest")
     .replace("{key_id}", "key-1")
     .replace("{account_id}", "acct-1")
@@ -120,6 +121,12 @@ const WRITE_ONLY = [
   "/api/okh/attribution",
   "/api/okw/{id}/attribution",
   "/api/okw/attribution",
+  "/api/okw/{id}/machines/draft",
+  "/api/okw/{id}/machines/{machine_id}",
+  "/api/okw/{id}/machines/{machine_id}/status",
+  "/api/okw/{id}/machines/{machine_id}/replace",
+  "/api/okw/{id}/machines/{machine_id}/split",
+  "/api/okw/{id}/declared-processes/remove",
   "/api/identity/grants/bootstrap-edge",
   // Spelled {provider} rather than {param} since llm.ts moved onto the typed
   // client: the generated paths carry the parameter's real name, where a

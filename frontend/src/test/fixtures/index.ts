@@ -214,17 +214,58 @@ export const okwDetailFixture = {
   description: "A membership laser-cutting lab in Austin.",
   equipment: [
     {
+      id: "machine-1",
       make: "Trotec",
       model: "LS-1630",
       equipment_type: "https://en.wikipedia.org/wiki/Laser_cutter",
+      manufacturing_process: "laser_cutting",
+      x_travel: 1600,
+      y_travel: 3000,
     },
     {
+      id: "machine-2",
       make: "Epilog",
       model: "Fusion Pro",
       equipment_type: "https://en.wikipedia.org/wiki/Laser_engraving",
+      manufacturing_process: "laser_cutting",
+      status: "down",
+      expected_return: "2027-02-01",
     },
   ],
+  inventory_hidden: false,
+  effective_processes: ["laser_cutting"],
+  revision: "facility-r1",
   certifications: ["ISO 9001:2015", "OHSAS 18001"],
+};
+
+/** GET /api/okw/{id}/machines, as the facility's creator sees it. */
+export const machinesFixture = {
+  machines: [
+    ...okwDetailFixture.equipment.map((machine) => ({
+      machine,
+      revision: `${machine.id}-r1`,
+    })),
+    {
+      machine: {
+        id: "machine-3",
+        name: "Old laser",
+        equipment_type: "laser_cutting",
+        manufacturing_process: "laser_cutting",
+        status: "retired",
+        retired_reason: "replaced",
+        replaced_by: "machine-1",
+      },
+      revision: "machine-3-r1",
+    },
+  ],
+  inventory_hidden: false,
+  revision: "facility-r1",
+};
+
+export const inventoryVisibilityFixture = {
+  id: "okw-1",
+  inventory_visibility: null,
+  effective: "members",
 };
 
 /** Process taxonomy (SuccessResponse envelope from GET /api/taxonomy). */
@@ -241,6 +282,7 @@ export const taxonomyFixture = {
         parent: null,
         children: ["3d_printing_fdm"],
         aliases: [],
+        size_check: "box",
       },
       {
         canonical_id: "3d_printing_fdm",
@@ -248,6 +290,7 @@ export const taxonomyFixture = {
         parent: "3d_printing",
         children: [],
         aliases: [],
+        size_check: "box",
       },
       {
         canonical_id: "laser_cutting",
@@ -255,6 +298,7 @@ export const taxonomyFixture = {
         parent: null,
         children: [],
         aliases: [],
+        size_check: "sheet",
       },
     ],
   },
@@ -1246,13 +1290,6 @@ export const okhRequirementsFixture = {
   ],
 };
 
-export const okwCapabilitiesFixture = {
-  capabilities: [
-    { process_name: "3d_printing" },
-    { process_name: "cnc_machining" },
-  ],
-};
-
 export const okhTemplateFixture = {
   title: "",
   version: "",
@@ -1459,7 +1496,6 @@ export const fixturesByPath: Record<string, unknown> = {
   "/v1/api/okw/kitchens": kitchensFixture,
   "/v1/api/okh/extract": okhRequirementsFixture,
   "/v1/api/okh/template": okhTemplateFixture,
-  "/v1/api/okw/extract": okwCapabilitiesFixture,
   "/v1/api/okw/template": okwTemplateFixture,
   "/v1/api/match/rules": rulesListFixture,
   "/v1/api/match/rules/": rulesListFixture,
@@ -1503,6 +1539,8 @@ export const fixturesByPath: Record<string, unknown> = {
   "/v1/api/okh/okh-0001/visibility": visibilityFixture,
   "/v1/api/okw/search": okwSearchFixture,
   "/v1/api/okw/okw-1": okwDetailFixture,
+  "/v1/api/okw/okw-1/machines": machinesFixture,
+  "/v1/api/okw/okw-1/inventory-visibility": inventoryVisibilityFixture,
   "/v1/api/okw/validate": validationResultFixture,
   "/v1/api/taxonomy": taxonomyFixture,
   "/v1/api/okw/okw-1/provenance": provenanceFixture,

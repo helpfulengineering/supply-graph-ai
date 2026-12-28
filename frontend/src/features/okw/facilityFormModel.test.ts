@@ -71,7 +71,7 @@ describe("resolveManufacturingProcesses", () => {
 });
 
 describe("formToOkwContent", () => {
-  it("maps useful fields and omits empty equipment stubs", () => {
+  it("maps useful fields, and imported machines as they are", () => {
     const state = emptyFacilityForm();
     state.name = "Test Lab";
     state.city = "Boston";
@@ -80,8 +80,7 @@ describe("formToOkwContent", () => {
     state.accessType = "Restricted";
     state.selectedProcesses = ["3d_printing"];
     state.equipment = [
-      { processId: "3d_printing", make: "", model: "" },
-      { processId: "3d_printing", make: "Prusa", model: "MK4" },
+      { equipment_type: "Printer", make: "Prusa", bed_size: 250 },
     ];
 
     const content = formToOkwContent(state, TAXONOMY);
@@ -95,12 +94,7 @@ describe("formToOkwContent", () => {
       address: { city: "Boston", country: "US" },
     });
     expect(content.equipment).toEqual([
-      {
-        equipment_type: "3d_printing",
-        manufacturing_process: "3d_printing",
-        make: "Prusa",
-        model: "MK4",
-      },
+      { equipment_type: "Printer", make: "Prusa", bed_size: 250 },
     ]);
   });
 
@@ -152,7 +146,7 @@ describe("facilityToForm / importJsonToForm", () => {
     expect(form.selectedProcesses).toContain("3d_printing");
     expect(form.selectedProcesses).toContain("cnc_machining");
     expect(form.equipment).toMatchObject([
-      { processId: "cnc_machining", make: "Haas", model: "VF-2" },
+      { manufacturing_process: "cnc_machining", make: "Haas", model: "VF-2" },
     ]);
   });
 
@@ -192,25 +186,20 @@ describe("editing a facility keeps what the form does not show", () => {
     },
   };
 
-  it("sends machines and contact back unchanged when nothing was edited", () => {
+  it("leaves machines out, and sends contact back unchanged", () => {
     const body = formToUpdateBody(facilityToForm(FACILITY, TAXONOMY), TAXONOMY);
 
-    expect(body.equipment).toEqual(FACILITY.equipment);
+    expect(body).not.toHaveProperty("equipment");
     expect(body.contact).toEqual(FACILITY.contact);
   });
 
-  it("changes only the edited parts of a machine and a contact", () => {
+  it("changes only the edited parts of a contact", () => {
     const form = facilityToForm(FACILITY, TAXONOMY);
-    form.equipment[1].model = "MK4";
     form.contactEmail = "";
     form.contactPhone = "999";
 
     const body = formToUpdateBody(form, TAXONOMY);
 
-    expect(body.equipment).toEqual([
-      FACILITY.equipment[0],
-      { ...FACILITY.equipment[1], model: "MK4" },
-    ]);
     expect(body.contact).toEqual({
       name: "Ana",
       website: "https://lab.example",

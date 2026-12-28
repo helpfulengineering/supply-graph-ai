@@ -90,9 +90,11 @@ machines are never shown more widely than the facility itself. On an instance
 where anyone can register, "members" is no barrier, so choose private there if
 the list matters.
 
-If you already ticked **Equipment** in the disclosure profile for your facility's
-current audience, that choice stands until you set a level here. After that, the
-Equipment tick is ignored.
+To change it, open your facility, find **Sharing**, and choose a level under **Machine
+inventory visible to**. Only the account that created the facility can.
+
+This replaces the **Equipment** tick in the disclosure profile. If you had ticked it for
+your facility's current audience, that choice stands until you set a level here.
 
 ```bash
 ohm okw inventory-visibility show <facility-id>
@@ -129,13 +131,12 @@ A record is split into groups, and you choose which travel, per audience:
 |---|---|
 | **Identity** | Name and status — **always included** |
 | **Location** | Address, access details, loading dock |
-| **Equipment** | Machines and tools, until you set who sees your machines (above) |
 | **Operations** | Hours, contact, capacity |
 | **Supply** | Materials and products |
 
 You set these separately for **followers** and for **public**. So a workshop can
 be publicly discoverable — visible on the map, matchable by capability, showing
-its equipment and processes — while its **address is shared only with peers you
+its processes — while its **address is shared only with peers you
 trust**, or with nobody.
 
 The default is deliberately conservative: identity only, unless you say

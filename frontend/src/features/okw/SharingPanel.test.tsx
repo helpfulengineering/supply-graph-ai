@@ -20,7 +20,7 @@ describe("SharingPanel", () => {
     });
     render(
       <QueryClientProvider client={client}>
-        <SharingPanel id="okw-1" />
+        <SharingPanel id="okw-1" owned />
       </QueryClientProvider>,
     );
 
@@ -29,6 +29,11 @@ describe("SharingPanel", () => {
     ).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { name: /Who can receive this/i }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", {
+        name: /Machine inventory visible to/i,
+      }),
     ).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { name: /How much they see/i }),

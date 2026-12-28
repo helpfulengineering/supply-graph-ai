@@ -459,7 +459,7 @@ list, and prints the draft and asks before registering unless `--yes` is given.
 
 ## 9. Web app
 
-- **`/facilities/{id}/machines`:** list, status changes, replace, split,
+- **`/facilities/{id}/machines`:** list, status changes, edit, replace, split,
   de-register. Identical machines are grouped for display. Retired ones are
   behind a toggle. Everyone may open it, and only the creator sees controls.
 - **Register:** form, then review (the draft response), then register. Size

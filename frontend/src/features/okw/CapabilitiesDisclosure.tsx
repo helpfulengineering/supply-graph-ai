@@ -1,14 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { extractOkwCapabilities } from "@/api/ohm/okw";
 import type { OkwFacility } from "@/types/okw";
 import { Button } from "@/components/ui/button";
-import { ErrorState } from "@/components/ui/states";
 import { PANEL, PANEL_BODY } from "@/components/ui/surface";
-import { BODY_MUTED, CAPTION, CARD_TITLE } from "@/components/ui/typography";
+import { BODY_MUTED, CARD_TITLE } from "@/components/ui/typography";
 import { cn } from "@/lib/utils";
+import { useProcesses } from "./useProcesses";
 
 /**
  * What matching sees this facility as able to do.
@@ -16,6 +14,9 @@ import { cn } from "@/lib/utils";
  * The mirror of the design page's Requirements panel, and the other half of
  * explaining a match: between them they say what was asked for and what was
  * offered, which is the pair a reader needs when the answer surprised them.
+ *
+ * The node works this out from the whole record. Reading it off the record in
+ * the page would miss the machines the viewer may not see.
  */
 export function CapabilitiesDisclosure({
   facility,
@@ -23,14 +24,8 @@ export function CapabilitiesDisclosure({
   facility: OkwFacility;
 }) {
   const [open, setOpen] = useState(false);
-
-  const query = useQuery({
-    queryKey: ["okw-capabilities", facility.id],
-    queryFn: () =>
-      extractOkwCapabilities(facility as unknown as Record<string, unknown>),
-    enabled: open,
-    staleTime: 0,
-  });
+  const { label } = useProcesses();
+  const processes = facility.effective_processes ?? [];
 
   return (
     <section aria-labelledby="capabilities" className={cn(PANEL, PANEL_BODY)}>
@@ -43,40 +38,22 @@ export function CapabilitiesDisclosure({
         </Button>
       </div>
 
-      {open && (
-        <div className="mt-3">
-          {query.isPending ? (
-            <p className={CAPTION}>Reading the record…</p>
-          ) : query.isError ? (
-            <ErrorState
-              title="Could not read capabilities"
-              description={(query.error as Error)?.message}
-              onRetry={() => void query.refetch()}
-            />
-          ) : (query.data?.length ?? 0) === 0 ? (
-            <p className={BODY_MUTED}>
-              Matching derives no capabilities from this record, so it will not
-              be returned for any design — usually because no equipment or
-              process is listed.
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {query.data?.map((capability, i) => {
-                const name =
-                  (capability as { process_name?: string; name?: string })
-                    .process_name ??
-                  (capability as { name?: string }).name ??
-                  `Capability ${i + 1}`;
-                return (
-                  <li key={`${name}-${i}`} className="text-sm text-foreground">
-                    {name}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      )}
+      {open &&
+        (processes.length === 0 ? (
+          <p className={cn(BODY_MUTED, "mt-3")}>
+            Matching finds no known process here, so this facility is unlikely
+            to match any design. Usually no process is listed, or no machine is
+            operational.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-1">
+            {processes.map((process) => (
+              <li key={process} className="text-sm text-foreground">
+                {label(process)}
+              </li>
+            ))}
+          </ul>
+        ))}
     </section>
   );
 }
