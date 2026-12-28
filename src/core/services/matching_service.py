@@ -32,11 +32,19 @@ from ..services.bom_resolution_service import BOMResolutionService
 from ..services.domain_service import DomainDetector
 from ..taxonomy import taxonomy
 from ..utils.logging import get_logger
-from .matching import evaluate_layers, evaluate_layers_supply_tree
+from .matching import (
+    LayerEvaluation,
+    evaluate_layers,
+    evaluate_layers_supply_tree,
+)
 from .okh_service import OKHService
 from .okw_service import OKWService
 
 logger = get_logger(__name__)
+
+#: The share of a design's requirements a facility must meet to be a match. Each
+#: occurrence counts, so the process a design uses most carries the most weight.
+PARTIAL_MATCH_THRESHOLD = 0.6
 
 
 class MatchingService:
@@ -515,8 +523,8 @@ class MatchingService:
                 for process_name in okh_manifest.manufacturing_processes
                 if isinstance(process_name, str) and process_name.strip()
             ]
-        req_list = self._normalize_requirement_list(requirements)
-        if not req_list:
+        requirement_names = self._process_names(requirements)
+        if not requirement_names:
             logger.warning(
                 "Composite matching aborted: no process requirements extracted",
                 extra={
@@ -525,11 +533,6 @@ class MatchingService:
                 },
             )
             return set()
-
-        requirement_names = [
-            (r.get("process_name", "") if isinstance(r, dict) else str(r))
-            for r in req_list
-        ]
 
         candidate_data: List[Dict[str, Any]] = []
         for facility in facilities:
@@ -550,12 +553,12 @@ class MatchingService:
                     for process_name in facility.manufacturing_processes
                     if isinstance(process_name, str) and process_name.strip()
                 ]
-            cap_list = self._normalize_capability_list(capabilities)
-            covered_indices = await self._covered_requirement_indices(
-                req_list=req_list,
-                cap_list=cap_list,
-                domain=domain,
-            )
+            offered = self._process_names(capabilities)
+            covered_indices = {
+                i
+                for i, process in enumerate(requirement_names)
+                if await self._evaluate_requirement(process, offered, domain)
+            }
             if covered_indices:
                 candidate_data.append(
                     {
@@ -569,7 +572,7 @@ class MatchingService:
                 "Composite matching found zero candidate facilities",
                 extra={
                     "manifest_id": str(getattr(okh_manifest, "id", None)),
-                    "requirement_count": len(req_list),
+                    "requirement_count": len(requirement_names),
                     "facility_count": len(facilities),
                 },
             )
@@ -578,7 +581,7 @@ class MatchingService:
         async def build_solution(
             seed_idx: Optional[int] = None,
         ) -> Optional[SupplyTreeSolution]:
-            uncovered = set(range(len(req_list)))
+            uncovered = set(range(len(requirement_names)))
             selected: List[Dict[str, Any]] = []
 
             if seed_idx is not None and 0 <= seed_idx < len(candidate_data):
@@ -625,11 +628,10 @@ class MatchingService:
                 tree.metadata["covered_requirements"] = sorted(item["covered_indices"])
                 trees.append(tree)
 
-            coverage_ratio = len(covered_union) / len(req_list) if req_list else 0.0
+            coverage_ratio = len(covered_union) / len(requirement_names)
             coverage_gaps = [
                 requirement_names[i]
-                for i in sorted(set(range(len(req_list))) - covered_union)
-                if requirement_names[i]
+                for i in sorted(set(range(len(requirement_names))) - covered_union)
             ]
 
             score = (
@@ -644,7 +646,7 @@ class MatchingService:
                 score=score,
                 metrics={
                     "facility_count": len(trees),
-                    "required_process_count": len(req_list),
+                    "required_process_count": len(requirement_names),
                     "covered_process_count": len(covered_union),
                 },
                 metadata={
@@ -694,191 +696,47 @@ class MatchingService:
         )
         return solutions
 
+    def _layers(self, req_process: str, cap_process: str, domain: str) -> dict:
+        """What both layer cascades need to compare one pair of processes."""
+        pair = (req_process, cap_process, domain)
+        return {
+            "direct_eval": lambda: self._direct_match_evaluate(*pair),
+            "heuristic_eval": lambda: self._heuristic_match_with_rule(*pair),
+            "nlp_match": lambda: self._nlp_match(*pair),
+            "nlp_similarity": lambda: self._nlp_semantic_similarity_for_pair(*pair),
+            "mode": "veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
+            "veto_threshold": MATCHING_NLP_VETO_THRESHOLD,
+        }
+
+    async def _evaluate_requirement(
+        self, process: str, capabilities: List[str], domain: str
+    ) -> Optional[Tuple[str, LayerEvaluation]]:
+        """The first capability that satisfies ``process``, and the layer that says so."""
+        wanted = self._normalize_process_name(process).lower().strip()
+        for capability in capabilities:
+            offered = self._normalize_process_name(capability).lower().strip()
+            if not offered:
+                continue
+            result = await evaluate_layers(**self._layers(wanted, offered, domain))
+            if result.matched:
+                return capability, result
+        return None
+
     async def _can_satisfy_requirements(
         self,
         requirements: List[Dict[str, Any]],
         capabilities: List[Dict[str, Any]],
         domain: str = "manufacturing",
     ) -> bool:
-        """Check if capabilities can satisfy requirements using multi-layered matching"""
-        try:
-            # Handle both dict and ProcessRequirement objects
-            req_list = []
-            for req in requirements:
-                if isinstance(req, dict):
-                    req_list.append(req)
-                elif hasattr(req, "process_name"):
-                    # Convert ProcessRequirement to dict
-                    req_list.append(
-                        {
-                            "process_name": req.process_name,
-                            "parameters": getattr(req, "parameters", {}),
-                            "validation_criteria": getattr(
-                                req, "validation_criteria", {}
-                            ),
-                            "required_tools": getattr(req, "required_tools", []),
-                        }
-                    )
-                else:
-                    logger.warning(
-                        f"Unknown requirement type: {type(req)}, value: {req}"
-                    )
-                    continue
-
-            # Handle both dict and Capability objects
-            cap_list = []
-            for cap in capabilities:
-                if isinstance(cap, dict):
-                    cap_list.append(cap)
-                elif hasattr(cap, "type") or hasattr(cap, "process_name"):
-                    # Convert Capability to dict
-                    process_name = getattr(cap, "process_name", None) or getattr(
-                        cap, "type", ""
-                    )
-                    cap_list.append(
-                        {
-                            "process_name": process_name,
-                            "parameters": getattr(cap, "parameters", {}),
-                            "validation_criteria": getattr(
-                                cap, "validation_criteria", {}
-                            ),
-                            "required_tools": getattr(cap, "required_tools", []),
-                        }
-                    )
-                else:
-                    logger.warning(
-                        f"Unknown capability type: {type(cap)}, value: {cap}"
-                    )
-                    continue
-
-            # Log input for debugging
-            logger.info(
-                f"Checking if capabilities can satisfy requirements",
-                extra={
-                    "requirement_count": len(req_list),
-                    "capability_count": len(cap_list),
-                    "requirements": [req.get("process_name", "") for req in req_list],
-                    "capabilities": [cap.get("process_name", "") for cap in cap_list],
-                },
-            )
-
-            if not req_list:
-                logger.debug("No valid requirements to check")
-                return False
-
-            if not cap_list:
-                logger.debug("No valid capabilities to check against")
-                return False
-
-            # Partial-match threshold: a facility must satisfy this fraction of
-            # requirement occurrences to be considered a candidate.  Using
-            # occurrence counts (not deduplicated) ensures that the dominant
-            # process type carries the most weight — e.g. a laser-cut project
-            # with 5 "LASER" requirements and 1 "Assembly" requirement scores
-            # 83 % against a laser cutting facility (5/6 > 0.6).
-            PARTIAL_MATCH_THRESHOLD = 0.6
-
-            total_reqs = 0
-            satisfied_reqs = 0
-
-            for req in req_list:
-                raw_req_process = req.get("process_name", "").strip()
-                req_process = (
-                    self._normalize_process_name(raw_req_process).lower().strip()
-                )
-                if not req_process:
-                    logger.debug(f"Skipping empty requirement: {req}")
-                    continue
-
-                total_reqs += 1
-                requirement_satisfied = False
-
-                for cap in cap_list:
-                    raw_cap_process = cap.get("process_name", "").strip()
-                    cap_process = (
-                        self._normalize_process_name(raw_cap_process).lower().strip()
-                    )
-                    if not cap_process:
-                        logger.debug(f"Skipping empty capability: {cap}")
-                        continue
-
-                    async def _direct_eval_cs():
-                        return await self._direct_match_evaluate(
-                            req_process, cap_process, domain
-                        )
-
-                    async def _heuristic_eval_cs():
-                        return await self._heuristic_match_with_rule(
-                            req_process, cap_process, domain
-                        )
-
-                    async def _nlp_match_cs():
-                        return await self._nlp_match(req_process, cap_process, domain)
-
-                    async def _nlp_sim_cs():
-                        return await self._nlp_semantic_similarity_for_pair(
-                            req_process, cap_process, domain
-                        )
-
-                    ev_cs = await evaluate_layers(
-                        direct_eval=_direct_eval_cs,
-                        heuristic_eval=_heuristic_eval_cs,
-                        nlp_match=_nlp_match_cs,
-                        nlp_similarity=_nlp_sim_cs,
-                        mode="veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
-                        veto_threshold=MATCHING_NLP_VETO_THRESHOLD,
-                    )
-                    if ev_cs.matched:
-                        logger.info(
-                            "Match found",
-                            extra={
-                                "requirement_process": req.get("process_name"),
-                                "capability_process": cap.get("process_name"),
-                                "layer": ev_cs.layer,
-                            },
-                        )
-                        requirement_satisfied = True
-                        break
-
-                if requirement_satisfied:
-                    satisfied_reqs += 1
-                else:
-                    logger.debug(
-                        f"Requirement '{req.get('process_name')}' has no matching capability",
-                        extra={
-                            "requirement_process": req.get("process_name"),
-                            "capability_count": len(cap_list),
-                            "available_capabilities": [
-                                cap.get("process_name", "") for cap in cap_list
-                            ],
-                        },
-                    )
-
-            if total_reqs == 0:
-                logger.warning("No valid requirements to evaluate")
-                return False
-
-            coverage = satisfied_reqs / total_reqs
-            passed = coverage >= PARTIAL_MATCH_THRESHOLD
-            logger.info(
-                f"Requirement coverage: {satisfied_reqs}/{total_reqs} "
-                f"({coverage:.0%}) — {'PASS' if passed else 'FAIL'} "
-                f"(threshold {PARTIAL_MATCH_THRESHOLD:.0%})"
-            )
-            return passed
-
-        except Exception as e:
-            logger.error(
-                "Error checking requirement satisfaction",
-                extra={
-                    "requirement_count": len(requirements),
-                    "capability_count": len(capabilities),
-                    "domain": domain,
-                    "error": str(e),
-                },
-                exc_info=True,
-            )
-            raise
+        """Whether the capabilities meet enough of the requirements to be a match."""
+        offered = self._process_names(capabilities)
+        wanted = self._process_names(requirements)
+        if not wanted or not offered:
+            return False
+        met = [await self._evaluate_requirement(p, offered, domain) for p in wanted]
+        coverage = sum(m is not None for m in met) / len(met)
+        logger.info(f"Requirement coverage: {coverage:.0%}")
+        return coverage >= PARTIAL_MATCH_THRESHOLD
 
     async def _can_satisfy_requirements_with_details(
         self,
@@ -888,274 +746,61 @@ class MatchingService:
     ) -> tuple[bool, List[RequirementMatchDetail]]:
         """Check satisfaction and return per-requirement match details for explanations."""
         details: List[RequirementMatchDetail] = []
-        req_list, cap_list = self._normalize_req_cap_lists(requirements, capabilities)
-        if req_list is None or cap_list is None:
+        offered = self._process_names(capabilities)
+        if not requirements or not offered:
             return False, details
 
-        for req in req_list:
-            raw_req = req.get("process_name", "").strip()
-            req_process = self._normalize_process_name(raw_req).lower().strip()
-            if not req_process:
+        for req in requirements:
+            process = req.get("process_name", "").strip()
+            if not process:
                 continue
-
-            req_source = req.get("source")
-            req_part_name = req.get("part_name")
-
-            requirement_satisfied = False
-            for cap in cap_list:
-                raw_cap = cap.get("process_name", "").strip()
-                cap_process = self._normalize_process_name(raw_cap).lower().strip()
-                if not cap_process:
-                    continue
-
-                async def _direct_eval_det():
-                    return await self._direct_match_evaluate(
-                        req_process, cap_process, domain
-                    )
-
-                async def _heuristic_eval_det():
-                    return await self._heuristic_match_with_rule(
-                        req_process, cap_process, domain
-                    )
-
-                async def _nlp_match_det():
-                    return await self._nlp_match(req_process, cap_process, domain)
-
-                async def _nlp_sim_det():
-                    return await self._nlp_semantic_similarity_for_pair(
-                        req_process, cap_process, domain
-                    )
-
-                ev_det = await evaluate_layers(
-                    direct_eval=_direct_eval_det,
-                    heuristic_eval=_heuristic_eval_det,
-                    nlp_match=_nlp_match_det,
-                    nlp_similarity=_nlp_sim_det,
-                    mode="veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
-                    veto_threshold=MATCHING_NLP_VETO_THRESHOLD,
-                )
-                if ev_det.matched:
-                    if ev_det.layer == "direct":
-                        note_suffix = (
-                            " (" + "; ".join(ev_det.notes) + ")" if ev_det.notes else ""
-                        )
-                        details.append(
-                            RequirementMatchDetail(
-                                requirement_value=raw_req or req_process,
-                                status=MatchStatus.MATCHED,
-                                confidence=0.95,
-                                matched_capability=raw_cap or cap_process,
-                                matching_layer=MatchLayer.DIRECT,
-                                rule_id=None,
-                                explanation=(
-                                    f"Exact or normalized match: '{raw_req}' ↔ '{raw_cap}'"
-                                    f"{note_suffix}"
-                                ),
-                                requirement_source=req_source,
-                                requirement_part_name=req_part_name,
-                            )
-                        )
-                    elif ev_det.layer == "heuristic":
-                        note_suffix = (
-                            " (" + "; ".join(ev_det.notes) + ")" if ev_det.notes else ""
-                        )
-                        details.append(
-                            RequirementMatchDetail(
-                                requirement_value=raw_req or req_process,
-                                status=MatchStatus.MATCHED,
-                                confidence=0.9,
-                                matched_capability=raw_cap or cap_process,
-                                matching_layer=MatchLayer.HEURISTIC,
-                                rule_id=ev_det.rule_id,
-                                explanation=(
-                                    (
-                                        f"Rule match: {ev_det.rule_id or 'heuristic'}"
-                                        if ev_det.rule_id
-                                        else "Heuristic rule match"
-                                    )
-                                    + note_suffix
-                                ),
-                                evidence=(
-                                    {"rule_id": ev_det.rule_id}
-                                    if ev_det.rule_id
-                                    else {}
-                                ),
-                                requirement_source=req_source,
-                                requirement_part_name=req_part_name,
-                            )
-                        )
-                    else:
-                        details.append(
-                            RequirementMatchDetail(
-                                requirement_value=raw_req or req_process,
-                                status=MatchStatus.MATCHED,
-                                confidence=0.7,
-                                matched_capability=raw_cap or cap_process,
-                                matching_layer=MatchLayer.NLP,
-                                rule_id=None,
-                                explanation=(
-                                    f"Semantic similarity above threshold for '{raw_req}' "
-                                    f"and '{raw_cap}'"
-                                ),
-                                requirement_source=req_source,
-                                requirement_part_name=req_part_name,
-                            )
-                        )
-                    requirement_satisfied = True
-                    break
-
-            if not requirement_satisfied:
-                details.append(
-                    RequirementMatchDetail(
-                        requirement_value=raw_req or req_process,
-                        status=MatchStatus.NOT_MATCHED,
-                        confidence=0.0,
-                        matched_capability=None,
-                        matching_layer=None,
-                        rule_id=None,
-                        explanation=f"No matching capability for requirement '{raw_req}'",
-                        requirement_source=req_source,
-                        requirement_part_name=req_part_name,
-                    )
-                )
+            met = await self._evaluate_requirement(process, offered, domain)
+            details.append(self._requirement_detail(req, met))
+            if met is None:
                 return False, details
-
         return True, details
 
-    def _normalize_req_cap_lists(
-        self,
-        requirements: List[Dict[str, Any]],
-        capabilities: List[Dict[str, Any]],
-    ) -> tuple[Optional[List[Dict[str, Any]]], Optional[List[Dict[str, Any]]]]:
-        """Normalize requirements and capabilities to list of dicts; return (req_list, cap_list) or (None, None) if invalid."""
-        req_list = []
-        for req in requirements:
-            if isinstance(req, dict):
-                req_list.append(req)
-            elif hasattr(req, "process_name"):
-                req_list.append(
-                    {
-                        "process_name": req.process_name,
-                        "parameters": getattr(req, "parameters", {}),
-                        "validation_criteria": getattr(req, "validation_criteria", {}),
-                        "required_tools": getattr(req, "required_tools", []),
-                    }
-                )
-            else:
-                continue
-        cap_list = []
-        for cap in capabilities:
-            if isinstance(cap, dict):
-                cap_list.append(cap)
-            elif hasattr(cap, "type") or hasattr(cap, "process_name"):
-                process_name = getattr(cap, "process_name", None) or getattr(
-                    cap, "type", ""
-                )
-                cap_list.append(
-                    {
-                        "process_name": process_name,
-                        "parameters": getattr(cap, "parameters", {}),
-                        "validation_criteria": getattr(cap, "validation_criteria", {}),
-                        "required_tools": getattr(cap, "required_tools", []),
-                    }
-                )
-            else:
-                continue
-        if not req_list or not cap_list:
-            return None, None
-        return req_list, cap_list
+    @staticmethod
+    def _requirement_detail(
+        requirement: Dict[str, Any], met: Optional[Tuple[str, LayerEvaluation]]
+    ) -> RequirementMatchDetail:
+        process = requirement["process_name"].strip()
+        detail = RequirementMatchDetail(
+            requirement_value=process,
+            status=MatchStatus.NOT_MATCHED,
+            explanation=f"No matching capability for requirement '{process}'",
+            requirement_source=requirement.get("source"),
+            requirement_part_name=requirement.get("part_name"),
+        )
+        if met is None:
+            return detail
+        capability, result = met
+        detail.status = MatchStatus.MATCHED
+        detail.confidence = result.confidence
+        detail.matched_capability = capability
+        detail.matching_layer = MatchLayer(result.layer)
+        detail.rule_id = result.rule_id
+        notes = f" ({'; '.join(result.notes)})" if result.notes else ""
+        if result.layer == "direct":
+            detail.explanation = (
+                f"Exact or normalized match: '{process}' ↔ '{capability}'{notes}"
+            )
+        elif result.layer == "heuristic":
+            detail.explanation = f"Rule match: {result.rule_id or 'heuristic'}{notes}"
+            if result.rule_id:
+                detail.evidence = {"rule_id": result.rule_id}
+        else:
+            detail.explanation = (
+                f"Semantic similarity above threshold for '{process}' "
+                f"and '{capability}'"
+            )
+        return detail
 
-    def _normalize_capability_list(
-        self, capabilities: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Normalize capability objects to dict list."""
-        cap_list: List[Dict[str, Any]] = []
-        for cap in capabilities:
-            if isinstance(cap, dict):
-                cap_list.append(cap)
-            elif hasattr(cap, "type") or hasattr(cap, "process_name"):
-                process_name = getattr(cap, "process_name", None) or getattr(
-                    cap, "type", ""
-                )
-                cap_list.append(
-                    {
-                        "process_name": process_name,
-                        "parameters": getattr(cap, "parameters", {}),
-                        "validation_criteria": getattr(cap, "validation_criteria", {}),
-                        "required_tools": getattr(cap, "required_tools", []),
-                    }
-                )
-        return cap_list
-
-    def _normalize_requirement_list(
-        self, requirements: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Normalize requirement objects to dict list."""
-        req_list: List[Dict[str, Any]] = []
-        for req in requirements:
-            if isinstance(req, dict):
-                req_list.append(req)
-            elif hasattr(req, "process_name"):
-                req_list.append(
-                    {
-                        "process_name": req.process_name,
-                        "parameters": getattr(req, "parameters", {}),
-                        "validation_criteria": getattr(req, "validation_criteria", {}),
-                        "required_tools": getattr(req, "required_tools", []),
-                    }
-                )
-        return req_list
-
-    async def _covered_requirement_indices(
-        self,
-        req_list: List[Dict[str, Any]],
-        cap_list: List[Dict[str, Any]],
-        domain: str,
-    ) -> Set[int]:
-        """Return requirement indexes covered by capability list."""
-        covered: Set[int] = set()
-        for idx, req in enumerate(req_list):
-            raw_req = req.get("process_name", "").strip()
-            req_process = self._normalize_process_name(raw_req).lower().strip()
-            if not req_process:
-                continue
-
-            for cap in cap_list:
-                raw_cap = cap.get("process_name", "").strip()
-                cap_process = self._normalize_process_name(raw_cap).lower().strip()
-                if not cap_process:
-                    continue
-
-                async def _direct_eval_cov():
-                    return await self._direct_match_evaluate(
-                        req_process, cap_process, domain
-                    )
-
-                async def _heuristic_eval_cov():
-                    return await self._heuristic_match_with_rule(
-                        req_process, cap_process, domain
-                    )
-
-                async def _nlp_match_cov():
-                    return await self._nlp_match(req_process, cap_process, domain)
-
-                async def _nlp_sim_cov():
-                    return await self._nlp_semantic_similarity_for_pair(
-                        req_process, cap_process, domain
-                    )
-
-                ev_cov = await evaluate_layers(
-                    direct_eval=_direct_eval_cov,
-                    heuristic_eval=_heuristic_eval_cov,
-                    nlp_match=_nlp_match_cov,
-                    nlp_similarity=_nlp_sim_cov,
-                    mode="veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
-                    veto_threshold=MATCHING_NLP_VETO_THRESHOLD,
-                )
-                if ev_cov.matched:
-                    covered.add(idx)
-                    break
-        return covered
+    @staticmethod
+    def _process_names(entries: List[Dict[str, Any]]) -> List[str]:
+        """The non-empty process names of extracted requirements or capabilities."""
+        names = (entry.get("process_name", "").strip() for entry in entries)
+        return [name for name in names if name]
 
     async def get_match_explanation(
         self,
@@ -1685,81 +1330,16 @@ class MatchingService:
                     )
                     require_direct_match = is_process_uri or is_capability_uri
 
-                    async def _direct_eval_st():
-                        return await self._direct_match_evaluate(
-                            normalized_process, normalized_capability, domain
-                        )
-
-                    async def _heuristic_eval_st():
-                        return await self._heuristic_match_with_rule(
-                            normalized_process, normalized_capability, domain
-                        )
-
-                    async def _nlp_match_st():
-                        return await self._nlp_match(
-                            normalized_process, normalized_capability, domain
-                        )
-
-                    async def _nlp_sim_st():
-                        return await self._nlp_semantic_similarity_for_pair(
-                            normalized_process, normalized_capability, domain
-                        )
-
-                    def _partial_sim_st() -> float:
-                        return self._calculate_process_similarity(
-                            normalized_process, normalized_capability
-                        )
-
                     confidence, match_type = await evaluate_layers_supply_tree(
-                        direct_eval=_direct_eval_st,
-                        heuristic_eval=_heuristic_eval_st,
-                        nlp_match=_nlp_match_st,
-                        nlp_similarity=_nlp_sim_st,
-                        partial_similarity=_partial_sim_st,
+                        **self._layers(
+                            normalized_process, normalized_capability, domain
+                        ),
+                        partial_similarity=lambda: self._calculate_process_similarity(
+                            normalized_process, normalized_capability
+                        ),
                         require_direct_match=require_direct_match,
-                        mode="veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
-                        veto_threshold=MATCHING_NLP_VETO_THRESHOLD,
                         veto_enabled=MATCHING_NLP_VETO_ENABLED,
                     )
-                    if match_type == "direct":
-                        logger.debug(
-                            f"Direct match found: process={normalized_process[:50]}, capability={normalized_capability[:50]}",
-                            extra={
-                                "process_name": normalized_process,
-                                "capability_name": normalized_capability,
-                                "match_type": "direct",
-                            },
-                        )
-                    elif match_type == "heuristic":
-                        logger.debug(
-                            f"Heuristic match found: process={normalized_process[:50]}, capability={normalized_capability[:50]}",
-                            extra={
-                                "process_name": normalized_process,
-                                "capability_name": normalized_capability,
-                                "match_type": "heuristic",
-                            },
-                        )
-                    elif match_type == "nlp":
-                        logger.debug(
-                            f"NLP match found: process={normalized_process[:50]}, capability={normalized_capability[:50]}",
-                            extra={
-                                "process_name": normalized_process,
-                                "capability_name": normalized_capability,
-                                "match_type": "nlp",
-                            },
-                        )
-                    elif match_type == "no_match" and require_direct_match:
-                        logger.debug(
-                            f"No match (require_direct_match=True): process={normalized_process[:50]}, capability={normalized_capability[:50]}",
-                            extra={
-                                "process_name": normalized_process,
-                                "capability_name": normalized_capability,
-                                "is_process_uri": is_process_uri,
-                                "is_capability_uri": is_capability_uri,
-                                "require_direct_match": require_direct_match,
-                            },
-                        )
-
                     if confidence > best_confidence:
                         best_confidence = confidence
                         best_match_type = match_type
