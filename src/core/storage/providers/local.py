@@ -4,12 +4,16 @@ import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional
+from uuid import uuid4
 
 import aiofiles
 
 from ...utils.safe_paths import UnsafePathError
 from ..base import StorageConfig, StorageMetadata, StorageProvider
 from ..node_local import NodeLocalKeyError, node_local_paths
+
+# A file being written. One that stays behind belongs to a killed process.
+_PARTIAL_PREFIX = ".ohm-partial-"
 
 
 class LocalStorageProvider(StorageProvider):
@@ -177,6 +181,23 @@ class LocalStorageProvider(StorageProvider):
         self._get_object_path(key)  # refuse the key before naming its sidecar
         return self.base_path / f"{key}.meta"
 
+    @staticmethod
+    async def _write_whole(path: Path, data: bytes) -> None:
+        """Write a file so that a reader sees the old content or the new.
+
+        Opening it for writing would empty it first, and a parallel request
+        would read nothing. The file for an API key is rewritten on every
+        request, so that happened often.
+        """
+        partial = path.with_name(f"{_PARTIAL_PREFIX}{uuid4().hex}")
+        try:
+            async with aiofiles.open(partial, "wb") as f:
+                await f.write(data)
+            os.replace(partial, path)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
+
     async def _save_metadata(self, key: str, metadata: StorageMetadata) -> None:
         """Save object metadata to filesystem"""
         metadata_path = self._get_metadata_path(key)
@@ -189,8 +210,7 @@ class LocalStorageProvider(StorageProvider):
             "version_id": metadata.version_id,
             "metadata": metadata.metadata,
         }
-        async with aiofiles.open(metadata_path, "w") as f:
-            await f.write(json.dumps(metadata_dict))
+        await self._write_whole(metadata_path, json.dumps(metadata_dict).encode())
 
     async def _load_metadata(self, key: str) -> Optional[StorageMetadata]:
         """Load object metadata from filesystem"""
@@ -226,8 +246,7 @@ class LocalStorageProvider(StorageProvider):
         os.makedirs(object_path.parent, exist_ok=True)
 
         # Write object data
-        async with aiofiles.open(object_path, "wb") as f:
-            await f.write(data)
+        await self._write_whole(object_path, data)
 
         # Generate metadata
         etag = hashlib.md5(data, usedforsecurity=False).hexdigest()
@@ -303,7 +322,7 @@ class LocalStorageProvider(StorageProvider):
                 d for d in dirs if not self._is_node_local(os.path.join(root, d))
             ]
             for file in files:
-                if file.endswith(".meta"):
+                if file.endswith(".meta") or file.startswith(_PARTIAL_PREFIX):
                     continue
 
                 abs_path = os.path.join(root, file)
