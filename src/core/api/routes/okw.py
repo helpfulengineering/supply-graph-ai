@@ -1016,7 +1016,7 @@ async def update_okw(
         )
 
         # Convert request to facility data
-        facility_data = request.dict()
+        facility_data = request.model_dump(exclude_unset=True)
         facility_data["id"] = str(id)  # Ensure ID is preserved
 
         # Update facility using service
@@ -1684,7 +1684,12 @@ async def upload_okw_file(
 
         # Store the OKW facility
         try:
-            result = await okw_service.create(okw_facility.to_dict())
+            result = await okw_service.create(
+                okw_facility.to_dict(),
+                created_by=created_by(user),
+                created_by_did=created_by_did(user),
+                provenance=await resolve_provenance(user),
+            )
         except Exception as e:
             logger.error(f"Error storing OKW facility: {str(e)}")
             raise HTTPException(

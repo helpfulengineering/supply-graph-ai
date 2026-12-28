@@ -1151,8 +1151,11 @@ class OKWService(BaseService["OKWService"]):
         """Update a manufacturing facility in-place at its existing storage key.
 
         Args:
-            facility_id: Facility UUID to replace.
-            facility_data: Replacement facility payload.
+            facility_id: Facility UUID to update.
+            facility_data: The fields to change. A field that is absent keeps
+                its stored value; an explicit ``None`` or ``[]`` clears it.
+                ``location`` and its ``address`` are merged the same way, so a
+                new city does not erase the coordinates.
 
         Returns:
             Parsed and persisted ``ManufacturingFacility`` instance.
@@ -1164,33 +1167,37 @@ class OKWService(BaseService["OKWService"]):
         await self.ensure_initialized()
         logger.info(f"Updating manufacturing facility with ID {facility_id}")
 
-        facility = ManufacturingFacility.from_dict(facility_data)
+        if not self.storage or not self.storage.manager:
+            return ManufacturingFacility.from_dict(facility_data)
 
-        if self.storage and self.storage.manager:
-            # Discover the existing file so we overwrite at the same key,
-            # preserving any user-defined subdirectory organisation under okw/.
-            existing_key = await self._find_key_for_id(facility_id)
-
-            # The owner and other ohm_* stamps come from the stored record,
-            # never from the request, so an update cannot reassign them.
-            stored: Dict[str, Any] = {}
-            if existing_key is None:
-                existing_key = f"okw/{str(facility_id)}.json"
-                logger.warning(
-                    f"OKW facility {facility_id} not found during update; "
-                    f"writing to fallback key {existing_key}"
-                )
-            else:
-                stored = json.loads(await self.storage.manager.get_object(existing_key))
-
-            payload = apply_ohm_metadata(facility.to_dict(), stored)
-            facility_json = json.dumps(
-                payload, indent=2, ensure_ascii=False, default=str
+        # Discover the existing file so we overwrite at the same key,
+        # preserving any user-defined subdirectory organisation under okw/.
+        existing_key = await self._find_key_for_id(facility_id)
+        stored: Dict[str, Any] = {}
+        if existing_key is None:
+            existing_key = f"okw/{str(facility_id)}.json"
+            logger.warning(
+                f"OKW facility {facility_id} not found during update; "
+                f"writing to fallback key {existing_key}"
             )
-            await self.storage.manager.put_object(
-                existing_key, facility_json.encode("utf-8")
-            )
-            logger.info(f"Updated OKW facility at {existing_key}")
+        else:
+            stored = json.loads(await self.storage.manager.get_object(existing_key))
+
+        old = stored.get("location") or {}
+        new = facility_data.get("location") or {}
+        address = {**(old.get("address") or {}), **(new.get("address") or {})}
+        facility = ManufacturingFacility.from_dict(
+            {**stored, **facility_data, "location": {**old, **new, "address": address}}
+        )
+
+        # The owner and other ohm_* stamps come from the stored record,
+        # never from the request, so an update cannot reassign them.
+        payload = apply_ohm_metadata(facility.to_dict(), stored)
+        facility_json = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
+        await self.storage.manager.put_object(
+            existing_key, facility_json.encode("utf-8")
+        )
+        logger.info(f"Updated OKW facility at {existing_key}")
 
         return facility
 
