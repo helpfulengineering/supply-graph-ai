@@ -6,6 +6,7 @@ import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
 import { PanelGuide } from "../../components/ui/PanelGuide";
 import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
+import { humanizeProcessId } from "../network/deriveFilterOptions";
 
 export function MembersPanel() {
   const members = useQuery({
@@ -41,7 +42,7 @@ export function MembersPanel() {
                 <li key={facility.name}>
                   {facility.name}
                   {facility.processes.length
-                    ? ` — ${facility.processes.join(", ")}`
+                    ? ` — ${facility.processes.map(humanizeProcessId).join(", ")}`
                     : ""}{" "}
                   <span>{facility.visibility}</span>
                 </li>

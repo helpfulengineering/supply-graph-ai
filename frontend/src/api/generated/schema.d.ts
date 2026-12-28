@@ -8632,6 +8632,11 @@ export interface components {
              * @default []
              */
             manufacturing_processes: string[];
+            /**
+             * Effective Processes
+             * @default []
+             */
+            effective_processes: string[];
             /** Typical Batch Size */
             typical_batch_size?: string | null;
             /** Floor Size */

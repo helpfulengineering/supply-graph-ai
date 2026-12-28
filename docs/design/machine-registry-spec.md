@@ -52,7 +52,10 @@ it loses, among others:
 - on the facility: `partners_funders`, `customer_reviews`, `record_data`;
 - on `Agent`: `images` and `location`, and `contact` for affiliations.
 
-Unknown keys on an equipment entry load into `additional_properties`.
+Unknown keys on an equipment entry load into `additional_properties`. So does a
+value that a known field cannot hold, such as `status: "needs love"`, because
+older records may use these names for something else. The entry still loads, and
+the value is saved back unchanged until the field is set.
 
 ### 1.3 Machine identity
 
@@ -134,7 +137,10 @@ def effective_processes(facility: ManufacturingFacility) -> list[str]: ...
 - `declared` is `manufacturing_processes` minus every process answered for.
 - `loose` keeps older entries working when their process is not in the taxonomy.
   They are compared as declarations are.
-- `effective_processes` is what the facility can do now, as canonical IDs.
+- `effective_processes` is what the facility can do now, as canonical IDs. For
+  each working machine it includes the broader processes too **[derived]**: the
+  map's process filter needs an exact ID, so a facility that registers an FDM
+  printer would otherwise drop out of "3D printing".
 
 `effective_processes` replaces `manufacturing_processes` wherever the question is
 "what can this place do": network spaces and their process filter, the

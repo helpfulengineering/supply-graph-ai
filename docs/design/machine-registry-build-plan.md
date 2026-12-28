@@ -109,6 +109,11 @@ Done when the 12 × 12 inch resin example works entirely in the browser.
 - `synced_at`, and the "as of" labels (spec 5.2 and 6.4).
 - A user guide for registering machines, and an importer guide for the draft
   contract.
+- **Before the merge to `main`:** get the Security job passing. It fails on
+  published advisories for `pillow` and `pypdf`
+  ([#707](https://github.com/helpfulengineering/supply-graph-ai/issues/707)).
+  Pull requests into the feature branch skip that scan, so they will not show it.
+- Remove `feat/machine-registry` from the branch list in `ci-cd.yml`.
 - Merge to `main`, then follow the [release steps](../RELEASE.md) for 0.18.0.
   Publishing does not deploy.
 

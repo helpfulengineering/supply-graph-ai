@@ -45,6 +45,8 @@ class OKWResponse(SuccessResponse, LLMResponseMixin):
     wheelchair_accessibility: Optional[str] = None
     equipment: List[Dict[str, Any]] = []
     manufacturing_processes: List[str] = []
+    #: What the facility can do now, from its machines and declarations.
+    effective_processes: List[str] = []
     typical_batch_size: Optional[str] = None
     floor_size: Optional[int] = None
     storage_capacity: Optional[str] = None
