@@ -169,6 +169,23 @@ def test_a_hidden_machine_matches_without_its_details(client, viewers, make):
     text = json.dumps(solution)
     for detail in (SHOP_NAME, "256.5", "equipment_count", *CREATOR_ONLY):
         assert detail not in text
+    [found] = [
+        m["machine_fit"]
+        for m in solution["explanation"]["requirement_matches"]
+        if m["requirement_source"] == "manufacturing_processes"
+    ]
+    assert found["outcome"] == solution["machine_fit"] == "unverified"
+    assert found["machine_id"] is None
+    assert found["reason"].startswith("A machine at this facility may fit.")
+
+    [mine] = [
+        s
+        for s in _match_design(client, viewers["creator"], include_explanation=True)[
+            "solutions"
+        ]
+        if s["facility_id"] == facility_id
+    ]
+    assert SHOP_NAME in mine["explanation_human"]
 
 
 def test_a_composite_match_hides_machines_too(client, viewers, make):

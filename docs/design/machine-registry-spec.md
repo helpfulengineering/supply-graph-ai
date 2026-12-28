@@ -183,11 +183,13 @@ In order, the first that exists:
 A design often lists the same process both with a size (on a part) and without
 one (in `manufacturing_processes`). The entry without a size takes every size
 stated for that process or a more specific one, and each must be met by some
-machine **[derived]**.
+machine **[derived]**. A part without a size does not take another part's size
+**[derived]**.
 
 Accepted keys: `length`, `width`, `height`, `depth`, `thickness`, `x`, `y`, `z`,
 `diameter`, `unit`. Units: `mm` (default), `cm`, `m`, `in`. An unknown unit or a
-value that is not a positive number means no size is known. Nothing is guessed.
+value that is not a positive number means no size is known. So do a `units` key
+and more than three lengths **[derived]**. Nothing is guessed.
 
 ### 4.3 Comparison
 
@@ -225,17 +227,21 @@ class MachineFit:
 
 ## 5. Matching service
 
-Four places in `matching_service.py` repeat the same layer loop
+Four places in `matching_service.py` repeated the same layer loop
 (`_can_satisfy_requirements`, `_can_satisfy_requirements_with_details`,
-`_covered_requirement_indices`, `_generate_supply_tree`). Replace the loops with
+`_covered_requirement_indices`, `_generate_supply_tree`). They are replaced by
 one `_evaluate_requirement(requirement, offer)`:
 
 1. Try the machines. *Fits* wins, then *unverified*.
 2. If neither, run today's layers over `declared` and `loose`.
+   A process checked by size is then *unverified* when the size is known, because
+   nothing says how large a part the facility takes **[derived]**.
 3. If nothing matches, the requirement is not met.
 
 It must cover single-facility, composite, nested and reverse matching, the CLI,
 and the explanation. Cooking keeps its current path.
+
+A facility marked `Closed` never matches. One in temporary closure does.
 
 - `_generate_supply_tree` scores from the offer, not from the raw equipment and
   declared lists. An unverified fit keeps its score, and ranks below a verified
@@ -252,7 +258,7 @@ and the explanation. Cooking keeps its current path.
   first 200 candidates, so facility 201 can never match. Read
   `effective_processes` and order the pool by overlap. Facilities without overlap
   go last instead of being removed, so pools under the cap give the same results
-  as before **[derived]**.
+  as before **[derived]**. Closed facilities are left out, so they take no place.
 
 ### 5.1 Request
 
@@ -275,8 +281,8 @@ Each solution gains, whether or not an explanation was requested:
 | `status_as_of` | Date, only for a synced facility whose machines were used |
 
 `RequirementMatchDetail` gains `machine_fit`, a serialised `MachineFit`. If the
-viewer may not see the inventory, `machine_id`, `machine_name` and `unchecked`
-are removed, and the reason is one of three fixed sentences:
+viewer may not see the inventory, `machine_id` and `machine_name` are null,
+`unchecked` is empty, and the reason is one of three fixed sentences:
 
 - "A machine at this facility fits. Its details are not shared."
 - "A machine at this facility may fit. Its size could not be verified."

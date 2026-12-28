@@ -88,7 +88,8 @@ does not come back by itself on that day.
 A facility can also declare a process without a machine, such as hand finishing. Once you
 register a machine for a process, **your machines answer for it, and the declaration no
 longer counts**. If that machine is down, or too small for a part, your workshop does not
-match on that process. The command lists the processes this affects under
+match on that process. This includes broader names: a resin printer also answers for a
+declared "3D printing". The command lists the processes this affects under
 `narrowed_processes`.
 
 When you remove or retire the last machine for a process, the declaration counts again,

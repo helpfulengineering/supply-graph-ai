@@ -12,6 +12,7 @@ from typing import Any
 from uuid import uuid4
 
 from ..matching.facility_offer import facility_offer
+from ..matching.machine_fit import MM_PER_UNIT
 from ..models.machine_registry import (
     MachineDetails,
     MachineInput,
@@ -30,7 +31,6 @@ from ..models.okw import (
 )
 from ..taxonomy import taxonomy
 
-_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}
 _SIZE_AXES = {"length": "x_travel", "width": "y_travel", "height": "z_travel"}
 #: Which fields hold the size that matters, by the process's size check.
 _SIZE_FIELDS = {
@@ -113,7 +113,7 @@ def _stored_values(
                 continue
             if values.get(field) is not None:
                 wrong(f"size.{axis}", f"Give either this or {field}, not both.")
-            values[field] = round(length * _MM[details.size.unit], 6)
+            values[field] = round(length * MM_PER_UNIT[details.size.unit], 6)
     return values, errors
 
 

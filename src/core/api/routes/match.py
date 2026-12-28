@@ -434,6 +434,13 @@ async def match_requirements_to_capabilities(
                 request,
                 request_id,
                 domain=domain,
+                # Facilities the caller sent are theirs already, but network_filter
+                # overrides them.
+                viewer=(
+                    await viewer_scope(viewer)
+                    if request.okw_facilities is None or request.network_filter
+                    else None
+                ),
             )
 
             # Process and format results
@@ -558,11 +565,6 @@ async def match_requirements_to_capabilities(
                     "facility_combination_applied": composite_applied,
                 },
             )
-
-            # Last: the summary and explanations need the whole facility. Those the
-            # caller sent are theirs already, but network_filter overrides them.
-            if request.okw_facilities is None or request.network_filter:
-                await _hide_machines(solutions, facilities, await viewer_scope(viewer))
 
             logger.info(
                 f"Enhanced matching completed: {len(solutions)} solutions found",
@@ -2770,7 +2772,7 @@ def _build_cooking_match_explanation(
 async def _hide_machines(
     solutions: List[dict], facilities: List[Any], viewer: ViewerScope
 ) -> None:
-    """Reduce every facility in ``solutions`` to the machines ``viewer`` may see."""
+    """Reduce ``solutions`` to what ``viewer`` may see of each facility's machines."""
     stored = {
         str(facility.id): facility
         for facility in facilities
@@ -2778,7 +2780,7 @@ async def _hide_machines(
         and not isinstance(facility, MomSpace)
     }
     matched = [
-        (stored[facility_id], part["facility"])
+        (stored[facility_id], part)
         for solution in solutions
         for part in (solution, *solution.get("facility_details", []))
         if (facility_id := str((part.get("facility") or {}).get("id"))) in stored
@@ -2789,8 +2791,10 @@ async def _hide_machines(
     inventories = await okw_service.visible_inventories(
         [facility for facility, _ in matched], viewer
     )
-    for facility, record in matched:
-        record.update(inventories[facility.id])
+    for facility, part in matched:
+        part["facility"].update(inventories[facility.id])
+        if inventories[facility.id]["inventory_hidden"] and part.get("explanation"):
+            part["explanation"].hide_machines()
 
 
 async def _perform_enhanced_matching(
@@ -2800,8 +2804,12 @@ async def _perform_enhanced_matching(
     request: MatchRequest,
     request_id: str,
     domain: str = "manufacturing",
+    viewer: Optional[ViewerScope] = None,
 ) -> List[dict]:
-    """Perform enhanced matching with LLM support."""
+    """Perform enhanced matching with LLM support.
+
+    With a ``viewer``, results only show the machines that viewer may see.
+    """
     try:
         # Ensure facilities is a list
         if not isinstance(facilities, list):
@@ -2957,6 +2965,7 @@ async def _perform_enhanced_matching(
                         else solution.score
                     ),
                     "score": solution.score,
+                    "machine_fit": solution.machine_fit,
                     "metrics": solution.metrics,
                 }
                 if len(getattr(solution, "all_trees", [])) > 1:
@@ -3022,40 +3031,32 @@ async def _perform_enhanced_matching(
                 and results
                 and domain == "manufacturing"
             ):
-                domain_services = DomainRegistry.get_domain_services(domain)
-                extractor = domain_services.extractor
-                manifest_data = requirements_data.to_dict()
-                ext_req = extractor.extract_requirements(manifest_data)
-                requirements = (
-                    ext_req.data.content.get("process_requirements", [])
-                    if ext_req.data and ext_req.data.content
-                    else []
-                )
+                by_id = {str(facility.id): facility for facility in facilities}
                 for result in results:
-                    facility_data = result.get("facility") or {}
-                    ext_cap = extractor.extract_capabilities(facility_data)
-                    capabilities = (
-                        ext_cap.data.content.get("capabilities", [])
-                        if ext_cap.data and ext_cap.data.content
-                        else []
-                    )
                     try:
-                        explanation = await matching_service.get_match_explanation(
-                            requirements,
-                            capabilities,
-                            str(result["facility_id"]),
-                            result["facility_name"],
-                            domain,
+                        result["explanation"] = (
+                            await matching_service.get_match_explanation(
+                                requirements_data,
+                                by_id[str(result["facility_id"])],
+                                domain,
+                            )
                         )
-                        result["explanation"] = explanation.to_dict()
-                        result["explanation_human"] = explanation.to_human_readable()
                     except Exception as e:
                         logger.warning(
                             f"Failed to generate explanation for {result.get('facility_name')}: {e}",
                             extra={"request_id": request_id},
                         )
                         result["explanation"] = None
-                        result["explanation_human"] = str(e)
+                        result["explanation_human"] = "No explanation is available."
+
+            # After the explanations, which need the whole facility.
+            if viewer is not None:
+                await _hide_machines(results, facilities, viewer)
+            for result in results:
+                explanation = result.get("explanation")
+                if explanation:
+                    result["explanation"] = explanation.to_dict()
+                    result["explanation_human"] = explanation.to_human_readable()
         elif domain == "cooking":
             # Use cooking domain extractor and matcher
             from ...domains.cooking.extractors import CookingExtractor
@@ -3192,9 +3193,13 @@ async def _process_matching_results(
             >= request.min_confidence
         ]
 
-        # Sort by confidence/score (highest first)
+        # Sort by confidence/score (highest first), unverified sizes last among equals
         filtered_results.sort(
-            key=lambda x: x.get("confidence", x.get("score", 0)), reverse=True
+            key=lambda x: (
+                x.get("confidence", x.get("score", 0)),
+                x.get("machine_fit") != "unverified",
+            ),
+            reverse=True,
         )
 
         # Limit results

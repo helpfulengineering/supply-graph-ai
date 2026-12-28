@@ -17,7 +17,6 @@ import yaml
 from ..core.models.base.base_types import NormalizedCapabilities
 from ..core.models.okh import OKHManifest
 from ..core.matching.match_modes import MATCH_MODE_NESTED, MATCH_MODE_SINGLE_LEVEL
-from ..core.registry.domain_registry import DomainRegistry
 from ..core.services.contact_export import contact_rows, to_csv, to_json
 from ..core.services.matching_service import MatchingService
 from ..core.services.visualization_service import VisualizationService
@@ -622,7 +621,7 @@ async def requirements(
 
                     # Convert to response format matching API
                     solutions_list = sorted(
-                        solutions, key=lambda s: s.score, reverse=True
+                        solutions, key=lambda s: s.rank_key, reverse=True
                     )
                     solution_dicts = [s.to_dict() for s in solutions_list]
                     for idx, solution_dict in enumerate(solution_dicts, start=1):
@@ -676,7 +675,7 @@ async def requirements(
                     if max_results and max_results > 0:
                         # Sort by score (descending) before limiting
                         results_list = sorted(
-                            results_list, key=lambda x: x.score, reverse=True
+                            results_list, key=lambda x: x.rank_key, reverse=True
                         )[:max_results]
 
                     # Save solution if requested (save best solution for single-level)
@@ -1615,37 +1614,12 @@ async def _attach_explanations_to_solutions(
     solutions = result.get("solutions", [])
     if not solutions or domain != "manufacturing":
         return
-    manifest_data = manifest.to_dict() if hasattr(manifest, "to_dict") else manifest
-    domain_services = DomainRegistry.get_domain_services(domain)
-    extractor = domain_services.extractor
-    ext_req = extractor.extract_requirements(manifest_data)
-    requirements = (
-        ext_req.data.content.get("process_requirements", [])
-        if ext_req.data and ext_req.data.content
-        else []
-    )
     facility_by_id = {str(f.id): f for f in facilities}
     for solution in solutions:
         tree = solution.get("tree") or (solution.get("all_trees") or [{}])[0]
-        facility_id = tree.get("okw_reference") or ""
-        facility_name = tree.get("facility_name", "Unknown")
-        facility = facility_by_id.get(facility_id) if facility_id else None
-        facility_data = (
-            facility.to_dict() if facility and hasattr(facility, "to_dict") else {}
-        )
-        ext_cap = extractor.extract_capabilities(facility_data)
-        capabilities = (
-            ext_cap.data.content.get("capabilities", [])
-            if ext_cap.data and ext_cap.data.content
-            else []
-        )
         try:
             explanation = await matching_service.get_match_explanation(
-                requirements,
-                capabilities,
-                str(facility_id),
-                facility_name,
-                domain,
+                manifest, facility_by_id[tree.get("okw_reference")], domain
             )
             solution["explanation"] = explanation.to_dict()
             solution["explanation_human"] = explanation.to_human_readable()
