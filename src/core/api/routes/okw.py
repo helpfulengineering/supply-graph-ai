@@ -30,7 +30,11 @@ from ...models.disclosure import (
     DisclosureAudience,
     DisclosureBody,
     DisclosurePreviewResponse,
+    DisclosureProfile,
     DisclosureResponse,
+    InventoryVisibilityBody,
+    InventoryVisibilityResponse,
+    inventory_level,
 )
 from ...models.visibility import (
     BulkVisibilityBody,
@@ -41,6 +45,7 @@ from ...models.visibility import (
 )
 from ...matching.facility_offer import effective_processes
 from ...services.okw_service import OKWService
+from ...taxonomy import taxonomy
 from ...services.storage_service import StorageService
 from src.config.security_policy import get_security_policy
 from ...services.auth_service import AuthenticationService
@@ -242,6 +247,7 @@ async def search_okw(
         fetch_page = 1
         fetch_page_size = 500
         scope = await viewer_scope(user)
+        owned: set[UUID] = set()
         while True:
             batch, total = await okw_service.list(
                 page=fetch_page,
@@ -249,6 +255,7 @@ async def search_okw(
                 filter_params=None,
                 viewer=scope,
                 mine=mine,
+                owned=owned,
             )
             facilities.extend(batch)
             if len(batch) < fetch_page_size or len(facilities) >= total:
@@ -277,12 +284,8 @@ async def search_okw(
 
             # Capabilities filter
             if capabilities:
-                facility_capabilities = [
-                    cap.get("name", "").lower() for cap in facility.equipment
-                ]
-                if not any(
-                    cap.lower() in facility_capabilities for cap in capabilities
-                ):
+                offered = effective_processes(facility)
+                if not any(taxonomy.normalize(cap) in offered for cap in capabilities):
                     logger.debug(f"  Filtered out by capabilities: {facility.name}")
                     continue
 
@@ -319,6 +322,10 @@ async def search_okw(
         start_idx = (page - 1) * page_size
         end_idx = start_idx + page_size
         paginated_facilities = filtered_facilities[start_idx:end_idx]
+
+        inventories = await okw_service.visible_inventories(
+            paginated_facilities, scope, owned
+        )
 
         # Convert to response format
         results = []
@@ -376,14 +383,7 @@ async def search_okw(
                 access_type=access_type_str,
                 manufacturing_processes=facility.manufacturing_processes or [],
                 effective_processes=effective_processes(facility),
-                equipment=(
-                    [
-                        eq.to_dict() if hasattr(eq, "to_dict") else eq
-                        for eq in facility.equipment
-                    ]
-                    if facility.equipment
-                    else []
-                ),
+                **inventories[facility.id],
                 typical_materials=(
                     [
                         mat.to_dict() if hasattr(mat, "to_dict") else mat
@@ -708,6 +708,10 @@ async def get_okw(
                 detail=f"OKW facility with ID {id} not found",
             )
 
+        inventories = await okw_service.visible_inventories(
+            [facility], await viewer_scope(user)
+        )
+
         # Convert to response format
         location_dict = (
             facility.location.to_dict()
@@ -756,14 +760,7 @@ async def get_okw(
             access_type=access_type_str,
             manufacturing_processes=facility.manufacturing_processes or [],
             effective_processes=effective_processes(facility),
-            equipment=(
-                [
-                    eq.to_dict() if hasattr(eq, "to_dict") else eq
-                    for eq in facility.equipment
-                ]
-                if facility.equipment
-                else []
-            ),
+            **inventories[facility.id],
             typical_materials=(
                 [
                     mat.to_dict() if hasattr(mat, "to_dict") else mat
@@ -897,13 +894,17 @@ async def list_okw(
 
     try:
         # Call service to list OKW facilities
+        scope = await viewer_scope(user)
+        owned: set[UUID] = set()
         facilities, total = await okw_service.list(
             pagination.page,
             pagination.page_size,
             None,
-            viewer=await viewer_scope(user),
+            viewer=scope,
             mine=mine,
+            owned=owned,
         )
+        inventories = await okw_service.visible_inventories(facilities, scope, owned)
 
         # Convert ManufacturingFacility objects to dict format
         results = []
@@ -945,7 +946,7 @@ async def list_okw(
                 "access_type": facility.access_type,
                 "manufacturing_processes": facility.manufacturing_processes,
                 "effective_processes": effective_processes(facility),
-                "equipment": facility.equipment,
+                **inventories[facility.id],
                 "typical_materials": facility.typical_materials,
                 # A caller sees shareable facilities plus their own, so a
                 # non-shareable row here is one of the caller's own — which is
@@ -1568,14 +1569,21 @@ async def preview_okw_disclosure(
         description="Federation audience to preview",
     ),
     okw_service: OKWService = Depends(get_okw_service),
+    user: Optional[AuthenticatedUser] = Depends(get_viewer),
 ) -> Any:
-    try:
-        preview = await okw_service.preview_disclosure(id, audience)
-    except LookupError:
+    facility = await okw_service.get(id)
+    if facility is None or not await can_read(okw_service, id, user):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"OKW facility with ID {id} not found",
         )
+    preview = await okw_service.preview_disclosure(id, audience)
+    # The audience asked about may be one the facility is not shared with yet.
+    inventories = await okw_service.visible_inventories(
+        [facility], await viewer_scope(user)
+    )
+    if inventories[facility.id]["inventory_hidden"]:
+        preview["facility"].pop("equipment", None)
     return DisclosurePreviewResponse(**preview)
 
 
@@ -1587,8 +1595,9 @@ async def preview_okw_disclosure(
 async def get_okw_disclosure(
     id: UUID = Path(..., title="The ID of the OKW facility"),
     okw_service: OKWService = Depends(get_okw_service),
+    user: Optional[AuthenticatedUser] = Depends(get_viewer),
 ) -> Any:
-    if await okw_service.get(id) is None:
+    if await okw_service.get(id) is None or not await can_read(okw_service, id, user):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"OKW facility with ID {id} not found",
@@ -1630,6 +1639,68 @@ async def set_okw_disclosure(
     )
     profile = await okw_service.set_disclosure(id, updated)
     return DisclosureResponse(id=id, disclosure=profile)
+
+
+@router.get(
+    "/{id}/inventory-visibility",
+    response_model=InventoryVisibilityResponse,
+    summary="Get who sees a facility's machines",
+)
+async def get_okw_inventory_visibility(
+    id: UUID = Path(..., title="The ID of the OKW facility"),
+    okw_service: OKWService = Depends(get_okw_service),
+    user: Optional[AuthenticatedUser] = Depends(get_viewer),
+) -> Any:
+    if await okw_service.get(id) is None or not await can_read(okw_service, id, user):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"OKW facility with ID {id} not found",
+        )
+    return _inventory_visibility(
+        id, await okw_service.get_disclosure(id), await okw_service.get_visibility(id)
+    )
+
+
+@router.put(
+    "/{id}/inventory-visibility",
+    response_model=InventoryVisibilityResponse,
+    summary="Set who sees a facility's machines",
+    description=(
+        "private (you only), members (signed-in accounts on this node), followers, "
+        "or public. Never wider than the facility's own visibility. Hidden machines "
+        "still match designs. Serial numbers, owners, locations and notes are only "
+        "ever returned to you."
+    ),
+)
+async def set_okw_inventory_visibility(
+    body: InventoryVisibilityBody,
+    id: UUID = Path(..., title="The ID of the OKW facility"),
+    okw_service: OKWService = Depends(get_okw_service),
+    user: Optional[AuthenticatedUser] = Depends(require_write),
+) -> Any:
+    if await okw_service.get(id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"OKW facility with ID {id} not found",
+        )
+    await require_ownership(
+        await okw_service.owner_attribution(str(id)), user, "facility"
+    )
+    current = await okw_service.get_disclosure(id)
+    profile = await okw_service.set_disclosure(
+        id, current.model_copy(update=dict(body))
+    )
+    return _inventory_visibility(id, profile, await okw_service.get_visibility(id))
+
+
+def _inventory_visibility(
+    id: UUID, profile: DisclosureProfile, visibility: VisibilityLevel
+) -> InventoryVisibilityResponse:
+    return InventoryVisibilityResponse(
+        id=id,
+        inventory_visibility=profile.inventory_visibility,
+        effective=inventory_level(profile, visibility),
+    )
 
 
 @router.post(

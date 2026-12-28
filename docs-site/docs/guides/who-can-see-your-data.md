@@ -9,9 +9,10 @@ surface: web
 If you're putting a workshop's address into someone's software, you're entitled
 to know exactly what happens to it. This page is that answer.
 
-Two controls do the work: **visibility**, which decides *whether* a record leaves
-this instance and to whom, and a **disclosure profile**, which decides *how much
-of it* goes.
+Three controls do the work. **Visibility** decides *whether* a record leaves this
+instance and to whom. **Inventory visibility** decides who sees a facility's
+machines. A **disclosure profile** decides *how much* of a facility peer instances
+receive.
 
 ## Visibility: whether, and to whom
 
@@ -78,6 +79,45 @@ Choosing a new setting on a design or facility doesn't apply it straight away.
 The page first says who will receive the record at that setting, and the change
 happens only when you confirm it.
 
+## Your machines: a setting of their own
+
+A list of machines tells a thief what is worth taking, so it has its own setting,
+with the same four levels: private, members, followers and public.
+
+**Machines start at members**, even when the facility is public. Anyone signed in
+to this instance sees them; anonymous visitors and peer instances don't. The
+machines are never shown more widely than the facility itself. On an instance
+where anyone can register, "members" is no barrier, so choose private there if
+the list matters.
+
+If you already ticked **Equipment** in the disclosure profile for your facility's
+current audience, that choice stands until you set a level here. After that, the
+Equipment tick is ignored.
+
+```bash
+ohm okw inventory-visibility show <facility-id>
+ohm okw inventory-visibility set <facility-id> public
+```
+
+Over the API, use `GET` and `PUT /api/okw/{id}/inventory-visibility`.
+
+**Some details are only ever yours.** A machine's serial number, owner, location
+and notes, and any extra fields OHM doesn't recognise, are returned to the account
+that created the facility and to no one else, at every level. The one exception is
+an administrator opening a private record under break-glass access, which is
+recorded where you can see it.
+
+**Hidden machines still match.** A design that needs a laser cutter can find your
+facility while your machine list stays hidden. The result names your facility and
+the process, and marks the machine list as hidden. It does not name the machine
+or give its size.
+
+That has a limit you should know about. Someone patient enough can **guess a hidden
+machine's size** by matching designs of different sizes and seeing which ones your
+facility can make. The processes your facility offers are also visible to anyone
+who can see the facility. If either is a problem, make the facility itself
+private.
+
 ## Disclosure profiles: how much
 
 This is the part that matters most, and the part most systems get wrong. Being
@@ -89,7 +129,7 @@ A record is split into groups, and you choose which travel, per audience:
 |---|---|
 | **Identity** | Name and status — **always included** |
 | **Location** | Address, access details, loading dock |
-| **Equipment** | Machines and tools |
+| **Equipment** | Machines and tools, until you set who sees your machines (above) |
 | **Operations** | Hours, contact, capacity |
 | **Supply** | Materials and products |
 
@@ -104,7 +144,7 @@ otherwise.
 **Scope, stated plainly:** disclosure profiles currently shape what goes to
 **peer instances** over federation. They do not yet redact what this instance's
 own public API returns for a shareable record — there, visibility decides
-whether the record is served, and a served record is served whole. Two
+whether the record is served, and everything but the machines is served whole. Two
 consequences worth knowing before you publish an address: marking a record
 `followers` or `public` on an instance with a public API means its address is
 readable from that API, and `location` is presently one group, so a profile

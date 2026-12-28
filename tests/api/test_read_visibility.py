@@ -168,6 +168,9 @@ async def test_shareable_record_still_served_anonymously() -> None:
     svc = MagicMock()
     svc.get = AsyncMock(return_value=facility)
     svc.get_visibility = AsyncMock(return_value=VisibilityLevel.PUBLIC)
+    svc.visible_inventories = AsyncMock(
+        return_value={facility.id: {"equipment": [], "inventory_hidden": False}}
+    )
     api_v1.dependency_overrides[get_okw_service] = lambda: svc
     try:
         transport = httpx.ASGITransport(app=app)

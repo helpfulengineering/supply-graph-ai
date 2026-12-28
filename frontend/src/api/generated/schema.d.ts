@@ -1631,6 +1631,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/okw/{id}/inventory-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get who sees a facility's machines */
+        get: operations["get_okw_inventory_visibility_api_okw__id__inventory_visibility_get"];
+        /**
+         * Set who sees a facility's machines
+         * @description private (you only), members (signed-in accounts on this node), followers, or public. Never wider than the facility's own visibility. Hidden machines still match designs. Serial numbers, owners, locations and notes are only ever returned to you.
+         */
+        put: operations["set_okw_inventory_visibility_api_okw__id__inventory_visibility_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/okw/upload": {
         parameters: {
             query?: never;
@@ -5843,6 +5864,8 @@ export interface components {
         DisclosureProfile: {
             followers?: components["schemas"]["AudienceDisclosure"];
             public?: components["schemas"]["AudienceDisclosure"];
+            /** @description Who sees the machines. Null until the owner chooses. */
+            inventory_visibility?: components["schemas"]["VisibilityLevel"] | null;
         };
         /** DisclosureResponse */
         DisclosureResponse: {
@@ -6626,6 +6649,25 @@ export interface components {
             size_bytes?: number | null;
             /** Modified At */
             modified_at?: string | null;
+        };
+        /**
+         * InventoryVisibilityBody
+         * @description PUT body for who sees a facility's machines.
+         */
+        InventoryVisibilityBody: {
+            inventory_visibility: components["schemas"]["VisibilityLevel"];
+        };
+        /** InventoryVisibilityResponse */
+        InventoryVisibilityResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** @description What the owner chose, or null */
+            inventory_visibility: components["schemas"]["VisibilityLevel"] | null;
+            /** @description Who sees the machines now: never wider than the facility itself */
+            effective: components["schemas"]["VisibilityLevel"];
         };
         /**
          * InviteMint
@@ -8627,6 +8669,11 @@ export interface components {
             equipment: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Inventory Hidden
+             * @default false
+             */
+            inventory_hidden: boolean;
             /**
              * Manufacturing Processes
              * @default []
@@ -15847,6 +15894,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DisclosureResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_okw_inventory_visibility_api_okw__id__inventory_visibility_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryVisibilityResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_okw_inventory_visibility_api_okw__id__inventory_visibility_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryVisibilityBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryVisibilityResponse"];
                 };
             };
             /** @description Bad Request */

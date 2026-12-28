@@ -237,11 +237,17 @@ OKW facilities use a **separate** federation catalog from OKH. Shareable
 facilities export a **redacted projection** based on disclosure profiles
 (`followers` / `public` field groups). Default is fail-closed (**identity only**).
 
+Machines follow the facility's inventory visibility instead. They are exported only
+when it is `followers` or `public`, and never with their serial number, owner,
+location or notes. When they are withheld, `manufacturing_processes` holds what the
+facility can do now, so a peer does not match a broken machine.
+
 ```bash
 ohm okw disclosure show <facility_id>
 ohm okw disclosure set <facility_id> followers identity location
 ohm okw disclosure preview <facility_id> followers   # redacted JSON + exported flag
 ohm okw visibility set <facility_id> followers
+ohm okw inventory-visibility set <facility_id> followers
 ohm federation okw-sync
 ```
 

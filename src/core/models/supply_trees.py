@@ -407,7 +407,6 @@ class SupplyTree:
             "facility_name": facility.name or f"Facility {str(facility.id)[:8]}",
             "generation_method": "simplified_matching",
             "domain": domain,
-            "equipment_count": len(equipment),
             "process_count": len(
                 getattr(manifest, "manufacturing_processes", None) or []
             ),
@@ -424,7 +423,8 @@ class SupplyTree:
             estimated_cost=estimated_cost,
             estimated_time=estimated_time,
             materials_required=materials_required,
-            capabilities_used=capabilities_used,
+            # Once each: a repeat would give away how many machines there are.
+            capabilities_used=list(dict.fromkeys(capabilities_used)),
             match_type=match_type,
             metadata=metadata,
         )

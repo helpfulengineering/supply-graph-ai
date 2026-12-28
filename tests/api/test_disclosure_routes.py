@@ -17,7 +17,7 @@ from src.core.models.disclosure import (
     DisclosureProfile,
     default_disclosure_profile,
 )
-from src.core.models.visibility import DEV_LOCAL_ACCOUNT
+from src.core.models.visibility import DEV_LOCAL_ACCOUNT, VisibilityLevel
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 
@@ -39,6 +39,7 @@ async def test_get_okw_disclosure_defaults():
     facility_id = uuid4()
     svc = MagicMock()
     svc.get = AsyncMock(return_value=MagicMock())
+    svc.get_visibility = AsyncMock(return_value=VisibilityLevel.PUBLIC)
     svc.get_disclosure = AsyncMock(return_value=default_disclosure_profile())
     api_v1.dependency_overrides[get_okw_service] = lambda: svc
     try:
@@ -153,6 +154,11 @@ async def test_preview_okw_disclosure():
     app, api_v1 = _get_app()
     facility_id = uuid4()
     svc = MagicMock()
+    svc.get = AsyncMock(return_value=MagicMock(id=facility_id))
+    svc.get_visibility = AsyncMock(return_value=VisibilityLevel.PUBLIC)
+    svc.visible_inventories = AsyncMock(
+        return_value={facility_id: {"equipment": [], "inventory_hidden": False}}
+    )
     svc.preview_disclosure = AsyncMock(
         return_value={
             "id": facility_id,
@@ -190,7 +196,7 @@ async def test_preview_okw_disclosure_404():
 
     app, api_v1 = _get_app()
     svc = MagicMock()
-    svc.preview_disclosure = AsyncMock(side_effect=LookupError("missing"))
+    svc.get = AsyncMock(return_value=None)
     api_v1.dependency_overrides[get_okw_service] = lambda: svc
     try:
         transport = httpx.ASGITransport(app=app)
