@@ -314,8 +314,12 @@ enum so stored profiles still load, and the web checkbox is removed.
 One function decides, using the existing `visible_to` rules:
 
 ```python
-def visible_equipment(facility, level, viewer, attribution) -> list[dict]: ...
+def visible_equipment(facility, level, viewer, *, owned) -> dict: ...
 ```
+
+It returns the two response fields, `equipment` and `inventory_hidden`. Routes call
+it through `OKWService.visible_inventories`, which finds the level and the owner for
+many facilities at once.
 
 - The creator sees everything.
 - Someone the level admits sees an **allowlist** of fields. `serial_number`,
@@ -329,7 +333,8 @@ It must cover:
 - the new machine routes;
 - every facility embedded in a match result, including composite
   `facility_details`, and in saved solutions;
-- supply-tree metadata: `equipment_count` is dropped when hidden;
+- supply-tree metadata: `equipment_count` is dropped, and `capabilities_used` names
+  each process once, so neither gives the number of machines;
 - the federation projection.
 
 Facilities supplied by the caller in a match request are not redacted.

@@ -50,7 +50,6 @@
               ]
             },
             "domain": "*",
-            "equipment_count": "*",
             "facility_name": "*",
             "generation_method": "*",
             "okh_title": "*",
@@ -95,7 +94,6 @@
                 ]
               },
               "domain": "*",
-              "equipment_count": "*",
               "facility_name": "*",
               "generation_method": "*",
               "okh_title": "*",
@@ -160,7 +158,6 @@
           "materials_required": [],
           "metadata": {
             "domain": "*",
-            "equipment_count": "*",
             "facility_name": "*",
             "generation_method": "*",
             "okh_title": "*",

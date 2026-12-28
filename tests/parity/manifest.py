@@ -615,6 +615,14 @@ UNCALLED_ENDPOINTS: tuple[Endpoint, ...] = (
     *_decision(
         "planned",
         "backlog",
+        "Who sees a facility's machines. The sharing panel gains the control in "
+        "slice 7 of docs/design/machine-registry-build-plan.md, replacing its "
+        "Equipment checkbox. Until then: `ohm okw inventory-visibility`.",
+        "/api/okw/{id}/inventory-visibility",
+    ),
+    *_decision(
+        "planned",
+        "backlog",
         "Calls asset_service.salvage_match and enriches a design's components "
         "with fleet availability, so it belongs to the /assets section rather "
         "than to the design catalogue — the salvage surface is where a reader "

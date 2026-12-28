@@ -44,6 +44,8 @@ class OKWResponse(SuccessResponse, LLMResponseMixin):
     date_founded: Optional[str] = None
     wheelchair_accessibility: Optional[str] = None
     equipment: List[Dict[str, Any]] = []
+    #: True when the owner does not show the machines to this caller.
+    inventory_hidden: bool = False
     manufacturing_processes: List[str] = []
     #: What the facility can do now, from its machines and declarations.
     effective_processes: List[str] = []

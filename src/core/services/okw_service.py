@@ -1,7 +1,7 @@
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from uuid import UUID, uuid5, NAMESPACE_URL
 
 from ..domains.cooking.models import KitchenCapability
@@ -16,7 +16,9 @@ from ..models.disclosure import (
     DisclosureProfile,
     default_disclosure_profile,
     groups_for_audience,
+    inventory_level,
     project_facility,
+    visible_equipment,
 )
 from ..models.visibility import (
     DEFAULT_VISIBILITY,
@@ -98,7 +100,11 @@ def _local_facility_to_space(
     }
 
 
-def _mom_stub_facility(s: Dict[str, Any]) -> ManufacturingFacility:
+class MomSpace(ManufacturingFacility):
+    """A Maps of Making space to match against. Not a record on this node."""
+
+
+def _mom_stub_facility(s: Dict[str, Any]) -> MomSpace:
     """Build a matchable ManufacturingFacility stub from a cached MoM space.
 
     MoM spaces have no equipment detail, so matching against them is process-level
@@ -111,7 +117,7 @@ def _mom_stub_facility(s: Dict[str, Any]) -> ManufacturingFacility:
     ``get_network_match_facilities``).
     """
     mom_iri = str(s["space"])
-    return ManufacturingFacility(
+    return MomSpace(
         id=uuid5(NAMESPACE_URL, mom_iri),
         name=s["name"],
         location=Location(gps_coordinates=f"{s['lat']}, {s['lon']}"),
@@ -467,14 +473,37 @@ class OKWService(BaseService["OKWService"]):
         visibility = await self.get_visibility(facility.id)
         if visibility == VisibilityLevel.PRIVATE:
             return {}
-        audience = (
-            DisclosureAudience.PUBLIC
-            if visibility == VisibilityLevel.PUBLIC
-            else DisclosureAudience.FOLLOWERS
+        return project_facility(
+            facility, await self.get_disclosure(facility.id), visibility
         )
-        profile = await self.get_disclosure(facility.id)
-        groups = groups_for_audience(profile, audience)
-        return project_facility(facility.to_dict(), groups=groups)
+
+    async def visible_inventories(
+        self,
+        facilities: Iterable[ManufacturingFacility],
+        viewer: ViewerScope,
+        owned: Optional[Set[UUID]] = None,
+    ) -> Dict[UUID, Dict[str, Any]]:
+        """For each facility, the machine fields of a response to ``viewer``.
+
+        ``owned`` is what :meth:`list` collected, when the caller has just listed.
+        Without it, ownership costs a pass over the store.
+        """
+        if owned is None:
+            owned = set()
+            if viewer.account_id or viewer.dids:
+                await self.list(viewer=viewer, mine=True, owned=owned)
+        return {
+            facility.id: visible_equipment(
+                facility,
+                inventory_level(
+                    await self.get_disclosure(facility.id),
+                    await self.get_visibility(facility.id),
+                ),
+                viewer,
+                owned=facility.id in owned,
+            )
+            for facility in facilities
+        }
 
     async def preview_disclosure(
         self,
@@ -494,7 +523,7 @@ class OKWService(BaseService["OKWService"]):
         visibility = await self.get_visibility(facility_id)
         profile = await self.get_disclosure(facility_id)
         groups = groups_for_audience(profile, audience)
-        projected = project_facility(facility.to_dict(), groups=groups)
+        projected = project_facility(facility, profile, VisibilityLevel(audience.value))
         active = (
             visibility == VisibilityLevel.FOLLOWERS
             and audience == DisclosureAudience.FOLLOWERS
@@ -592,6 +621,7 @@ class OKWService(BaseService["OKWService"]):
         *,
         viewer: Optional[ViewerScope] = None,
         mine: bool = False,
+        owned: Optional[Set[UUID]] = None,
     ) -> Tuple[List[ManufacturingFacility], int]:
         """List manufacturing facilities found under the ``okw/`` prefix.
 
@@ -617,6 +647,9 @@ class OKWService(BaseService["OKWService"]):
                 against an inflated count.
             mine: Keep only facilities ``viewer`` created, whatever their
                 visibility (#576). Requires a viewer.
+            owned: Filled with the ids of every facility ``viewer`` created. The
+                attribution is only at hand here, so a caller that needs it
+                collects it now rather than reading the store again.
         """
         if mine and viewer is None:
             raise ValueError("mine=True needs a viewer to say whose records")
@@ -698,6 +731,12 @@ class OKWService(BaseService["OKWService"]):
         # Convert dict values to list and apply pagination
         unique_facilities = list(facilities_by_id.values())
         if viewer is not None:
+            if owned is not None:
+                owned.update(
+                    facility_id
+                    for facility_id, attribution in attribution_by_id.items()
+                    if viewer.owns(*attribution)
+                )
             unique_facilities = await self._visible_facilities(
                 unique_facilities, attribution_by_id, viewer, mine=mine
             )

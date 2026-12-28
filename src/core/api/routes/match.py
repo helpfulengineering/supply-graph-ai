@@ -52,6 +52,7 @@ from ...models.visibility import ViewerScope
 from ..dependencies import can_read, get_viewer, require_write, viewer_scope
 from ...services.okh_service import OKHService
 from ...services.okw_service import (
+    MomSpace,
     OKWService,
     load_facilities_from_local_okw_json_dir,
     resolve_match_facilities,
@@ -558,6 +559,11 @@ async def match_requirements_to_capabilities(
                 },
             )
 
+            # Last: the summary and explanations need the whole facility. Those the
+            # caller sent are theirs already, but network_filter overrides them.
+            if request.okw_facilities is None or request.network_filter:
+                await _hide_machines(solutions, facilities, await viewer_scope(viewer))
+
             logger.info(
                 f"Enhanced matching completed: {len(solutions)} solutions found",
                 extra={
@@ -923,7 +929,7 @@ async def match_requirements_from_file(
     storage_service: StorageService = Depends(get_storage_service),
     okh_service: OKHService = Depends(get_okh_service),
     http_request: Request = None,
-    _user=Depends(require_write),
+    user: Optional[AuthenticatedUser] = Depends(require_write),
 ) -> dict[str, Any]:
     """Enhanced file upload matching endpoint.
 
@@ -989,31 +995,12 @@ async def match_requirements_from_file(
         okh_handler = await storage_service.get_domain_handler("okh")
         await okh_handler.save(okh_manifest)
 
-        # Load OKW facilities from storage
-        okw_facilities = []
-        async for obj in storage_service.manager.list_objects():
-            try:
-                data = await storage_service.manager.get_object(obj["key"])
-                content = data.decode("utf-8")
-
-                if obj["key"].endswith((".yaml", ".yml")):
-                    okw_data = yaml.safe_load(content)
-                elif obj["key"].endswith(".json"):
-                    okw_data = json.loads(content)
-                else:
-                    continue
-
-                from ...models.okw import ManufacturingFacility
-
-                facility = ManufacturingFacility.from_dict(okw_data)
-
-                # Apply filters
-                if _matches_filters(facility, okw_filters):
-                    okw_facilities.append(facility)
-
-            except Exception as e:
-                logger.warning(f"Failed to load OKW facility from {obj['key']}: {e}")
-                continue
+        # Only facilities the caller may see: this used to read every object in
+        # the store, private facilities included.
+        candidates = await resolve_match_facilities(
+            effective_source="storage", viewer=await viewer_scope(user)
+        )
+        okw_facilities = [f for f in candidates if _matches_filters(f, okw_filters)]
 
         # Find matches (domain will be auto-detected from manifest/facilities)
         solutions = await matching_service.find_matches_with_manifest(
@@ -2778,6 +2765,32 @@ def _build_cooking_match_explanation(
         matching_layers_used=["direct"],
         missing_capabilities=list(missing_ingredients) + list(missing_tools),
     )
+
+
+async def _hide_machines(
+    solutions: List[dict], facilities: List[Any], viewer: ViewerScope
+) -> None:
+    """Reduce every facility in ``solutions`` to the machines ``viewer`` may see."""
+    stored = {
+        str(facility.id): facility
+        for facility in facilities
+        if isinstance(facility, ManufacturingFacility)
+        and not isinstance(facility, MomSpace)
+    }
+    matched = [
+        (stored[facility_id], part["facility"])
+        for solution in solutions
+        for part in (solution, *solution.get("facility_details", []))
+        if (facility_id := str((part.get("facility") or {}).get("id"))) in stored
+    ]
+    if not matched:
+        return
+    okw_service = await OKWService.get_instance()
+    inventories = await okw_service.visible_inventories(
+        [facility for facility, _ in matched], viewer
+    )
+    for facility, record in matched:
+        record.update(inventories[facility.id])
 
 
 async def _perform_enhanced_matching(

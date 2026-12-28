@@ -636,6 +636,95 @@ async def visibility_set(
         raise
 
 
+@okw_group.group(name="inventory-visibility")
+def inventory_visibility_group():
+    """Get or set who sees a facility's machines."""
+    pass
+
+
+@inventory_visibility_group.command("show")
+@click.argument("facility_id", type=str)
+@standard_cli_command(
+    help_text="Show who sees a facility's machines: what you chose, and what applies.",
+    async_cmd=True,
+    track_performance=True,
+    handle_errors=True,
+    format_output=True,
+    add_llm_config=True,
+)
+@click.pass_context
+async def inventory_visibility_show(
+    ctx,
+    facility_id: str,
+    verbose: bool,
+    output_format: str,
+    use_llm: bool,
+    llm_provider: str,
+    llm_model: Optional[str],
+    quality_level: str,
+    strict_mode: bool,
+):
+    cli_ctx = ctx.obj
+    cli_ctx.start_command_tracking("okw-inventory-visibility-show")
+    try:
+        response = await cli_ctx.api_client.request(
+            "GET", f"/api/okw/{facility_id}/inventory-visibility"
+        )
+        click.echo(json.dumps(response, indent=2, default=str))
+        cli_ctx.end_command_tracking()
+    except Exception as e:
+        cli_ctx.log(f"Inventory visibility lookup failed: {str(e)}", "error")
+        raise
+
+
+@inventory_visibility_group.command("set")
+@click.argument("facility_id", type=str)
+@click.argument(
+    "level",
+    type=click.Choice([v.value for v in VisibilityLevel], case_sensitive=False),
+)
+@standard_cli_command(
+    help_text="Set who sees a facility's machines: private (you only), members "
+    "(signed-in accounts on this node), followers, or public. Never wider than the "
+    "facility itself. Hidden machines still match designs.",
+    epilog="""
+    Examples:
+      ohm okw inventory-visibility set 123e4567-… public
+    """,
+    async_cmd=True,
+    track_performance=True,
+    handle_errors=True,
+    format_output=True,
+    add_llm_config=True,
+)
+@click.pass_context
+async def inventory_visibility_set(
+    ctx,
+    facility_id: str,
+    level: str,
+    verbose: bool,
+    output_format: str,
+    use_llm: bool,
+    llm_provider: str,
+    llm_model: Optional[str],
+    quality_level: str,
+    strict_mode: bool,
+):
+    cli_ctx = ctx.obj
+    cli_ctx.start_command_tracking("okw-inventory-visibility-set")
+    try:
+        response = await cli_ctx.api_client.request(
+            "PUT",
+            f"/api/okw/{facility_id}/inventory-visibility",
+            json_data={"inventory_visibility": level.lower()},
+        )
+        click.echo(json.dumps(response, indent=2, default=str))
+        cli_ctx.end_command_tracking()
+    except Exception as e:
+        cli_ctx.log(f"Inventory visibility update failed: {str(e)}", "error")
+        raise
+
+
 @okw_group.group(name="disclosure")
 def disclosure_group():
     """Get or set OKW field-group disclosure for federation audiences."""
