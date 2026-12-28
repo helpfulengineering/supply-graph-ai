@@ -15,6 +15,7 @@ import "./networkMap.css";
 import type { NetworkSpace, PlottableSpace } from "../../api/ohm/network";
 import { SOURCE_STYLES, sourceVar } from "./networkSummary";
 import { useSourceColors } from "./useSourceColors";
+import { frameMap } from "./frameMap";
 import { denseBounds, fillZoom, fitPadding } from "./mapFraming";
 import { displayCountryName } from "../match/geoDisplay";
 import type { Area } from "./area";
@@ -243,7 +244,7 @@ function FitBounds({ spaces }: { spaces: PlottableSpace[] }) {
     const fits = map.getBoundsZoom(full, false, L.point(pad, pad)) >= floor;
     // Raised before fitting so fitBounds clamps to it rather than being undone.
     map.setMinZoom(floor);
-    map.fitBounds(fits ? full : L.latLngBounds(denseBounds(spaces)), {
+    return frameMap(map, fits ? full : L.latLngBounds(denseBounds(spaces)), {
       padding: [pad, pad],
       maxZoom: 12,
     });

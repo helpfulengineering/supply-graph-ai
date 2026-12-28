@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 
+import httpx
 from click.testing import CliRunner
 
 from src.cli.base import CLIConfig, CLIContext
@@ -34,6 +35,21 @@ def test_registration_set_sends_the_operators_choice(monkeypatch):
         "json": {"registration": "closed"},
     }
     assert "closed" in result.output
+
+
+def test_creating_a_key_shows_when_it_expires(monkeypatch):
+    for expires_at, shown in (("2027-06-26T09:30:00", "2027-06-26"), (None, "never")):
+
+        async def fake(cli_ctx, method, path, json=None):
+            return {"key_id": "k", "token": "t", "expires_at": expires_at}
+
+        monkeypatch.setattr("src.cli.identity._request", fake)
+        result = CliRunner().invoke(
+            identity_group,
+            ["keys", "create", "--name", "ci"],
+            obj=CLIContext(CLIConfig()),
+        )
+        assert f"Expires: {shown}" in result.output
 
 
 def test_invite_mint_sends_the_expiry_and_use_limit(monkeypatch):
@@ -186,3 +202,21 @@ def test_accounts_subgroup_commands():
     assert result.exit_code == 0
     for cmd in ("create", "list", "disable"):
         assert cmd in result.output
+
+
+def test_a_refused_disable_says_why(monkeypatch):
+    def refuse(request):
+        return httpx.Response(
+            409, json={"detail": "The root account cannot be disabled"}
+        )
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "src.cli.identity.httpx.AsyncClient",
+        lambda **kw: client(transport=httpx.MockTransport(refuse), **kw),
+    )
+    result = CliRunner().invoke(
+        identity_group, ["accounts", "disable", "x"], obj=CLIContext(CLIConfig())
+    )
+    assert result.exit_code == 1
+    assert "The root account cannot be disabled" in result.output

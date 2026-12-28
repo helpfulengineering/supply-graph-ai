@@ -45,7 +45,7 @@ export function MyKeysPanel() {
   const { showSuccess, showError } = useToast();
   const { user } = useAuth();
   const [name, setName] = useState("");
-  const [created, setCreated] = useState<string | null>(null);
+  const [created, setCreated] = useState<APIKeyResponse | null>(null);
 
   const keys = useQuery({ queryKey: ["identity", "keys"], queryFn: listApiKeys });
   const invalidate = () =>
@@ -55,7 +55,7 @@ export function MyKeysPanel() {
     mutationFn: () =>
       createApiKey({ name: name.trim(), permissions: ["read", "write"] }),
     onSuccess: (key) => {
-      setCreated(key.token ?? null);
+      setCreated(key);
       setName("");
       void invalidate();
     },
@@ -103,11 +103,15 @@ export function MyKeysPanel() {
         valid until it expires or you kill it.
       </p>
 
-      {created && (
+      {created?.token && (
         <div className="mt-4">
           <TokenOnce
-            token={created}
-            description="It will not be shown again."
+            token={created.token}
+            description={`It will not be shown again. ${
+              created.expires_at
+                ? `It expires on ${created.expires_at.slice(0, 10)}.`
+                : "It does not expire."
+            }`}
             onDismiss={() => setCreated(null)}
           />
         </div>

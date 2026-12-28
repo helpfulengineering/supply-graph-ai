@@ -134,8 +134,24 @@ class AccountStorage:
             if again is None or again.id != account.id:
                 raise UsernameTaken(username)
 
+    async def is_disabled(self, account_id: UUID) -> bool:
+        """Whether the account is disabled. Raises if that cannot be read."""
+        try:
+            data = await self.storage_service.manager.get_object(
+                self._get_storage_key(account_id)
+            )
+        except FileNotFoundError:
+            return False
+        return self._deserialize(json.loads(data.decode("utf-8"))).disabled
+
     async def save_account(self, account: Account) -> None:
-        """Persist an account (create or update)."""
+        """Persist an account (create or update).
+
+        A disabled account stays disabled, even if ``account`` was read before
+        it was: sign-in and recovery change an account and save all of it.
+        """
+        if not account.disabled:
+            account.disabled = await self.is_disabled(account.id)
         account_data = account.model_dump(mode="json")
         # ``password_hash`` is excluded from serialisation so an API response
         # cannot include it. Storage is the one place it has to be written.

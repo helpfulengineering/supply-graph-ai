@@ -82,9 +82,13 @@ describe("MyKeysPanel", () => {
     server.use(
       http.get("*/v1/api/identity/keys", () => HttpResponse.json([])),
       http.post("*/v1/api/identity/keys", () =>
-        HttpResponse.json(key("new", "laptop-cli", { token: "ohm_new_key" }), {
-          status: 201,
-        }),
+        HttpResponse.json(
+          key("new", "laptop-cli", {
+            token: "ohm_new_key",
+            expires_at: "2027-06-26T09:30:00",
+          }),
+          { status: 201 },
+        ),
       ),
     );
     const user = userEvent.setup();
@@ -94,6 +98,7 @@ describe("MyKeysPanel", () => {
     await user.click(screen.getByRole("button", { name: "Create key" }));
 
     expect(await screen.findByText("ohm_new_key")).toBeInTheDocument();
+    expect(screen.getByText(/It expires on 2027-06-26\./)).toBeInTheDocument();
   });
 
   it("offers the panic button for a key that went somewhere it should not have", async () => {

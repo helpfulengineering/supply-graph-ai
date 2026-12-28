@@ -57,6 +57,7 @@ from ...models.space import SpaceClaim, SpaceClaimRequest
 from ...services.auth_service import (
     SELF_SERVICE_PERMISSIONS,
     AuthenticationService,
+    self_service_expiry,
 )
 from ..dependencies import (
     get_current_user,
@@ -334,10 +335,20 @@ async def create_key(
 
     Scoped rather than admin-only (#413): an ordinary person mints keys on
     their own account — a second one for the CLI, a replacement before revoking
-    the old — and cannot mint for anyone else or above the self-service floor.
-    An admin keeps both abilities.
+    the old — and cannot mint for anyone else, above the self-service floor, or
+    for longer than the policy's ``key_ttl_days``. An admin keeps all three
+    abilities.
     """
     if "admin" not in user.permissions:
+        latest = self_service_expiry()
+        if payload.expires_at and payload.expires_at > latest:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    "On this node a key can last at most "
+                    f"{get_security_policy().key_ttl_days} days"
+                ),
+            )
         payload = payload.model_copy(
             update={
                 "account_id": user.account_id,
@@ -345,6 +356,7 @@ async def create_key(
                     p for p in payload.permissions if p in SELF_SERVICE_PERMISSIONS
                 ]
                 or list(SELF_SERVICE_PERMISSIONS),
+                "expires_at": payload.expires_at or latest,
             }
         )
     return await svc.create_api_key(payload)

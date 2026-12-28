@@ -45,6 +45,9 @@ async def _request(
         timeout=cli_ctx.config.timeout, headers=auth_headers()
     ) as client:
         response = await client.request(method, _url(cli_ctx, path), json=json)
+        if response.status_code == httpx.codes.CONFLICT:
+            # The server says what is in the way; the bare status does not.
+            raise click.ClickException(response.json()["detail"])
         response.raise_for_status()
         return response.json()
 
@@ -616,6 +619,7 @@ async def keys_create(
         click.echo(format_llm_output(result, cli_ctx))
         return
     cli_ctx.log(f"Created key {result.get('key_id')}", "success")
+    cli_ctx.log(f"Expires: {result.get('expires_at') or 'never'}", "success")
     cli_ctx.log(f"Token (store now, shown once): {result.get('token')}", "warning")
 
 
