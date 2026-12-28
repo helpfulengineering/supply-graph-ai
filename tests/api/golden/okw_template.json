@@ -109,8 +109,11 @@
         "computer_controlled": false,
         "condition": null,
         "current_firmware": null,
+        "distance_between_centres": null,
         "equipment_type": "",
+        "expected_return": null,
         "extraction_system": false,
+        "id": null,
         "laser_power": null,
         "location": {
           "address": {
@@ -163,6 +166,7 @@
           }
         ],
         "model": null,
+        "name": null,
         "notes": null,
         "nozzle_size": null,
         "owner": {
@@ -209,9 +213,18 @@
         },
         "power_rating": null,
         "quantity": null,
+        "replaced_by": null,
+        "retired_reason": null,
         "serial_number": null,
+        "source": {
+          "kind": "manual",
+          "url": null
+        },
+        "status": null,
+        "status_changed_at": null,
         "throughput": null,
         "tolerance_class": null,
+        "turning_capacity": null,
         "uninterrupted_power_supply": false,
         "usage_levels": null,
         "working_surface": null,

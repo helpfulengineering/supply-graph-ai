@@ -30,7 +30,7 @@ describe("MembersPanel", () => {
             facilities: [
               {
                 name: "Ada's printer",
-                processes: ["3D Printing"],
+                processes: ["laser_cutting", "3d_printing_fdm"],
                 visibility: "members",
               },
             ],
@@ -42,7 +42,9 @@ describe("MembersPanel", () => {
     renderPanel();
 
     expect(await screen.findByText(/Ada Lovelace/)).toBeInTheDocument();
-    expect(screen.getByText(/Ada's printer/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Ada's printer — Laser Cutting, 3d Printing Fdm/i),
+    ).toBeInTheDocument();
     expect(screen.getByText("members")).toBeInTheDocument();
   });
 });

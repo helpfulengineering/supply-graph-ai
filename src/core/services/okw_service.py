@@ -29,7 +29,7 @@ from ..storage.disclosure_store import DisclosureStore
 from ..storage.provenance_store import ProvenanceStore
 from ..storage.visibility_store import VisibilityStore
 from ..storage.smart_discovery import SmartFileDiscovery
-from ..taxonomy import canonical_processes
+from ..matching.facility_offer import effective_processes
 from ..utils.country_names import countries_match, display_country_name
 from ..utils.logging import get_logger
 from ..validation.error_codes import VALIDATION_ERROR_CODE, VALIDATION_WARNING_CODE
@@ -92,7 +92,7 @@ def _local_facility_to_space(
         "status": _normalize_status(
             f.facility_status.value if getattr(f, "facility_status", None) else None
         ),
-        "processes": canonical_processes(f.manufacturing_processes),
+        "processes": effective_processes(f),
         "access_type": f.access_type.value if getattr(f, "access_type", None) else None,
         "url": getattr(owner, "website", None),
     }
@@ -770,13 +770,14 @@ class OKWService(BaseService["OKWService"]):
                         "utf-8"
                     )
                 )
+                if KitchenCapability.is_cooking_capability(raw):
+                    continue
+                record_id = raw.get("id")
+                if not record_id:
+                    continue
+                processes = effective_processes(ManufacturingFacility.from_dict(raw))
             except Exception as exc:
                 logger.warning(f"Inventory skipped unreadable {file_info.key}: {exc}")
-                continue
-            if KitchenCapability.is_cooking_capability(raw):
-                continue
-            record_id = raw.get("id")
-            if not record_id:
                 continue
             _did, account = record_attribution(raw)
             visibility = await self.get_visibility(record_id)
@@ -784,7 +785,7 @@ class OKWService(BaseService["OKWService"]):
                 {
                     "created_by_account": account,
                     "name": raw.get("name") or "",
-                    "processes": list(raw.get("manufacturing_processes") or []),
+                    "processes": processes,
                     "visibility": visibility.value,
                 }
             )

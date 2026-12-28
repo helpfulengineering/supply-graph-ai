@@ -1,8 +1,11 @@
+import json
+import math
+from collections import Counter
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime
 from enum import Enum
 from typing import Any, Dict, List, Optional
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 
 class FacilityStatus(Enum):
@@ -42,6 +45,28 @@ class BatchSize(Enum):
     MEDIUM = "50 -- 500 units"
     LARGE = "500 -- 5000 units"
     XLARGE = "5000 + units"
+
+
+class MachineStatus(Enum):
+    """Whether a machine can be used. A machine without one is operational."""
+
+    OPERATIONAL = "operational"
+    DOWN = "down"
+    BROKEN = "broken"
+    RETIRED = "retired"
+
+
+class RetiredReason(Enum):
+    REPLACED = "replaced"
+    SOLD = "sold"
+    SCRAPPED = "scrapped"
+    OTHER = "other"
+
+
+class MachineSourceKind(Enum):
+    MANUAL = "manual"
+    API = "api"
+    IMPORT = "import"
 
 
 def _known(cls: type, data: Any) -> Dict[str, Any]:
@@ -376,6 +401,53 @@ class Material:
 
 
 @dataclass
+class MachineSource:
+    """How a machine was entered. The URL is shown, never fetched."""
+
+    kind: MachineSourceKind
+    url: Optional[str] = None
+
+    def to_dict(self) -> Dict:
+        return {"kind": self.kind.value, **({"url": self.url} if self.url else {})}
+
+    @classmethod
+    def from_dict(cls, data: Dict) -> "MachineSource":
+        return cls(kind=MachineSourceKind(data["kind"]), url=data.get("url"))
+
+
+def _finite(value: Any) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"not a finite number: {value}")
+    return number
+
+
+_SIZE_FIELDS = (
+    "bed_size",
+    "build_volume",
+    "laser_power",
+    "nozzle_size",
+    "working_surface",
+    "x_travel",
+    "y_travel",
+    "z_travel",
+    "turning_capacity",
+    "distance_between_centres",
+)
+
+# Fields whose stored form differs from the value held here.
+_EQUIPMENT_PARSERS = {
+    "id": str,
+    "status": MachineStatus,
+    "status_changed_at": lambda v: datetime.fromisoformat(str(v)),
+    "expected_return": lambda v: date.fromisoformat(str(v)),
+    "retired_reason": RetiredReason,
+    "source": MachineSource.from_dict,
+    **{name: _finite for name in _SIZE_FIELDS},
+}
+
+
+@dataclass
 class Equipment:
     """Manufacturing equipment specification"""
 
@@ -398,18 +470,30 @@ class Equipment:
     current_firmware: Optional[str] = None
     uninterrupted_power_supply: bool = False
 
+    # Machine registry (OHM additions to OKW)
+    id: Optional[str] = None
+    name: Optional[str] = None
+    status: Optional[MachineStatus] = None
+    status_changed_at: Optional[datetime] = None
+    expected_return: Optional[date] = None  # informational, only with DOWN
+    retired_reason: Optional[RetiredReason] = None
+    replaced_by: Optional[str] = None  # id of a machine in the same facility
+    source: Optional[MachineSource] = None
+
     # Common specific properties
     axes: Optional[int] = None
-    bed_size: Optional[int] = None  # mm
-    build_volume: Optional[int] = None  # mm^3
+    bed_size: Optional[float] = None  # mm
+    build_volume: Optional[float] = None  # mm^3
     computer_controlled: bool = False
     extraction_system: bool = False
-    laser_power: Optional[int] = None  # Watts
-    nozzle_size: Optional[int] = None  # mm
-    working_surface: Optional[int] = None  # mm
-    x_travel: Optional[int] = None  # mm
-    y_travel: Optional[int] = None  # mm
-    z_travel: Optional[int] = None  # mm
+    laser_power: Optional[float] = None  # Watts
+    nozzle_size: Optional[float] = None  # mm
+    working_surface: Optional[float] = None  # mm
+    x_travel: Optional[float] = None  # mm
+    y_travel: Optional[float] = None  # mm
+    z_travel: Optional[float] = None  # mm
+    turning_capacity: Optional[float] = None  # mm, swing
+    distance_between_centres: Optional[float] = None  # mm
 
     # Additional properties can be stored in this dict
     additional_properties: Dict[str, any] = field(default_factory=dict)
@@ -436,6 +520,10 @@ class Equipment:
             "usage_levels",
             "tolerance_class",
             "current_firmware",
+            "id",
+            "name",
+            "replaced_by",
+            "axes",
         ]:
             value = getattr(self, field)
             if value is not None:
@@ -459,30 +547,33 @@ class Equipment:
         if self.materials_worked:
             result["materials_worked"] = [m.to_dict() for m in self.materials_worked]
 
-        # Add equipment-specific properties
-        for field in [
-            "axes",
-            "bed_size",
-            "build_volume",
-            "laser_power",
-            "nozzle_size",
-            "working_surface",
-            "x_travel",
-            "y_travel",
-            "z_travel",
-        ]:
+        if self.source:
+            result["source"] = self.source.to_dict()
+
+        for field in ["status", "retired_reason"]:
             value = getattr(self, field)
             if value is not None:
-                result[field] = value
+                result[field] = value.value
+        for field in ["status_changed_at", "expected_return"]:
+            value = getattr(self, field)
+            if value is not None:
+                result[field] = value.isoformat()
+        for field in _SIZE_FIELDS:
+            value = getattr(self, field)
+            if value is not None:
+                # 305.0 as 305, so it reads and hashes the same either way.
+                result[field] = int(value) if value == int(value) else value
 
-        # Add any additional properties
-        result.update(self.additional_properties)
-
-        return result
+        # A field set here wins over an unreadable value kept from loading.
+        return {**self.additional_properties, **result}
 
     @classmethod
     def from_dict(cls, data: Dict) -> "Equipment":
-        """Parse a machine, keeping unknown keys in ``additional_properties``."""
+        """Parse a machine, keeping what we do not know or cannot read.
+
+        Both go into ``additional_properties``: older records may use a name
+        that is now a field for something else.
+        """
         values = _known(
             cls, {"equipment_type": "", "manufacturing_process": "", **data}
         )
@@ -490,10 +581,17 @@ class Equipment:
         values["owner"] = _parse(Agent, data.get("owner"))
         values["materials_worked"] = _parse_list(Material, data.get("materials_worked"))
         names = {f.name for f in fields(cls)}
-        values["additional_properties"] = {
+        extra = {
             **values.get("additional_properties", {}),
             **{k: v for k, v in data.items() if k not in names},
         }
+        for key, parse in _EQUIPMENT_PARSERS.items():
+            if key in values:
+                try:
+                    values[key] = parse(values[key])
+                except (KeyError, TypeError, ValueError):
+                    extra[key] = values.pop(key)
+        values["additional_properties"] = extra
         return cls(**values)
 
 
@@ -545,6 +643,26 @@ class RecordData:
             return cls(**values)
         except (AttributeError, TypeError, ValueError):
             return None
+
+
+def _with_ids(facility_id: UUID, machines: Any) -> List[Dict]:
+    """Give each machine that has no id a predictable one.
+
+    Derived from the facility and the entry, so every load agrees on it until a
+    save writes it down. Identical entries differ by their position.
+    """
+    seen: Counter = Counter()
+    result = []
+    for machine in machines or []:
+        if not isinstance(machine, dict):
+            continue
+        if not machine.get("id"):
+            machine = {k: v for k, v in machine.items() if k != "id"}
+            entry = json.dumps(machine, sort_keys=True, default=str)
+            machine["id"] = str(uuid5(facility_id, f"{entry}#{seen[entry]}"))
+            seen[entry] += 1
+        result.append(machine)
+    return result
 
 
 @dataclass
@@ -681,7 +799,9 @@ class ManufacturingFacility:
     def from_dict(cls, data: Dict) -> "ManufacturingFacility":
         """Create a ManufacturingFacility instance from a dictionary"""
         values = _known(cls, data)
+        facility_id = UUID(str(data["id"])) if data.get("id") else uuid4()
         values.update(
+            id=facility_id,
             name=data.get("name", ""),
             location=Location.from_dict(data.get("location") or {}),
             facility_status=FacilityStatus(data.get("facility_status", "Active")),
@@ -689,7 +809,9 @@ class ManufacturingFacility:
             contact=_parse(Agent, data.get("contact")),
             affiliations=_parse_list(Agent, data.get("affiliations")),
             partners_funders=_parse_list(Agent, data.get("partners_funders")),
-            equipment=_parse_list(Equipment, data.get("equipment")),
+            equipment=_parse_list(
+                Equipment, _with_ids(facility_id, data.get("equipment"))
+            ),
             typical_materials=_parse_list(Material, data.get("typical_materials")),
             circular_economy=CircularEconomy(
                 **_known(CircularEconomy, data.get("circular_economy"))
@@ -703,7 +825,6 @@ class ManufacturingFacility:
             record_data=_parse(RecordData, data.get("record_data")),
         )
         for key, parse in (
-            ("id", UUID),
             ("date_founded", date.fromisoformat),
             ("access_type", AccessType),
             ("typical_batch_size", BatchSize),
@@ -810,7 +931,7 @@ class ManufacturingFacility:
         that schema requires both of those keys, and a consumer such as
         mapall.space would be entitled to believe the declaration.
         """
-        from ..taxonomy import canonical_processes
+        from ..matching.facility_offer import effective_processes, facility_offer
         from ..utils.country_names import country_code
 
         doc: Dict = {
@@ -852,13 +973,16 @@ class ManufacturingFacility:
         if self.opening_hours:
             doc["opening_hours"] = self.opening_hours
 
-        if self.manufacturing_processes:
-            tags = [
-                cid.replace("_", "-")
-                for cid in canonical_processes(self.manufacturing_processes)
-            ]
-            if tags:
-                doc["knowsAbout"] = tags
-            doc["ext_fablab"] = {"capabilities": self.manufacturing_processes}
+        tags = [cid.replace("_", "-") for cid in effective_processes(self)]
+        if tags:
+            doc["knowsAbout"] = tags
+        offer = facility_offer(self)
+        capabilities = [
+            *offer.declared,
+            *(machine.manufacturing_process for machine in offer.machines),
+            *offer.loose,
+        ]
+        if capabilities:
+            doc["ext_fablab"] = {"capabilities": list(dict.fromkeys(capabilities))}
 
         return doc

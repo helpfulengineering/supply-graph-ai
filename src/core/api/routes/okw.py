@@ -39,6 +39,7 @@ from ...models.visibility import (
     VisibilityLevel,
     VisibilityResponse,
 )
+from ...matching.facility_offer import effective_processes
 from ...services.okw_service import OKWService
 from ...services.storage_service import StorageService
 from src.config.security_policy import get_security_policy
@@ -374,6 +375,7 @@ async def search_okw(
                 facility_status=facility_status_str,
                 access_type=access_type_str,
                 manufacturing_processes=facility.manufacturing_processes or [],
+                effective_processes=effective_processes(facility),
                 equipment=(
                     [
                         eq.to_dict() if hasattr(eq, "to_dict") else eq
@@ -753,6 +755,7 @@ async def get_okw(
             facility_status=facility_status_str,
             access_type=access_type_str,
             manufacturing_processes=facility.manufacturing_processes or [],
+            effective_processes=effective_processes(facility),
             equipment=(
                 [
                     eq.to_dict() if hasattr(eq, "to_dict") else eq
@@ -941,6 +944,7 @@ async def list_okw(
                 "facility_status": facility.facility_status,
                 "access_type": facility.access_type,
                 "manufacturing_processes": facility.manufacturing_processes,
+                "effective_processes": effective_processes(facility),
                 "equipment": facility.equipment,
                 "typical_materials": facility.typical_materials,
                 # A caller sees shareable facilities plus their own, so a
@@ -1054,6 +1058,7 @@ async def update_okw(
             "facility_status": facility.facility_status,
             "access_type": facility.access_type,
             "manufacturing_processes": facility.manufacturing_processes,
+            "effective_processes": effective_processes(facility),
             "equipment": (
                 [eq.to_dict() for eq in facility.equipment]
                 if facility.equipment
