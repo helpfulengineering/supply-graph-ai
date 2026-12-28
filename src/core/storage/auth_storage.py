@@ -14,6 +14,7 @@ from ..services.storage_service import StorageService
 from .constants import (
     AUTH_API_KEY_INDEX_PREFIX,
     AUTH_API_KEYS_PREFIX,
+    AUTH_REVOCATIONS_PREFIX,
     STORAGE_OBJECT_TYPE_API_KEY,
 )
 
@@ -21,7 +22,13 @@ logger = logging.getLogger(__name__)
 
 
 class AuthStorage:
-    """Storage layer for API key persistence."""
+    """Storage layer for API key persistence.
+
+    A revocation is an object of its own, and wins over what the key's record
+    says. Callers read a key, change it and save all of it, so one that read the
+    key before it was revoked would otherwise save it as not revoked. A lock
+    would not help: a node can run several processes.
+    """
 
     def __init__(self, storage_service: StorageService):
         """
@@ -40,6 +47,13 @@ class AuthStorage:
         Args:
             key: APIKey instance to save
         """
+        if key.revoked:
+            await self.storage_service.manager.put_object(
+                key=self._get_revocation_key(key.key_id),
+                data=b"{}",
+                content_type="application/json",
+            )
+
         # Serialize key to JSON
         key_data = key.model_dump(mode="json")
         # Convert datetime objects to ISO format strings
@@ -115,8 +129,11 @@ class AuthStorage:
             # Convert string UUID back to UUID object
             key_data["key_id"] = UUID(key_data["key_id"])
 
-            return APIKey(**key_data)
+            loaded = APIKey(**key_data)
+            loaded.revoked = loaded.revoked or await self._is_revoked(key_id)
+            return loaded
         except Exception as e:
+            # Includes a revocation that could not be checked: no key, no access.
             logger.debug(f"Failed to load API key {key_id}: {e}")
             return None
 
@@ -147,6 +164,12 @@ class AuthStorage:
         prefix = f"{self._storage_prefix}/"
 
         try:
+            revocations = {
+                obj["key"]
+                async for obj in self.storage_service.manager.list_objects(
+                    prefix=f"{AUTH_REVOCATIONS_PREFIX}/"
+                )
+            }
             async for obj in self.storage_service.manager.list_objects(prefix=prefix):
                 if "data" in obj:
                     # If data is already loaded
@@ -177,7 +200,10 @@ class AuthStorage:
                     # Convert string UUID back to UUID object
                     key_data["key_id"] = UUID(key_data["key_id"])
 
-                    keys.append(APIKey(**key_data))
+                    key = APIKey(**key_data)
+                    if self._get_revocation_key(key.key_id) in revocations:
+                        key.revoked = True
+                    keys.append(key)
                 except Exception as e:
                     logger.warning(
                         f"Failed to parse API key from {obj.get('key', 'unknown')}: {e}"
@@ -198,6 +224,19 @@ class AuthStorage:
         """
         storage_key = self._get_storage_key(key_id)
         await self.storage_service.manager.delete_object(storage_key)
+
+    async def _is_revoked(self, key_id: UUID) -> bool:
+        try:
+            await self.storage_service.manager.get_object(
+                self._get_revocation_key(key_id)
+            )
+        except FileNotFoundError:
+            return False
+        return True
+
+    @staticmethod
+    def _get_revocation_key(key_id: UUID) -> str:
+        return f"{AUTH_REVOCATIONS_PREFIX}/{key_id}.json"
 
     def _get_storage_key(self, key_id: UUID) -> str:
         """
