@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 
+import httpx
 from click.testing import CliRunner
 
 from src.cli.base import CLIConfig, CLIContext
@@ -186,3 +187,21 @@ def test_accounts_subgroup_commands():
     assert result.exit_code == 0
     for cmd in ("create", "list", "disable"):
         assert cmd in result.output
+
+
+def test_a_refused_disable_says_why(monkeypatch):
+    def refuse(request):
+        return httpx.Response(
+            409, json={"detail": "The root account cannot be disabled"}
+        )
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "src.cli.identity.httpx.AsyncClient",
+        lambda **kw: client(transport=httpx.MockTransport(refuse), **kw),
+    )
+    result = CliRunner().invoke(
+        identity_group, ["accounts", "disable", "x"], obj=CLIContext(CLIConfig())
+    )
+    assert result.exit_code == 1
+    assert "The root account cannot be disabled" in result.output
