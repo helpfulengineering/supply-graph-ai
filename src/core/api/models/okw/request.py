@@ -26,6 +26,10 @@ class OKWUpdateRequest(BaseModel):
     typical_materials: List[Dict[str, Any]] = Field(default_factory=list)
     certifications: List[str] = Field(default_factory=list)
     metadata: Dict[str, Any] = Field(default_factory=dict)
+    expected_revision: Optional[str] = Field(
+        default=None,
+        description="Refuse with 412 unless the facility still has this revision",
+    )
 
 
 class OKWValidateRequest(BaseModel):

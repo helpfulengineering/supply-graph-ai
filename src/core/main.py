@@ -28,6 +28,7 @@ from src.core.api.routes.match import router as match_router
 from src.core.api.routes.asset import router as asset_router
 from src.core.api.routes.okh import router as okh_router
 from src.core.api.routes.okw import router as okw_router
+from src.core.api.routes.okw_machines import router as okw_machines_router
 from src.core.api.routes.package import router as package_router
 from src.core.api.routes.rfq import router as rfq_router
 from src.core.api.routes.rules import router as rules_router
@@ -485,6 +486,7 @@ api_v1.add_exception_handler(Exception, general_exception_handler)
 api_v1.include_router(match_router, prefix="/api/match", tags=["match"])
 api_v1.include_router(okh_router, prefix="/api/okh", tags=["okh"])
 api_v1.include_router(okw_router, prefix="/api/okw", tags=["okw"])
+api_v1.include_router(okw_machines_router, prefix="/api/okw", tags=["okw"])
 api_v1.include_router(asset_router, prefix="/api/asset", tags=["asset"])
 api_v1.include_router(
     supply_tree_router, tags=["supply-tree"]

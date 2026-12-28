@@ -26,6 +26,7 @@ from .base import (
     log_llm_usage,
 )
 from .decorators import standard_cli_command
+from .okw_machines import declared_group, machine_group
 
 
 @click.group()
@@ -723,6 +724,10 @@ async def inventory_visibility_set(
     except Exception as e:
         cli_ctx.log(f"Inventory visibility update failed: {str(e)}", "error")
         raise
+
+
+okw_group.add_command(machine_group)
+okw_group.add_command(declared_group)
 
 
 @okw_group.group(name="disclosure")

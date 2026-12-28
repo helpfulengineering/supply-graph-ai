@@ -1,8 +1,10 @@
+import asyncio
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 from uuid import UUID, uuid5, NAMESPACE_URL
+from weakref import WeakValueDictionary
 
 from ..domains.cooking.models import KitchenCapability
 from ..models.okw import FacilityStatus, Location, ManufacturingFacility
@@ -37,9 +39,25 @@ from ..utils.logging import get_logger
 from ..validation.error_codes import VALIDATION_ERROR_CODE, VALIDATION_WARNING_CODE
 from ..validation.uuid_validator import UUIDValidator
 from .base import BaseService, ServiceConfig
+from .machine_registry import expect_revision
 from .storage_service import StorageService
 
 logger = get_logger(__name__)
+
+_facility_locks: "WeakValueDictionary[Tuple[int, UUID], asyncio.Lock]" = (
+    WeakValueDictionary()
+)
+
+
+def _facility_lock(facility_id: UUID) -> asyncio.Lock:
+    """Serialises edits of one facility within this process.
+
+    Held weakly, so a lock is gone once nobody uses it and cannot outlive the event
+    loop it belongs to. Two workers can still collide; ``expected_revision`` narrows
+    that, and docs/architecture/machine-registry-adr.md accepts the rest.
+    """
+    key = (id(asyncio.get_running_loop()), facility_id)
+    return _facility_locks.setdefault(key, asyncio.Lock())
 
 
 # --- Unified network-space projection + filtering (for GET /api/okw/spaces) ----
@@ -1185,8 +1203,70 @@ class OKWService(BaseService["OKWService"]):
         logger.info(f"Found {len(kitchens)} unique kitchen capabilities")
         return kitchens
 
+    async def owned_facility(
+        self, facility_id: UUID, viewer: ViewerScope
+    ) -> ManufacturingFacility:
+        """A facility ``viewer`` created.
+
+        Raises LookupError if ``viewer`` may not see it, so the answer does not
+        confirm that it exists, and PermissionError if someone else created it.
+        """
+        return (await self._load_owned(facility_id, viewer))[2]
+
+    async def _load_owned(
+        self, facility_id: UUID, viewer: ViewerScope
+    ) -> Tuple[str, Dict[str, Any], ManufacturingFacility]:
+        """Its storage key, the stored record, and the parsed facility."""
+        await self.ensure_initialized()
+        missing = LookupError(f"OKW facility with ID {facility_id} not found")
+        key = await self._find_key_for_id(facility_id)
+        if key is None:
+            raise missing
+        stored = json.loads(await self.storage.manager.get_object(key))
+        owner = record_attribution(stored)
+        if not viewer.owns(*owner):
+            if visible_to(await self.get_visibility(facility_id), viewer, *owner):
+                raise PermissionError(
+                    "Only the account that created this facility may change it"
+                )
+            raise missing
+        # Stored beside facilities, but parsing one as a facility loses its data.
+        if KitchenCapability.is_cooking_capability(stored):
+            raise missing
+        return key, stored, ManufacturingFacility.from_dict(stored)
+
+    async def edit(
+        self,
+        facility_id: UUID,
+        viewer: ViewerScope,
+        change: Callable[[ManufacturingFacility], ManufacturingFacility],
+    ) -> Tuple[ManufacturingFacility, ManufacturingFacility]:
+        """Apply ``change`` to a facility ``viewer`` created, and save it.
+
+        Returns the facility before and after. Nothing is saved if ``change``
+        raises. Raises as :meth:`owned_facility` does.
+        """
+        async with _facility_lock(facility_id):
+            key, stored, before = await self._load_owned(facility_id, viewer)
+            after = change(before)
+            await self._save(key, after, stored)
+            return before, after
+
+    async def _save(
+        self, key: str, facility: ManufacturingFacility, stored: Dict[str, Any]
+    ) -> None:
+        """Write a facility back. Its owner and other ohm_* stamps come from the
+        stored record, so no edit can reassign them."""
+        payload = apply_ohm_metadata(facility.to_dict(), stored)
+        text = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
+        await self.storage.manager.put_object(key, text.encode("utf-8"))
+        logger.info(f"Updated OKW facility at {key}")
+
     async def update(
-        self, facility_id: UUID, facility_data: Dict[str, Any]
+        self,
+        facility_id: UUID,
+        facility_data: Dict[str, Any],
+        expected_revision: Optional[str] = None,
     ) -> ManufacturingFacility:
         """Update a manufacturing facility in-place at its existing storage key.
 
@@ -1196,6 +1276,8 @@ class OKWService(BaseService["OKWService"]):
                 its stored value; an explicit ``None`` or ``[]`` clears it.
                 ``location`` and its ``address`` are merged the same way, so a
                 new city does not erase the coordinates.
+            expected_revision: Refuse with RevisionConflict unless the stored
+                facility has this revision.
 
         Returns:
             Parsed and persisted ``ManufacturingFacility`` instance.
@@ -1210,36 +1292,35 @@ class OKWService(BaseService["OKWService"]):
         if not self.storage or not self.storage.manager:
             return ManufacturingFacility.from_dict(facility_data)
 
-        # Discover the existing file so we overwrite at the same key,
-        # preserving any user-defined subdirectory organisation under okw/.
-        existing_key = await self._find_key_for_id(facility_id)
-        stored: Dict[str, Any] = {}
-        if existing_key is None:
-            existing_key = f"okw/{str(facility_id)}.json"
-            logger.warning(
-                f"OKW facility {facility_id} not found during update; "
-                f"writing to fallback key {existing_key}"
+        async with _facility_lock(facility_id):
+            # Discover the existing file so we overwrite at the same key,
+            # preserving any user-defined subdirectory organisation under okw/.
+            existing_key = await self._find_key_for_id(facility_id)
+            stored: Dict[str, Any] = {}
+            if existing_key is None:
+                existing_key = f"okw/{str(facility_id)}.json"
+                logger.warning(
+                    f"OKW facility {facility_id} not found during update; "
+                    f"writing to fallback key {existing_key}"
+                )
+            else:
+                stored = json.loads(await self.storage.manager.get_object(existing_key))
+                expect_revision(
+                    ManufacturingFacility.from_dict(stored), expected_revision
+                )
+
+            old = stored.get("location") or {}
+            new = facility_data.get("location") or {}
+            address = {**(old.get("address") or {}), **(new.get("address") or {})}
+            facility = ManufacturingFacility.from_dict(
+                {
+                    **stored,
+                    **facility_data,
+                    "location": {**old, **new, "address": address},
+                }
             )
-        else:
-            stored = json.loads(await self.storage.manager.get_object(existing_key))
-
-        old = stored.get("location") or {}
-        new = facility_data.get("location") or {}
-        address = {**(old.get("address") or {}), **(new.get("address") or {})}
-        facility = ManufacturingFacility.from_dict(
-            {**stored, **facility_data, "location": {**old, **new, "address": address}}
-        )
-
-        # The owner and other ohm_* stamps come from the stored record,
-        # never from the request, so an update cannot reassign them.
-        payload = apply_ohm_metadata(facility.to_dict(), stored)
-        facility_json = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
-        await self.storage.manager.put_object(
-            existing_key, facility_json.encode("utf-8")
-        )
-        logger.info(f"Updated OKW facility at {existing_key}")
-
-        return facility
+            await self._save(existing_key, facility, stored)
+            return facility
 
     async def delete(self, facility_id: UUID) -> bool:
         """Delete a manufacturing facility by locating its actual storage key.

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 from collections import Counter
@@ -67,6 +68,16 @@ class MachineSourceKind(Enum):
     MANUAL = "manual"
     API = "api"
     IMPORT = "import"
+
+
+def _revision(record: Any) -> str:
+    """Changes whenever the stored record does.
+
+    Only for the record's creator: it covers fields nobody else sees, and a hash
+    can be tested against guesses.
+    """
+    stored = json.dumps(record.to_dict(), sort_keys=True, default=str)
+    return hashlib.sha256(stored.encode()).hexdigest()[:16]
 
 
 def _known(cls: type, data: Any) -> Dict[str, Any]:
@@ -567,6 +578,8 @@ class Equipment:
         # A field set here wins over an unreadable value kept from loading.
         return {**self.additional_properties, **result}
 
+    revision = _revision
+
     @classmethod
     def from_dict(cls, data: Dict) -> "Equipment":
         """Parse a machine, keeping what we do not know or cannot read.
@@ -794,6 +807,8 @@ class ManufacturingFacility:
             result["domain"] = self.domain
 
         return result
+
+    revision = _revision
 
     @classmethod
     def from_dict(cls, data: Dict) -> "ManufacturingFacility":

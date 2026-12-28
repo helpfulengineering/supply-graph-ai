@@ -30,6 +30,9 @@ WHOLE_FACILITY: dict[str, str] = {
     "okw.py.okw_break_glass": "audited access to the full record",
     "okw.py.update_okw": "answers the creator, after require_ownership",
     "okw.py.upload_okw_file": "answers the creator",
+    "okw_machines.py._readable_machines": "machines come from visible_inventories; "
+    "the facility only adds revisions, for the creator",
+    "okw_machines.py.draft_machine": "answers the creator, with the draft only",
 }
 
 

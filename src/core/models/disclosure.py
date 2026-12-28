@@ -251,16 +251,22 @@ def visible_equipment(
 ) -> dict[str, Any]:
     """The machine fields of a response: what ``viewer`` may see of them.
 
+    The creator also gets the facility's ``revision``.
+
     Every route that returns a stored facility takes its machines from here;
     tests/parity/test_inventory_visibility_ratchet.py checks that.
     """
     if owned:
-        machines = [machine.to_dict() for machine in facility.equipment]
-    elif visible_to(level, viewer, None, None):
-        machines = [_shared_machine(machine) for machine in facility.equipment]
-    else:
-        return {"equipment": [], "inventory_hidden": True}
-    return {"equipment": machines, "inventory_hidden": False}
+        return {
+            "equipment": [machine.to_dict() for machine in facility.equipment],
+            "inventory_hidden": False,
+            "revision": facility.revision(),
+        }
+    hidden = not visible_to(level, viewer, None, None)
+    return {
+        "equipment": [] if hidden else [_shared_machine(m) for m in facility.equipment],
+        "inventory_hidden": hidden,
+    }
 
 
 def project_facility(
