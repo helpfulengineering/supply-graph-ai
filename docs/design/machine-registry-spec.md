@@ -397,7 +397,8 @@ requires a row. It is authorised as a write.
 }
 ```
 
-- Any other `Equipment` field is accepted under its OKW name. Unknown keys are
+- Any other `Equipment` field is accepted under its OKW name, except `quantity`:
+  use `count`. Unknown keys are
   refused with 422, so a misspelt size is not silently stored.
 - `size` is converted to millimetres and stored in the travel fields. For
   turning, use `turning_capacity` and `distance_between_centres`.
@@ -430,8 +431,8 @@ lists what it could not find in `missing`. It never guesses and never registers.
 
 - Every write loads the stored record, changes only what was asked, and saves
   through one service method. `ohm_*` keys and unrelated fields survive.
-- Each machine the creator reads carries a `revision`, a hash of its stored
-  entry. The facility carries one too. Neither is shown to anyone else, because a
+- Machines are returned as `{"machine": {...}, "revision": "..."}`. For the
+  creator, `revision` is a hash of the stored entry; for others it is null. The facility carries one too. Neither is shown to anyone else, because a
   hash of hidden values can be tested against guesses.
 - Machine writes accept `expected_revision`, and return 412 if it does not match.
   The web app always sends it. It is optional for scripts.

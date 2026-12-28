@@ -26,6 +26,7 @@ Usage:
 
 import logging
 import re
+from difflib import get_close_matches
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, FrozenSet, List, Literal, Optional, Set, get_args
@@ -1338,6 +1339,14 @@ class ProcessTaxonomy:
 
         # 6. Unrecognized
         return None
+
+    def suggest(self, text: str) -> List[str]:
+        """Display names of up to five known processes closest to an unknown one."""
+        close = get_close_matches(
+            self._normalize_key(text), self._alias_map, n=15, cutoff=0.5
+        )
+        ids = dict.fromkeys(self._alias_map[key] for key in close)
+        return [self.get_display_name(cid) for cid in ids][:5]
 
     def is_valid(self, input_str: str) -> bool:
         """Check if a process identifier resolves to any known process.

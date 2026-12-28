@@ -125,7 +125,7 @@ the reference, since the set changes with releases. In outline:
 | Group | For |
 |---|---|
 | `okh` | Designs: create, validate, list, get, delete; generate from a URL; set visibility; provenance; import and export collections |
-| `okw` | Facilities and workshops: the same, plus search and field-group disclosure |
+| `okw` | Facilities and workshops: the same, plus search, [machines](register-your-machines.md) and field-group disclosure |
 | `match` | Match a design against facilities, the reverse (what can a facility make), match rules, export contacts |
 | `package` | Build, verify, pin, push and pull packages |
 | `storage` | Read or change a node's storage; `status` and `wipe` |

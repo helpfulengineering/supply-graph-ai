@@ -44,6 +44,7 @@ from ...models.visibility import (
     VisibilityResponse,
 )
 from ...matching.facility_offer import effective_processes
+from ...services.machine_registry import RevisionConflict
 from ...services.okw_service import OKWService
 from ...taxonomy import taxonomy
 from ...services.storage_service import StorageService
@@ -1025,7 +1026,9 @@ async def update_okw(
         facility_data["id"] = str(id)  # Ensure ID is preserved
 
         # Update facility using service
-        facility = await okw_service.update(id, facility_data)
+        facility = await okw_service.update(
+            id, facility_data, facility_data.pop("expected_revision", None)
+        )
 
         # Convert to response format
         location_dict = (
@@ -1060,6 +1063,7 @@ async def update_okw(
             "access_type": facility.access_type,
             "manufacturing_processes": facility.manufacturing_processes,
             "effective_processes": effective_processes(facility),
+            "revision": facility.revision(),
             "equipment": (
                 [eq.to_dict() for eq in facility.equipment]
                 if facility.equipment
@@ -1074,6 +1078,8 @@ async def update_okw(
 
     except HTTPException:
         raise
+    except RevisionConflict as e:
+        raise HTTPException(status.HTTP_412_PRECONDITION_FAILED, detail=str(e))
     except Exception as e:
         logger.error(f"Error updating OKW facility {id}: {e}", exc_info=True)
         raise HTTPException(

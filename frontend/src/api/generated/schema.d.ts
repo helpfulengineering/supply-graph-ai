@@ -1675,6 +1675,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/okw/{id}/machines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a facility's machines */
+        get: operations["list_machines_api_okw__id__machines_get"];
+        put?: never;
+        /**
+         * Register machines
+         * @description Registers 1 to 100 machines. If one of them has an error, none is registered, and the 422 response lists every error.
+         */
+        post: operations["register_machines_api_okw__id__machines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/okw/{id}/machines/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a machine before registering it
+         * @description Stores nothing. Answers 200 even when there are errors; registering the same machine would be refused with those errors.
+         */
+        post: operations["draft_machine_api_okw__id__machines_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/okw/{id}/machines/{machine_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one machine */
+        get: operations["get_machine_api_okw__id__machines__machine_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * De-register a machine
+         * @description Removes the entry for good. To keep a record of a machine that is gone, set its status to retired instead.
+         */
+        delete: operations["deregister_machine_api_okw__id__machines__machine_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change a machine's details */
+        patch: operations["update_machine_api_okw__id__machines__machine_id__patch"];
+        trace?: never;
+    };
+    "/api/okw/{id}/machines/{machine_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a machine's status */
+        put: operations["set_machine_status_api_okw__id__machines__machine_id__status_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/okw/{id}/machines/{machine_id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace a machine
+         * @description Registers the new machine and retires the old one, or does neither.
+         */
+        post: operations["replace_machine_api_okw__id__machines__machine_id__replace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/okw/{id}/machines/{machine_id}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Split a group into single machines
+         * @description For an entry with a quantity above one. Each machine gets an entry with a new ID. The serial number is not copied.
+         */
+        post: operations["split_machine_api_okw__id__machines__machine_id__split_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/okw/{id}/declared-processes/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop declaring processes
+         * @description For the leftover_declarations a change reports, when the facility can no longer do them.
+         */
+        post: operations["remove_declared_processes_api_okw__id__declared_processes_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/asset/": {
         parameters: {
             query?: never;
@@ -7035,6 +7175,341 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** MachineChangeResponse */
+        MachineChangeResponse: {
+            /**
+             * Machines
+             * @description The machine you named, if it is still there, and any added or changed
+             */
+            machines: components["schemas"]["MachineView"][];
+            /**
+             * Narrowed Processes
+             * @description Declared processes a machine now answers for
+             */
+            narrowed_processes: string[];
+            /**
+             * Leftover Declarations
+             * @description Declared processes that count again, because no machine answers for them any more. Remove them if the facility can no longer do them.
+             */
+            leftover_declarations: string[];
+            /**
+             * Revision
+             * @description The facility's new revision
+             */
+            revision: string;
+        };
+        /**
+         * MachineDraftResponse
+         * @description What registering this machine would do. Nothing has been stored.
+         *
+         *     An importer returns this same shape. It lists what it could not find in
+         *     ``missing``; it does not guess.
+         */
+        MachineDraftResponse: {
+            /**
+             * Machine
+             * @description The machine as it would be stored, sizes in mm
+             */
+            machine: {
+                [key: string]: unknown;
+            };
+            /**
+             * Errors
+             * @description Registering is refused for these
+             */
+            errors: components["schemas"]["MachineIssue"][];
+            /** Warnings */
+            warnings: components["schemas"]["MachineIssue"][];
+            /**
+             * Missing
+             * @description Useful fields that are still empty
+             */
+            missing: string[];
+            /**
+             * Summary
+             * @description What it will match, in one sentence
+             */
+            summary: string;
+            /**
+             * Narrowed Processes
+             * @description Processes the facility declares that this machine would answer for from now on, so its status and size decide
+             */
+            narrowed_processes: string[];
+        };
+        /**
+         * MachineInput
+         * @description One machine to register, or several identical ones.
+         */
+        MachineInput: {
+            /**
+             * Name
+             * @description What people at the facility call it. Needed unless both make and model are given.
+             */
+            name?: string | null;
+            /**
+             * Manufacturing Process
+             * @description What it does. Any name GET /api/taxonomy knows; stored as the canonical ID. Required to register.
+             */
+            manufacturing_process?: string | null;
+            /**
+             * Equipment Type
+             * @description Kind of equipment. Defaults to the process.
+             */
+            equipment_type?: string | null;
+            /** Make */
+            make?: string | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Serial Number
+             * @description Shown only to the facility's creator
+             */
+            serial_number?: string | null;
+            /**
+             * Location
+             * @description Where it stands, as an OKW location. Shown only to the facility's creator.
+             */
+            location?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Owner
+             * @description Who owns it, as an OKW agent. Shown only to the facility's creator.
+             */
+            owner?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Notes
+             * @description Shown only to the facility's creator
+             */
+            notes?: string | null;
+            /**
+             * Condition
+             * @description Free text. Never affects matching.
+             */
+            condition?: string | null;
+            /** @description Shorthand for x_travel, y_travel and z_travel. Not for turning, which uses turning_capacity and distance_between_centres. */
+            size?: components["schemas"]["MachineSize"] | null;
+            /**
+             * X Travel
+             * @description mm
+             */
+            x_travel?: number | null;
+            /**
+             * Y Travel
+             * @description mm
+             */
+            y_travel?: number | null;
+            /**
+             * Z Travel
+             * @description mm
+             */
+            z_travel?: number | null;
+            /**
+             * Turning Capacity
+             * @description Largest diameter a lathe takes (swing), mm
+             */
+            turning_capacity?: number | null;
+            /**
+             * Distance Between Centres
+             * @description Longest part a lathe takes, mm
+             */
+            distance_between_centres?: number | null;
+            /**
+             * Bed Size
+             * @description mm. Shown, never compared with a part.
+             */
+            bed_size?: number | null;
+            /**
+             * Build Volume
+             * @description mm³. Shown, never compared with a part.
+             */
+            build_volume?: number | null;
+            /**
+             * Working Surface
+             * @description mm. Shown, never compared with a part.
+             */
+            working_surface?: number | null;
+            /** Axes */
+            axes?: number | null;
+            /**
+             * Laser Power
+             * @description W
+             */
+            laser_power?: number | null;
+            /**
+             * Power Rating
+             * @description W
+             */
+            power_rating?: number | null;
+            /**
+             * Nozzle Size
+             * @description mm
+             */
+            nozzle_size?: number | null;
+            /** Materials Worked */
+            materials_worked?: components["schemas"]["MachineMaterial"][] | null;
+            /** Throughput */
+            throughput?: string | null;
+            /**
+             * Tolerance Class
+             * @description ISO 2768
+             */
+            tolerance_class?: string | null;
+            /** Maintenance Schedule */
+            maintenance_schedule?: string | null;
+            /** Usage Levels */
+            usage_levels?: string | null;
+            /** Current Firmware */
+            current_firmware?: string | null;
+            /** Computer Controlled */
+            computer_controlled?: boolean | null;
+            /** Extraction System */
+            extraction_system?: boolean | null;
+            /** Uninterrupted Power Supply */
+            uninterrupted_power_supply?: boolean | null;
+            source?: components["schemas"]["MachineSourceInput"] | null;
+            /**
+             * Status
+             * @description Only an operational machine counts towards what the facility can do
+             * @default operational
+             * @enum {string}
+             */
+            status: "operational" | "down" | "broken";
+            /**
+             * Expected Return
+             * @description Only with down
+             */
+            expected_return?: string | null;
+            /**
+             * Count
+             * @description Register this many identical machines, each its own entry
+             * @default 1
+             */
+            count: number;
+        };
+        /** MachineIssue */
+        MachineIssue: {
+            /** Field */
+            field: string;
+            /** Message */
+            message: string;
+        };
+        /** MachineListResponse */
+        MachineListResponse: {
+            /** Machines */
+            machines: components["schemas"]["MachineView"][];
+            /**
+             * Inventory Hidden
+             * @description True when the facility does not show its machines to you
+             */
+            inventory_hidden: boolean;
+            /**
+             * Revision
+             * @description The facility's. Only for its creator.
+             */
+            revision?: string | null;
+        };
+        /** MachineMaterial */
+        MachineMaterial: {
+            /** Material Type */
+            material_type: string;
+            /** Manufacturer */
+            manufacturer?: string | null;
+            /** Brand */
+            brand?: string | null;
+            /** Supplier Location */
+            supplier_location?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * MachineSize
+         * @description The largest part the machine takes, in the unit of your choice.
+         */
+        MachineSize: {
+            /**
+             * Length
+             * @description Along X
+             */
+            length?: number | null;
+            /**
+             * Width
+             * @description Along Y
+             */
+            width?: number | null;
+            /**
+             * Height
+             * @description Along Z
+             */
+            height?: number | null;
+            /**
+             * Unit
+             * @default mm
+             * @enum {string}
+             */
+            unit: "mm" | "cm" | "m" | "in";
+        };
+        /**
+         * MachineSourceInput
+         * @description Where these details came from. The URL is shown, never fetched.
+         */
+        MachineSourceInput: {
+            kind: components["schemas"]["MachineSourceKind"];
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * MachineSourceKind
+         * @enum {string}
+         */
+        MachineSourceKind: "manual" | "api" | "import";
+        /**
+         * MachineStatus
+         * @description Whether a machine can be used. A machine without one is operational.
+         * @enum {string}
+         */
+        MachineStatus: "operational" | "down" | "broken" | "retired";
+        /** MachineStatusBody */
+        MachineStatusBody: {
+            status: components["schemas"]["MachineStatus"];
+            /**
+             * Expected Return
+             * @description Only with down. For information: the status does not change by itself on this date.
+             */
+            expected_return?: string | null;
+            /** @description Only with retired */
+            retired_reason?: components["schemas"]["RetiredReason"] | null;
+            /**
+             * Replaced By
+             * @description Only with retired: the ID of another machine in this facility
+             */
+            replaced_by?: string | null;
+            /**
+             * Expected Revision
+             * @description Refuse with 412 unless the machine still has this revision. Leave it out to skip the check.
+             */
+            expected_revision?: string | null;
+        };
+        /**
+         * MachineView
+         * @description A machine, and what is needed to change it safely.
+         */
+        MachineView: {
+            /**
+             * Machine
+             * @description The machine under its OKW names, sizes in mm. Empty fields are left out, and so are those only the facility's creator may see.
+             */
+            machine: {
+                [key: string]: unknown;
+            };
+            /**
+             * Revision
+             * @description Send back as expected_revision. Only for the facility's creator.
+             */
+            revision?: string | null;
+        };
         /**
          * MatchRequest
          * @description Consolidated match request with standardized fields and LLM support
@@ -8674,6 +9149,8 @@ export interface components {
              * @default false
              */
             inventory_hidden: boolean;
+            /** Revision */
+            revision?: string | null;
             /**
              * Manufacturing Processes
              * @default []
@@ -8788,6 +9265,11 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
+            /**
+             * Expected Revision
+             * @description Refuse with 412 unless the facility still has this revision
+             */
+            expected_revision?: string | null;
         };
         /**
          * OKWUploadResponse
@@ -10132,6 +10614,16 @@ export interface components {
             /** Password */
             password?: string | null;
         };
+        /** RegisterMachinesBody */
+        RegisterMachinesBody: {
+            /** Machines */
+            machines: components["schemas"]["MachineInput"][];
+            /**
+             * Expected Revision
+             * @description Refuse with 412 unless the facility still has this revision. Leave it out to skip the check.
+             */
+            expected_revision?: string | null;
+        };
         /**
          * RegistrationCreate
          * @description Request payload for self-service registration.
@@ -10211,6 +10703,34 @@ export interface components {
              */
             size: number;
         };
+        /** RemoveDeclaredProcessesBody */
+        RemoveDeclaredProcessesBody: {
+            /**
+             * Processes
+             * @description As written in the facility's manufacturing_processes
+             */
+            processes: string[];
+            /**
+             * Expected Revision
+             * @description Refuse with 412 unless the facility still has this revision. Leave it out to skip the check.
+             */
+            expected_revision?: string | null;
+        };
+        /** ReplaceMachineBody */
+        ReplaceMachineBody: {
+            /** @description The new machine. Its count must be 1. */
+            machine: components["schemas"]["MachineInput"];
+            /**
+             * Expected Revision
+             * @description Refuse with 412 unless the machine still has this revision. Leave it out to skip the check.
+             */
+            expected_revision?: string | null;
+        };
+        /**
+         * RetiredReason
+         * @enum {string}
+         */
+        RetiredReason: "replaced" | "sold" | "scrapped" | "other";
         /**
          * RuleCompareRequest
          * @description Request for comparing rules file with current rules
@@ -11314,6 +11834,14 @@ export interface components {
             /** Admin Did */
             admin_did: string;
         };
+        /** SplitMachineBody */
+        SplitMachineBody: {
+            /**
+             * Expected Revision
+             * @description Refuse with 412 unless the machine still has this revision. Leave it out to skip the check.
+             */
+            expected_revision?: string | null;
+        };
         /**
          * StorageConfigData
          * @description The configuration the instance is running on.
@@ -11876,6 +12404,146 @@ export interface components {
             no_action: number;
             /** Decommission */
             decommission: number;
+        };
+        /**
+         * UpdateMachineBody
+         * @description The details to change. Null clears a field; one left out is kept.
+         */
+        UpdateMachineBody: {
+            /**
+             * Name
+             * @description What people at the facility call it. Needed unless both make and model are given.
+             */
+            name?: string | null;
+            /**
+             * Manufacturing Process
+             * @description What it does. Any name GET /api/taxonomy knows; stored as the canonical ID. Required to register.
+             */
+            manufacturing_process?: string | null;
+            /**
+             * Equipment Type
+             * @description Kind of equipment. Defaults to the process.
+             */
+            equipment_type?: string | null;
+            /** Make */
+            make?: string | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Serial Number
+             * @description Shown only to the facility's creator
+             */
+            serial_number?: string | null;
+            /**
+             * Location
+             * @description Where it stands, as an OKW location. Shown only to the facility's creator.
+             */
+            location?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Owner
+             * @description Who owns it, as an OKW agent. Shown only to the facility's creator.
+             */
+            owner?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Notes
+             * @description Shown only to the facility's creator
+             */
+            notes?: string | null;
+            /**
+             * Condition
+             * @description Free text. Never affects matching.
+             */
+            condition?: string | null;
+            /** @description Shorthand for x_travel, y_travel and z_travel. Not for turning, which uses turning_capacity and distance_between_centres. */
+            size?: components["schemas"]["MachineSize"] | null;
+            /**
+             * X Travel
+             * @description mm
+             */
+            x_travel?: number | null;
+            /**
+             * Y Travel
+             * @description mm
+             */
+            y_travel?: number | null;
+            /**
+             * Z Travel
+             * @description mm
+             */
+            z_travel?: number | null;
+            /**
+             * Turning Capacity
+             * @description Largest diameter a lathe takes (swing), mm
+             */
+            turning_capacity?: number | null;
+            /**
+             * Distance Between Centres
+             * @description Longest part a lathe takes, mm
+             */
+            distance_between_centres?: number | null;
+            /**
+             * Bed Size
+             * @description mm. Shown, never compared with a part.
+             */
+            bed_size?: number | null;
+            /**
+             * Build Volume
+             * @description mm³. Shown, never compared with a part.
+             */
+            build_volume?: number | null;
+            /**
+             * Working Surface
+             * @description mm. Shown, never compared with a part.
+             */
+            working_surface?: number | null;
+            /** Axes */
+            axes?: number | null;
+            /**
+             * Laser Power
+             * @description W
+             */
+            laser_power?: number | null;
+            /**
+             * Power Rating
+             * @description W
+             */
+            power_rating?: number | null;
+            /**
+             * Nozzle Size
+             * @description mm
+             */
+            nozzle_size?: number | null;
+            /** Materials Worked */
+            materials_worked?: components["schemas"]["MachineMaterial"][] | null;
+            /** Throughput */
+            throughput?: string | null;
+            /**
+             * Tolerance Class
+             * @description ISO 2768
+             */
+            tolerance_class?: string | null;
+            /** Maintenance Schedule */
+            maintenance_schedule?: string | null;
+            /** Usage Levels */
+            usage_levels?: string | null;
+            /** Current Firmware */
+            current_firmware?: string | null;
+            /** Computer Controlled */
+            computer_controlled?: boolean | null;
+            /** Extraction System */
+            extraction_system?: boolean | null;
+            /** Uninterrupted Power Supply */
+            uninterrupted_power_supply?: boolean | null;
+            source?: components["schemas"]["MachineSourceInput"] | null;
+            /**
+             * Expected Revision
+             * @description Refuse with 412 unless the machine still has this revision. Leave it out to skip the check.
+             */
+            expected_revision?: string | null;
         };
         /**
          * ValidateMatchRequest
@@ -16061,6 +16729,772 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_machines_api_okw__id__machines_get: {
+        parameters: {
+            query?: {
+                /** @description Also list retired machines */
+                include_retired?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineListResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    register_machines_api_okw__id__machines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterMachinesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineChangeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    draft_machine_api_okw__id__machines_draft_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineDraftResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_machine_api_okw__id__machines__machine_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+                /** @description The machine */
+                machine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deregister_machine_api_okw__id__machines__machine_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Refuse with 412 unless the machine still has this revision */
+                expected_revision?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+                /** @description The machine */
+                machine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineChangeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_machine_api_okw__id__machines__machine_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+                /** @description The machine */
+                machine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMachineBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineChangeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_machine_status_api_okw__id__machines__machine_id__status_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+                /** @description The machine */
+                machine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineStatusBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineChangeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    replace_machine_api_okw__id__machines__machine_id__replace_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+                /** @description The machine */
+                machine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceMachineBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineChangeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    split_machine_api_okw__id__machines__machine_id__split_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+                /** @description The machine */
+                machine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitMachineBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineChangeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_declared_processes_api_okw__id__declared_processes_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The facility */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoveDeclaredProcessesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineChangeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else created this facility */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such facility or machine, or you may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description It changed since the expected revision */
+            412: {
                 headers: {
                     [name: string]: unknown;
                 };

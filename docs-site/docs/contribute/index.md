@@ -24,6 +24,8 @@ Pick the route that matches what you have.
 - **[List or enrich your facility](../guides/list-or-enrich-your-facility.md)** —
   adding a workshop, or improving a record that's there. Matching runs on detail,
   so depth is the point.
+- **[Register your machines](../guides/register-your-machines.md)** — listing what
+  each machine does and how large a part it takes, one by one or from a file.
 - **[Publish to Maps of Making](../guides/publish-to-maps-of-making.md)** —
   putting a workshop you maintain in OHM onto that map without describing it
   twice.

@@ -623,6 +623,20 @@ UNCALLED_ENDPOINTS: tuple[Endpoint, ...] = (
     *_decision(
         "planned",
         "backlog",
+        "Registering and managing a facility's machines. The page is slice 7 of "
+        "docs/design/machine-registry-build-plan.md. Until then: `ohm okw machine` "
+        "and `ohm okw declared`.",
+        "/api/okw/{id}/machines",
+        "/api/okw/{id}/machines/draft",
+        "/api/okw/{id}/machines/{machine_id}",
+        "/api/okw/{id}/machines/{machine_id}/status",
+        "/api/okw/{id}/machines/{machine_id}/replace",
+        "/api/okw/{id}/machines/{machine_id}/split",
+        "/api/okw/{id}/declared-processes/remove",
+    ),
+    *_decision(
+        "planned",
+        "backlog",
         "Calls asset_service.salvage_match and enriches a design's components "
         "with fleet availability, so it belongs to the /assets section rather "
         "than to the design catalogue — the salvage surface is where a reader "
@@ -800,6 +814,13 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         "List or enrich a facility",
         "deployed",
         path="guides/list-or-enrich-your-facility.md",
+    ),
+    SiteDoc(
+        "okw",
+        "Register your machines",
+        "deployed",
+        path="guides/register-your-machines.md",
+        # No requires_fe_call: the surface is `ohm okw machine` until the page is built.
     ),
     SiteDoc(
         "okh",

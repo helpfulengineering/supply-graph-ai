@@ -46,6 +46,8 @@ class OKWResponse(SuccessResponse, LLMResponseMixin):
     equipment: List[Dict[str, Any]] = []
     #: True when the owner does not show the machines to this caller.
     inventory_hidden: bool = False
+    #: Send back as expected_revision when editing. Only for the creator.
+    revision: Optional[str] = None
     manufacturing_processes: List[str] = []
     #: What the facility can do now, from its machines and declarations.
     effective_processes: List[str] = []
