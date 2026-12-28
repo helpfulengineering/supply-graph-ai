@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-28
+
+### Fixed
+
+- On nodes that use local storage, requests sent at the same time with one API key no
+  longer fail at random. Private records could be reported as not found to the person who
+  created them. Local storage now replaces a file in one step, so nothing reads it half
+  written.
+
+### Security
+
+- A revoked API key or browser session now always stays revoked. Before, a request that
+  was in progress with a key at the moment it was revoked could make the key valid again.
+  If you revoked a key on an earlier version, check that it still shows as revoked, and
+  revoke it again if it does not.
+- Updated pypdf to 7.4.2 to fix CVE-2026-150312, where a crafted PDF could use up the
+  node's memory. Removed streamlit, which nothing used. It was the only reason pillow was
+  installed, and pillow has a known problem with no fixed release yet (CVE-2026-137940).
+
 ## [0.17.1] - 2026-12-21
 
 ### Added

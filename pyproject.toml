@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "supply-graph-ai"
-version = "0.17.1"
+version = "0.17.2"
 description = "Open Hardware Manager (OHM) - A flexible, domain-agnostic framework for matching requirements with capabilities"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -68,7 +68,6 @@ dependencies = [
     # Async jobs (generate-from-url worker; broker/result typically Redis)
     "celery[redis]>=5.4.0",
     # Demo interface
-    "streamlit>=1.28.0",
     "pandas>=1.5.0",
     "nest-asyncio>=1.5.0",
     "pydeck>=0.8.0",
@@ -79,7 +78,8 @@ dependencies = [
     # >=6.15.0 fixes PYSEC-2026-3655 and PYSEC-2026-3656.
     # >=6.16.1 fixes CVE-2026-84309, CVE-2026-84310, CVE-2026-84311.
     # >=6.21.4 fixes 26 advisories published Sep–Oct 2026 (#594).
-    "pypdf>=6.21.4",
+    # >=7.2.0 fixes CVE-2026-150312 (#707).
+    "pypdf>=7.2.0",
     "python-docx>=1.0.0",
     # TOML
     "tomli_w>=1.2.0",
@@ -155,22 +155,12 @@ markers = [
 [tool.uv]
 override-dependencies = [
     "starlette>=1.3.1",
-    # >=6.5.8 fixes GHSA-wwv5-g3v4-889x and GHSA-8423-8fgw-73vq.
-    # >=6.6.1 fixes CVE-2026-126347.
-    "tornado>=6.6.1",
     "urllib3>=2.8.0",
     "idna>=3.15",
     # Transitive via email-validator; >=2.9.2 fixes CVE-2026-128089.
     "dnspython>=2.9.2",
     # Security pins (pip-audit / OSV) — raise from the Dependabot PR or the
     # daily audit issue; see "Dependency audit" in docs/RELEASE.md.
-    # GHSA-fjr4-x663-mwxc, GHSA-6p8h-3wgx-97gf, GHSA-r9mr-m37c-5fr3 (fixed 3.1.54)
-    # and GHSA-94p4-4cq8-9g67 (fixed 3.1.55).
-    # >=3.1.58 fixes GHSA-9rj7-rf2p-w77r, GHSA-4gmw-gg2m-w46p,
-    # GHSA-hh9p-6wh2-4mfc, GHSA-wvpp-8hx9-p66j and GHSA-jm78-9fvv-mhgr.
-    # >=3.1.60 fixes PYSEC-2026-3982, PYSEC-2026-3983 and PYSEC-2026-3984.
-    "gitpython>=3.2.1",
-    "pillow>=13.0.0",
     "pyasn1>=0.6.5",
     "setuptools>=84.1.0",
 ]
