@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.1] - 2026-12-29
+
+### Added
+
+- Admins choose who can use the language model, under **Settings → LLM providers** or
+  with `ohm llm access`: nobody, signed-in members (the default), or everyone. With
+  everyone, visitors who are not signed in share a daily limit, 20 runs unless you
+  change it. The Generate page says before a run whether the language model will be
+  used and why not, and offers another run with it afterwards.
+
+### Changed
+
+- The sign-up, sign-in and recovery forms explain themselves. Username and
+  password rules are shown before you type, each error appears beside its field and
+  says what to do next, and what you typed is kept. Passwords can be shown.
+  **Forgot your password?** is on the sign-in page, and the recovery page says
+  where your code came from and what to do without one. After signing up you carry
+  on to where you were going, or choose what to do first. If your session ends
+  while you are filling in a form, you can sign in again without leaving the page.
+- `GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM` is now a limit on who can use the language
+  model, not the setting itself. `true` rules out opening it to everyone, `false`
+  starts a node there, and unset (the default) leaves the choice to the admin. A node
+  that never set it still keeps the language model for signed-in members.
+  **Upgrading:** update the API and the worker together.
+
+### Fixed
+
+- Every page that needs an account now says so, and leads to sign-up or sign-in
+  instead of asking for an API key. **New design**, **New facility** and
+  **Register asset** open the form, which says what it needs before you fill it
+  in. After signing up or signing in you return to the page you came from. The
+  header has **Sign in** and **Create account**. Signed out, signed in without
+  permission, and an ended session each get their own message. On Generate you can
+  now sign in, not only sign up, without losing your work. A node closed to
+  sign-ups names its operator and no longer promises an account the operator
+  cannot create. Signing in again after a session ended now works the first time; before, the
+  page signed you straight back out without saying so.
+- Drawing a box on the map no longer scrolls the page when the drag nears the bottom
+  of the window.
+- Who may sign up is now stored with the node's records instead of on the server's own
+  disk, so replacing the server no longer resets it. An existing choice is moved
+  across on the first start. If it cannot be read, sign-ups are refused rather than
+  opened. The Azure files give the node's identity keys a lasting file share, and any
+  node logs an error at startup when its members' identities are missing.
+
 ## [0.18.0] - 2026-12-28
 
 ### Added

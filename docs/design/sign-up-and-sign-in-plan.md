@@ -266,7 +266,7 @@ code cannot get back in. Slice 2 says so plainly.
 |---|---|
 | Count how often the sign-up page is opened? | Yes, as a daily total only |
 | Who sees the numbers? | Admins and coordinators |
-| How to release? | Slices 1 and 2 as 0.18.1. Slices 3 to 6 in 0.19.0 |
+| How to release? | Slices 1 to 3 as 0.18.1. Slices 4 to 6 in 0.19.0 |
 | Who can use the language model? | An admin setting: off, signed-in members, or everyone |
 | Its default, and the limit under **Everyone** | Signed-in members. 20 signed-out runs a day across the node |
 | What makes someone an admin? (step 3) | A role on their account. They sign in as usual and re-enter their password for admin work. The master key is for setup and emergencies |
