@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.2] - 2026-12-29
+
+### Fixed
+
+- Members' identity keys now survive replacing the server. They are stored with the
+  node's records, encrypted with `OHM_ENCRYPTION_SALT` and `OHM_ENCRYPTION_PASSWORD`,
+  instead of on the server's own disk, where a hosted node lost them at each deploy.
+  Existing keys are copied across at the first start, and the originals are kept. A
+  member whose key was already lost gets a new identity the next time they sign in or
+  recover their account; their records stay theirs, but roles must be given again.
+  **Upgrading:** back those two values up, because the keys can't be read without them.
+  On a cloud node with no lasting disk, copy `/app/storage/federation` out first.
+- Recovering an account works when the node has lost its identity key. It used to
+  change the password, use up the recovery code, and then show an error.
+- Rotating an identity takes effect every time. About half the time, the node went on
+  using the old one.
+
 ## [0.18.1] - 2026-12-29
 
 ### Added
