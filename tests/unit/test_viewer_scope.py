@@ -64,7 +64,8 @@ def test_visibility_decision_matrix(level, scope, expected):
     assert visible_to(level, scope, ADA_DID, ADA_ACCOUNT) is expected
 
 
-def test_a_resolved_user_is_a_member_and_dev_local_is_not(tmp_path, monkeypatch):
+@pytest.mark.asyncio
+async def test_a_resolved_user_is_a_member_and_dev_local_is_not(tmp_path, monkeypatch):
     """`members` means signed in to this node (#574).
 
     Dev-local is an identity for owning what you wrote without a key, not a
@@ -72,8 +73,8 @@ def test_a_resolved_user_is_a_member_and_dev_local_is_not(tmp_path, monkeypatch)
     """
     monkeypatch.setattr("src.config.settings.ENVIRONMENT", "development")
     svc = _service_with_identities(tmp_path)
-    assert svc.viewer_scope(_user(BOB_ACCOUNT, BOB_DID, ["read"])).authenticated
-    assert not svc.viewer_scope(None).authenticated
+    assert (await svc.viewer_scope(_user(BOB_ACCOUNT, BOB_DID, ["read"]))).authenticated
+    assert not (await svc.viewer_scope(None)).authenticated
 
 
 def test_account_fallback_covers_records_and_keys_that_have_no_did():
@@ -129,18 +130,22 @@ def _user(account_id: str, did, permissions) -> AuthenticatedUser:
     )
 
 
-def test_admin_scope_is_identical_to_an_ordinary_users(tmp_path):
+@pytest.mark.asyncio
+async def test_admin_scope_is_identical_to_an_ordinary_users(tmp_path):
     """`admin` must buy nothing here — that is the whole boundary (ADR §9)."""
     svc = _service_with_identities(tmp_path)
 
-    ordinary = svc.viewer_scope(_user(ADA_ACCOUNT, ADA_DID, ["read", "write"]))
-    admin = svc.viewer_scope(_user(ADA_ACCOUNT, ADA_DID, ["read", "write", "admin"]))
+    ordinary = await svc.viewer_scope(_user(ADA_ACCOUNT, ADA_DID, ["read", "write"]))
+    admin = await svc.viewer_scope(
+        _user(ADA_ACCOUNT, ADA_DID, ["read", "write", "admin"])
+    )
 
     assert admin == ordinary
     assert visible_to(VisibilityLevel.PRIVATE, admin, BOB_DID, BOB_ACCOUNT) is False
 
 
-def test_anonymous_user_resolves_to_the_empty_scope(tmp_path, monkeypatch):
+@pytest.mark.asyncio
+async def test_anonymous_user_resolves_to_the_empty_scope(tmp_path, monkeypatch):
     """In production. Outside it, an anonymous caller is `dev-local` instead.
 
     Pinned to production explicitly rather than relying on the default
@@ -149,15 +154,22 @@ def test_anonymous_user_resolves_to_the_empty_scope(tmp_path, monkeypatch):
     whichever it got.
     """
     monkeypatch.setattr("src.config.settings.ENVIRONMENT", "production")
-    assert _service_with_identities(tmp_path).viewer_scope(None) == ANONYMOUS_SCOPE
+    assert (
+        await _service_with_identities(tmp_path).viewer_scope(None) == ANONYMOUS_SCOPE
+    )
 
 
-def test_anonymous_user_resolves_to_dev_local_outside_production(tmp_path, monkeypatch):
+@pytest.mark.asyncio
+async def test_anonymous_user_resolves_to_dev_local_outside_production(
+    tmp_path, monkeypatch
+):
     """The other half, so the relaxation cannot be removed without a failure."""
     from src.core.models.visibility import DEV_LOCAL_SCOPE
 
     monkeypatch.setattr("src.config.settings.ENVIRONMENT", "development")
-    assert _service_with_identities(tmp_path).viewer_scope(None) == DEV_LOCAL_SCOPE
+    assert (
+        await _service_with_identities(tmp_path).viewer_scope(None) == DEV_LOCAL_SCOPE
+    )
 
 
 @pytest.mark.asyncio
@@ -169,7 +181,7 @@ async def test_rotation_does_not_hide_your_own_records_from_you(tmp_path):
     rotated = await svc.rotate_identity(original.did)
     assert rotated.did != original.did
 
-    scope = svc.viewer_scope(_user(str(account), rotated.did, ["read", "write"]))
+    scope = await svc.viewer_scope(_user(str(account), rotated.did, ["read", "write"]))
 
     # The record was stamped with the DID that has since been rotated away.
     assert visible_to(VisibilityLevel.PRIVATE, scope, original.did, None) is True
@@ -177,10 +189,11 @@ async def test_rotation_does_not_hide_your_own_records_from_you(tmp_path):
     assert visible_to(VisibilityLevel.PRIVATE, scope, BOB_DID, None) is False
 
 
-def test_env_key_without_a_did_still_owns_what_it_created(tmp_path):
+@pytest.mark.asyncio
+async def test_env_key_without_a_did_still_owns_what_it_created(tmp_path):
     """Env-configured keys carry no subject DID; account attribution is the fallback."""
     svc = _service_with_identities(tmp_path)
-    scope = svc.viewer_scope(_user(ADA_ACCOUNT, None, ["read", "write", "admin"]))
+    scope = await svc.viewer_scope(_user(ADA_ACCOUNT, None, ["read", "write", "admin"]))
 
     assert scope.dids == frozenset()
     assert visible_to(VisibilityLevel.PRIVATE, scope, None, ADA_ACCOUNT) is True

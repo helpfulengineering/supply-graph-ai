@@ -268,12 +268,13 @@ else
     fail "an identity can be minted (HTTP 201)" "POST /v1/api/identity/register -> HTTP ${reg_code}: $(printf '%s' "$reg" | sed '$d' | head -c 200)"
 fi
 
-if [ -n "$DID" ] && in_data "test -f '/d/federation/identities/${DID}.json'" >/dev/null 2>&1; then
-    pass "its key is on the mounted data directory"
+KEY_FILE="objects/identity/keys/${DID:-<did>}.json"
+if [ -n "$DID" ] && in_data "grep -q private_key_encrypted '/d/${KEY_FILE}' && ! grep -q private_key_hex '/d/${KEY_FILE}'" >/dev/null 2>&1; then
+    pass "its key is on the mounted data directory, encrypted"
 else
-    fail "its key is on the mounted data directory" \
-        "expected <data dir>/federation/identities/${DID:-<did>}.json" \
-        "left at its default the key store writes under a home the image does not create"
+    fail "its key is on the mounted data directory, encrypted" \
+        "expected <data dir>/${KEY_FILE} with an encrypted private key" \
+        "a node with no OHM_ENCRYPTION_* secret writes it unencrypted under federation/identities"
 fi
 
 # 9. Durability: recreate the API container with the same mount, as an operator

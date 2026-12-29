@@ -20,6 +20,10 @@ AUTH_ACCOUNTS_PREFIX = "auth/accounts"
 AUTH_INVITES_PREFIX = "auth/invites"
 AUTH_INVITE_INDEX_PREFIX = "auth/invite-index"
 IDENTITY_GRANTS_PREFIX = "identity/grants"
+# Members' identities; the private key inside each is encrypted
+IDENTITY_KEYS_PREFIX = "identity/keys"
+# account_id -> did, so each request resolves its caller in one lookup
+IDENTITY_BY_ACCOUNT_PREFIX = "identity/by-account"
 PROVENANCE_PREFIX = "provenance"
 VISIBILITY_PREFIX = "visibility"
 # How a manifest was generated, beside the design and out of its content hash.

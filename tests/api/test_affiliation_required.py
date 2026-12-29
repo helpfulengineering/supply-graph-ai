@@ -290,7 +290,7 @@ async def test_the_organisation_key_does_not_sign(tmp_path):
 
     service = _auth(tmp_path)
     space = await service.create_identity(uuid4(), IdentityKind.SPACE, "FabLab")
-    signed = service.sign_provenance_if_possible(
+    signed = await service.sign_provenance_if_possible(
         RecordProvenance(on_behalf_of=space.did)
     )
     assert signed.signed_by != space.did

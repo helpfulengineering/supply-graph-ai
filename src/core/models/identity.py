@@ -44,7 +44,7 @@ class IdentityLink(BaseModel):
 
 
 class Identity(BaseModel):
-    """The public record for a DID (private key lives in the node-local store)."""
+    """The public record for a DID (the private key is stored apart from it)."""
 
     did: str  # did:key:z... (Ed25519)
     kind: IdentityKind

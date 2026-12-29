@@ -106,7 +106,7 @@ async def _signing_identity(
             detail="Only that organisation's admin can publish its list.",
         )
     key = (
-        auth._identity_store.load_signing_key(requested)
+        await auth._identity_store.load_signing_key(requested)
         if auth._identity_store is not None
         else None
     )

@@ -33,11 +33,11 @@ and a published OHM container image.
 |-------|------|
 | Resource group | Isolates the environment so you can tear it down cleanly |
 | Storage account + container | Where designs, facilities, and packages live |
-| File share | Where the node's identity keys live, and the ones it holds for its members |
+| File share | Where the node's own identity lives |
 | Container Apps environment | Runs the API (and optional worker) |
 | API Container App | The OHM service, with a random admin `API_KEYS` value |
 | Redis + worker *(optional)* | Celery broker and background worker for async generate-from-url |
-| Encryption secrets *(production)* | `OHM_ENCRYPTION_SALT` / `OHM_ENCRYPTION_PASSWORD` so admins can store LLM keys in Settings |
+| Encryption secrets *(production)* | `OHM_ENCRYPTION_SALT` / `OHM_ENCRYPTION_PASSWORD` to encrypt members' signing keys and the LLM keys admins store in Settings |
 
 ## Prerequisites
 
@@ -103,26 +103,33 @@ cp deploy/terraform/azure/environments/federation-ephemeral.tfvars.example \
 `./deploy/terraform/azure/scripts/down.sh` when finished — destroy removes the
 resource group; leftover cost should be ~zero after that completes.
 
-Each node's identity keys are on a file share in its own storage account, so they
-survive a new revision. `down.sh` deletes the resource group, share included:
-**destroy loses them.**
+Each node's own identity is on a file share in its storage account, and its members'
+keys are with its records, so both survive a new revision. `down.sh` deletes the
+resource group with all of it: **destroy loses them.**
 
 ## Identity keys
 
-The API mounts the share at `/app/storage/federation`. The keys are not in the
-blob container with the records on purpose: a copy of the records should not be a
-copy of everyone's signing keys.
+Members' signing keys are in the blob container with the records, encrypted with
+`OHM_ENCRYPTION_SALT` and `OHM_ENCRYPTION_PASSWORD`. A copy of the records alone
+can't be used to sign as anyone. **Back those two values up separately**: without
+them the keys can't be read
+([what happens then](upgrades-and-backups.md#members-signing-keys)).
 
-!!! warning "Updating a node made before this share existed"
+The node's own identity, used for federation, is not encrypted. It is on the file
+share, which the API mounts at `/app/storage/federation`.
 
-    Its keys are on the container's own disk, and applying this version replaces
-    that container. **Copy `/app/storage/federation` out of the running container
-    first**, then put its contents in the `ohm-identities` share. If you do not,
-    the node starts with a new identity, and people who already had accounts can
-    sign in but not sign as themselves.
+!!! warning "Updating a node made before 0.18.2"
+
+    Its keys may be only on the container's own disk, and updating replaces that
+    container. In the Azure portal, open the container app, then **Monitoring →
+    Console**, and run `ls /app/storage/federation`. If it lists `identity.json` or
+    `identities`, **copy them out first**, then put them in the `ohm-identities`
+    share. The node reads members' keys from there at its next start. If you do not,
+    the node starts with a new identity, and each member gets a new one at their next
+    sign-in.
 
 To check a node, look at its log just after it starts. If its members' keys are
-missing, it logs `… member(s) have no identity on this server`.
+missing, it logs `… member(s) have no identity on this node`.
 
 ## After the first apply
 

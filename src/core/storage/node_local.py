@@ -2,9 +2,9 @@
 
 A node holds three kinds of thing that must never be content in its object store:
 
-- **Identity keys** and the node's own identity, under `OHM_FEDERATION_DATA_DIR`.
-  The identity model documents them as "node-local, never in the object store and
-  never federated": they are plaintext private signing keys.
+- **Plaintext private signing keys**, under `OHM_FEDERATION_DATA_DIR`: the node's
+  own identity, and members' keys on a node with no encryption secret. Members'
+  keys enter the object store only encrypted (see `identity_key_store`).
 - **The saved storage configuration**, whose credentials are for the *next*
   backend and would be orphaned the moment the switch took effect.
 - **The API liveness marker** (#544), a heartbeat file beside the saved

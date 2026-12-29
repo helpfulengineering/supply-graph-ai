@@ -58,8 +58,10 @@ async def test_mint_identity_binds_account(service):
     account_id = uuid4()
     identity = await service.create_identity(account_id, IdentityKind.PERSON, "Ada")
     assert identity.account_id == str(account_id)
-    assert service.get_identity(identity.did).did == identity.did
-    assert service._identity_store.find_primary_did(str(account_id)) == identity.did
+    assert (await service.get_identity(identity.did)).did == identity.did
+    assert (
+        await service._identity_store.find_primary_did(str(account_id)) == identity.did
+    )
 
 
 @pytest.mark.asyncio

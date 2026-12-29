@@ -347,7 +347,8 @@ async def test_whoami_names_a_coordinator_without_making_them_admin(
     assert "admin" not in body["capabilities"]
 
 
-def test_a_coordinator_sees_the_same_records_as_a_member(service):
+@pytest.mark.asyncio
+async def test_a_coordinator_sees_the_same_records_as_a_member(service):
     account_id = uuid4()
     member = AuthenticatedUser(
         key_id=uuid4(),
@@ -360,4 +361,4 @@ def test_a_coordinator_sees_the_same_records_as_a_member(service):
         update={"permissions": ["read", "write", "coordinate"]}
     )
 
-    assert service.viewer_scope(member) == service.viewer_scope(coordinator)
+    assert await service.viewer_scope(member) == await service.viewer_scope(coordinator)

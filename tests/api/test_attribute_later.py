@@ -44,7 +44,7 @@ async def test_an_owner_attributes_an_existing_design_without_changing_its_hash(
         manifest,
         created_by=ada.account_id,
         created_by_did=ada.did,
-        provenance=service.sign_provenance_if_possible(
+        provenance=await service.sign_provenance_if_possible(
             RecordProvenance(
                 authored_by=[Credit(subject_did=ada.did, role="author")],
                 published_by=ada.did,
@@ -87,7 +87,7 @@ async def test_an_owner_without_the_affiliation_is_refused(tmp_path, monkeypatch
         manifest,
         created_by=ada.account_id,
         created_by_did=ada.did,
-        provenance=service.sign_provenance_if_possible(
+        provenance=await service.sign_provenance_if_possible(
             RecordProvenance(
                 authored_by=[Credit(subject_did=ada.did, role="author")],
                 published_by=ada.did,
@@ -162,7 +162,7 @@ async def test_the_owner_can_remove_an_attribution(tmp_path, monkeypatch):
         manifest,
         created_by=ada.account_id,
         created_by_did=ada.did,
-        provenance=service.sign_provenance_if_possible(
+        provenance=await service.sign_provenance_if_possible(
             RecordProvenance(
                 authored_by=[Credit(subject_did=ada.did, role="author")],
                 published_by=ada.did,
@@ -214,7 +214,7 @@ async def test_an_owner_attributes_an_existing_facility_without_changing_its_has
         dict(FACILITY),
         created_by=ada.account_id,
         created_by_did=ada.did,
-        provenance=service.sign_provenance_if_possible(
+        provenance=await service.sign_provenance_if_possible(
             RecordProvenance(
                 authored_by=[Credit(subject_did=ada.did, role="author")],
                 published_by=ada.did,

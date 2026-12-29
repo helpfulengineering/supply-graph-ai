@@ -112,7 +112,7 @@ async def test_followed_peer_grant_is_trusted(service, tmp_path, monkeypatch):
     # grant that arrived from that peer). Trust comes from the follow list.
     from src.core.models.identity import Identity
 
-    service._identity_store.save(
+    await service._identity_store.save(
         peer,
         Identity(did=peer.did, kind=IdentityKind.PERSON, display_name="Peer"),
     )

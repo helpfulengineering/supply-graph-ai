@@ -6,15 +6,22 @@ what would make one node structurally special rather than merely well-known
 floor, the mode gate, and that one call produces all three planes.
 """
 
+from uuid import uuid4
+
 import pytest
 from fastapi import HTTPException
 
+from src.config.llm_config import CredentialManager
 from src.config.security_policy import SecurityMode, get_security_policy
 from src.core.federation.identity import generate_identity
+from src.core.models.provenance import RecordProvenance
 from src.core.services.auth_service import AuthenticationService
 from src.core.storage.account_storage import AccountStorage
 from src.core.storage.auth_storage import AuthStorage
-from src.core.storage.identity_key_store import IdentityKeyStore
+from src.core.storage.identity_key_store import (
+    EncryptedIdentityStore,
+    IdentityKeyStore,
+)
 
 
 class _InMemoryManager:
@@ -27,7 +34,10 @@ class _InMemoryManager:
     async def get_object(self, key):
         if key not in self._objects:
             raise FileNotFoundError(key)
-        return self._objects[key]
+        try:
+            return self._objects[key]
+        except KeyError:
+            raise FileNotFoundError(key) from None  # as every real provider does
 
     async def delete_object(self, key):
         self._objects.pop(key, None)
@@ -70,7 +80,8 @@ async def test_registration_mints_account_identity_and_key(service):
     accounts = await service.list_accounts()
     assert [a.id for a in accounts] == [result.account_id]
     assert (
-        service._identity_store.find_primary_did(str(result.account_id)) == result.did
+        await service._identity_store.find_primary_did(str(result.account_id))
+        == result.did
     )
 
 
@@ -622,3 +633,100 @@ async def test_a_replaced_server_reports_members_without_identities(
     assert await service.warn_of_lost_identities() == 1
     assert "1 member(s) have no identity" in caplog.text
     assert "ada" not in caplog.text.split("member(s)")[1].lower()
+
+
+@pytest.mark.asyncio
+async def test_a_member_who_lost_their_identity_gets_one_at_sign_in(service, tmp_path):
+    joined = await service.register_member("ada", "correct horse", "Ada", https=True)
+    first = joined[0]
+    service._identity_store = IdentityKeyStore(tmp_path / "replaced")
+
+    user, _token, _csrf = await service.login("ada", "correct horse", https=True)
+    assert user.subject_did and user.subject_did != first.did
+    assert await service.warn_of_lost_identities() == 0
+    # Once: signing in again keeps it.
+    again, _token, _csrf = await service.login("ada", "correct horse", https=True)
+    assert again.subject_did == user.subject_did
+
+
+@pytest.mark.asyncio
+async def test_recovery_works_when_the_identity_is_lost(service, tmp_path):
+    """It used to change the password, spend the code, and then fail."""
+    body, _token, _csrf = await service.register_member(
+        "ada", "correct horse", "Ada", https=True
+    )
+    service._identity_store = IdentityKeyStore(tmp_path / "replaced")
+    recovered, _token, _csrf = await service.recover_password(
+        body.recovery_code, "brand new horse", https=True
+    )
+    assert recovered.did and recovered.recovery_code
+
+    service._identity_store = IdentityKeyStore(tmp_path / "replaced-again")
+    by_command_line = await service.redeem_recovery_code(recovered.recovery_code)
+    assert by_command_line.did and by_command_line.key.token
+
+
+@pytest.mark.asyncio
+async def test_a_failed_recovery_does_not_spend_the_code(service, tmp_path):
+    body, _token, _csrf = await service.register_member(
+        "ada", "correct horse", "Ada", https=True
+    )
+    working = service._identity_store
+    service._identity_store = EncryptedIdentityStore(_FakeStorageService(), None)
+    with pytest.raises(HTTPException) as refused:
+        await service.recover_password(
+            body.recovery_code, "brand new horse", https=True
+        )
+    assert refused.value.status_code == 503
+
+    service._identity_store = working
+    await service.login("ada", "correct horse", https=True)
+    await service.recover_password(body.recovery_code, "brand new horse", https=True)
+
+
+@pytest.mark.asyncio
+async def test_sign_up_is_refused_whole_when_keys_cannot_be_saved(service):
+    service._identity_store = EncryptedIdentityStore(_FakeStorageService(), None)
+    with pytest.raises(HTTPException) as refused:
+        await service.register_member("ada", "correct horse", "Ada", https=True)
+    assert refused.value.status_code == 503
+    with pytest.raises(HTTPException):
+        await service.register("Ada")
+    assert await service.list_accounts() == []
+
+
+@pytest.mark.asyncio
+async def test_sign_in_survives_an_identity_store_that_cannot_save(service, tmp_path):
+    await service.register_member("ada", "correct horse", "Ada", https=True)
+
+    class _Broken(IdentityKeyStore):
+        async def save(self, signing_key, identity):
+            raise OSError("disk full")
+
+    service._identity_store = _Broken(tmp_path / "broken")
+    user, token, _csrf = await service.login("ada", "correct horse", https=True)
+    assert token and user.subject_did is None
+
+
+@pytest.mark.asyncio
+async def test_new_work_is_saved_unsigned_while_a_key_cannot_be_read(
+    service, monkeypatch, caplog
+):
+    """Losing the secret must not stop people publishing, or pass unnoticed."""
+    monkeypatch.setenv("OHM_ENCRYPTION_SALT", "a-salt")
+    monkeypatch.setenv("OHM_ENCRYPTION_PASSWORD", "a-password")
+    storage = _FakeStorageService()
+    service._identity_store = EncryptedIdentityStore(storage, CredentialManager())
+    ada = await service.create_identity(uuid4(), display_name="Ada")
+
+    signed = await service.sign_provenance_if_possible(
+        RecordProvenance(published_by=ada.did)
+    )
+    assert signed.signed_by == ada.did and signed.signature
+
+    service._identity_store = EncryptedIdentityStore(storage, None)
+    unsigned = await service.sign_provenance_if_possible(
+        RecordProvenance(published_by=ada.did)
+    )
+    assert not unsigned.signature
+    assert "Saved without a signature" in caplog.text

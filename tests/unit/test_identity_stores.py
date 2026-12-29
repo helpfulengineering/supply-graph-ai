@@ -38,7 +38,8 @@ class _FakeStorageService:
 # --- IdentityKeyStore (node-local filesystem) --------------------------------
 
 
-def test_identity_key_store_round_trip(tmp_path):
+@pytest.mark.asyncio
+async def test_identity_key_store_round_trip(tmp_path):
     store = IdentityKeyStore(tmp_path)
     key = generate_identity("Ada")
     identity = Identity(
@@ -47,35 +48,39 @@ def test_identity_key_store_round_trip(tmp_path):
         display_name="Ada",
         account_id="acct-1",
     )
-    store.save(key, identity)
+    await store.save(key, identity)
 
-    loaded_key = store.load_signing_key(key.did)
+    loaded_key = await store.load_signing_key(key.did)
     assert loaded_key is not None and loaded_key.did == key.did
 
-    loaded_identity = store.load_identity(key.did)
+    loaded_identity = await store.load_identity(key.did)
     assert loaded_identity is not None
     assert loaded_identity.kind is IdentityKind.PERSON
     assert loaded_identity.account_id == "acct-1"
 
-    assert store.find_primary_did("acct-1") == key.did
-    assert [i.did for i in store.list_identities()] == [key.did]
+    assert await store.find_primary_did("acct-1") == key.did
+    assert [i.did for i in await store.list_identities()] == [key.did]
 
 
-def test_identity_key_store_writes_only_to_filesystem(tmp_path):
+@pytest.mark.asyncio
+async def test_identity_key_store_writes_only_to_filesystem(tmp_path):
     # The private key must never touch the object store; it lives under
     # <data_dir>/identities/. Assert the file exists on disk.
     store = IdentityKeyStore(tmp_path)
     key = generate_identity("Node")
-    store.save(key, Identity(did=key.did, kind=IdentityKind.PERSON, display_name="N"))
+    await store.save(
+        key, Identity(did=key.did, kind=IdentityKind.PERSON, display_name="N")
+    )
     files = list((tmp_path / "identities").glob("*.json"))
     assert len(files) == 1
     assert "private_key_hex" in files[0].read_text("utf-8")
 
 
-def test_identity_key_store_missing_returns_none(tmp_path):
+@pytest.mark.asyncio
+async def test_identity_key_store_missing_returns_none(tmp_path):
     store = IdentityKeyStore(tmp_path)
-    assert store.load_signing_key("did:key:zMissing") is None
-    assert store.load_identity("did:key:zMissing") is None
+    assert await store.load_signing_key("did:key:zMissing") is None
+    assert await store.load_identity("did:key:zMissing") is None
 
 
 # --- GrantStore (object store + subject index) -------------------------------
