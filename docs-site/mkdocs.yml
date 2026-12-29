@@ -119,6 +119,7 @@ nav:
       - Workshops:
           - Find your workshop: guides/find-your-space.md
           - List or enrich your facility: guides/list-or-enrich-your-facility.md
+          - Register your machines: guides/register-your-machines.md
           - Publish to Maps of Making: guides/publish-to-maps-of-making.md
       - Organisations and collections:
           - Publish for an organisation: guides/publish-for-an-organisation.md
@@ -150,6 +151,7 @@ nav:
       - build-on-ohm/index.md
       - Use the OHM API: guides/use-the-api.md
       - Using the ohm CLI: guides/use-the-cli.md
+      - Build a machine importer: guides/build-a-machine-importer.md
   - Learn:
       - About:
           - What is OHM?: about/what-is-ohm.md

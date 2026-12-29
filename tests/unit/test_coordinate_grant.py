@@ -228,6 +228,10 @@ async def test_a_facility_reaches_the_inventory_as_name_processes_and_visibility
                 "id": facility_id,
                 "name": "Ada's printer",
                 "manufacturing_processes": ["3D Printing"],
+                "equipment": [
+                    {"manufacturing_process": "Laser cutting"},
+                    {"manufacturing_process": "CNC milling", "status": "broken"},
+                ],
                 "description": "in the spare room",
                 "ohm_created_by": account_id,
             }
@@ -244,7 +248,7 @@ async def test_a_facility_reaches_the_inventory_as_name_processes_and_visibility
         {
             "created_by_account": account_id,
             "name": "Ada's printer",
-            "processes": ["3D Printing"],
+            "processes": ["3d_printing", "laser_cutting"],
             "visibility": "followers",
         }
     ]

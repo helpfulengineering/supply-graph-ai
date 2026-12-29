@@ -1,7 +1,7 @@
 /**
  * Which family of making a process belongs to — the thing its glyph is coloured by.
  *
- * Six names for 51 taxonomy ids, because a categorical scale is only readable
+ * Six names for the whole taxonomy, because a categorical scale is only readable
  * while its stops are few. They are the taxonomy's own sections
  * (`src/config/taxonomy/processes.yaml`) with two folded in: assembly sits
  * under joining, heat treatment under finishing. Both folds are of a kind —
@@ -27,6 +27,7 @@ export type ProcessFamily =
 const BY_ID: Record<string, ProcessFamily> = {
   "3d_printing": "additive",
   "3d_printing_fdm": "additive",
+  "3d_printing_resin": "additive",
   "3d_printing_sla": "additive",
   "3d_printing_sls": "additive",
   "3d_printing_dlp": "additive",
@@ -45,6 +46,12 @@ const BY_ID: Record<string, ProcessFamily> = {
   drilling: "subtractive",
   deburring: "subtractive",
 
+  carpentry: "subtractive",
+  carpentry_inlay: "subtractive",
+  carpentry_wood_turning: "subtractive",
+  carpentry_wood_carving: "subtractive",
+
+  carpentry_joinery: "joining",
   welding: "joining",
   tig_welding: "joining",
   mig_welding: "joining",
@@ -64,6 +71,7 @@ const BY_ID: Record<string, ProcessFamily> = {
   forging: "forming",
   bending: "forming",
 
+  carpentry_wood_finishing: "finishing",
   grinding: "finishing",
   polishing: "finishing",
   sanding: "finishing",

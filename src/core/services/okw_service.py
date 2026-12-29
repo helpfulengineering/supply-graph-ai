@@ -1,8 +1,10 @@
+import asyncio
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 from uuid import UUID, uuid5, NAMESPACE_URL
+from weakref import WeakValueDictionary
 
 from ..domains.cooking.models import KitchenCapability
 from ..models.okw import FacilityStatus, Location, ManufacturingFacility
@@ -16,8 +18,11 @@ from ..models.disclosure import (
     DisclosureProfile,
     default_disclosure_profile,
     groups_for_audience,
+    inventory_level,
     project_facility,
+    visible_equipment,
 )
+from ..models.supply_trees import SupplyTreeSolution
 from ..models.visibility import (
     DEFAULT_VISIBILITY,
     LEGACY_VISIBILITY,
@@ -29,15 +34,31 @@ from ..storage.disclosure_store import DisclosureStore
 from ..storage.provenance_store import ProvenanceStore
 from ..storage.visibility_store import VisibilityStore
 from ..storage.smart_discovery import SmartFileDiscovery
-from ..taxonomy import canonical_processes
+from ..matching.facility_offer import effective_processes
 from ..utils.country_names import countries_match, display_country_name
 from ..utils.logging import get_logger
 from ..validation.error_codes import VALIDATION_ERROR_CODE, VALIDATION_WARNING_CODE
 from ..validation.uuid_validator import UUIDValidator
 from .base import BaseService, ServiceConfig
+from .machine_registry import expect_revision
 from .storage_service import StorageService
 
 logger = get_logger(__name__)
+
+_facility_locks: "WeakValueDictionary[Tuple[int, UUID], asyncio.Lock]" = (
+    WeakValueDictionary()
+)
+
+
+def _facility_lock(facility_id: UUID) -> asyncio.Lock:
+    """Serialises edits of one facility within this process.
+
+    Held weakly, so a lock is gone once nobody uses it and cannot outlive the event
+    loop it belongs to. Two workers can still collide; ``expected_revision`` narrows
+    that, and docs/architecture/machine-registry-adr.md accepts the rest.
+    """
+    key = (id(asyncio.get_running_loop()), facility_id)
+    return _facility_locks.setdefault(key, asyncio.Lock())
 
 
 # --- Unified network-space projection + filtering (for GET /api/okw/spaces) ----
@@ -92,13 +113,17 @@ def _local_facility_to_space(
         "status": _normalize_status(
             f.facility_status.value if getattr(f, "facility_status", None) else None
         ),
-        "processes": canonical_processes(f.manufacturing_processes),
+        "processes": effective_processes(f),
         "access_type": f.access_type.value if getattr(f, "access_type", None) else None,
         "url": getattr(owner, "website", None),
     }
 
 
-def _mom_stub_facility(s: Dict[str, Any]) -> ManufacturingFacility:
+class MomSpace(ManufacturingFacility):
+    """A Maps of Making space to match against. Not a record on this node."""
+
+
+def _mom_stub_facility(s: Dict[str, Any]) -> MomSpace:
     """Build a matchable ManufacturingFacility stub from a cached MoM space.
 
     MoM spaces have no equipment detail, so matching against them is process-level
@@ -111,7 +136,7 @@ def _mom_stub_facility(s: Dict[str, Any]) -> ManufacturingFacility:
     ``get_network_match_facilities``).
     """
     mom_iri = str(s["space"])
-    return ManufacturingFacility(
+    return MomSpace(
         id=uuid5(NAMESPACE_URL, mom_iri),
         name=s["name"],
         location=Location(gps_coordinates=f"{s['lat']}, {s['lon']}"),
@@ -467,14 +492,37 @@ class OKWService(BaseService["OKWService"]):
         visibility = await self.get_visibility(facility.id)
         if visibility == VisibilityLevel.PRIVATE:
             return {}
-        audience = (
-            DisclosureAudience.PUBLIC
-            if visibility == VisibilityLevel.PUBLIC
-            else DisclosureAudience.FOLLOWERS
+        return project_facility(
+            facility, await self.get_disclosure(facility.id), visibility
         )
-        profile = await self.get_disclosure(facility.id)
-        groups = groups_for_audience(profile, audience)
-        return project_facility(facility.to_dict(), groups=groups)
+
+    async def visible_inventories(
+        self,
+        facilities: Iterable[ManufacturingFacility],
+        viewer: ViewerScope,
+        owned: Optional[Set[UUID]] = None,
+    ) -> Dict[UUID, Dict[str, Any]]:
+        """For each facility, the machine fields of a response to ``viewer``.
+
+        ``owned`` is what :meth:`list` collected, when the caller has just listed.
+        Without it, ownership costs a pass over the store.
+        """
+        if owned is None:
+            owned = set()
+            if viewer.account_id or viewer.dids:
+                await self.list(viewer=viewer, mine=True, owned=owned)
+        return {
+            facility.id: visible_equipment(
+                facility,
+                inventory_level(
+                    await self.get_disclosure(facility.id),
+                    await self.get_visibility(facility.id),
+                ),
+                viewer,
+                owned=facility.id in owned,
+            )
+            for facility in facilities
+        }
 
     async def preview_disclosure(
         self,
@@ -494,7 +542,7 @@ class OKWService(BaseService["OKWService"]):
         visibility = await self.get_visibility(facility_id)
         profile = await self.get_disclosure(facility_id)
         groups = groups_for_audience(profile, audience)
-        projected = project_facility(facility.to_dict(), groups=groups)
+        projected = project_facility(facility, profile, VisibilityLevel(audience.value))
         active = (
             visibility == VisibilityLevel.FOLLOWERS
             and audience == DisclosureAudience.FOLLOWERS
@@ -592,6 +640,7 @@ class OKWService(BaseService["OKWService"]):
         *,
         viewer: Optional[ViewerScope] = None,
         mine: bool = False,
+        owned: Optional[Set[UUID]] = None,
     ) -> Tuple[List[ManufacturingFacility], int]:
         """List manufacturing facilities found under the ``okw/`` prefix.
 
@@ -617,6 +666,9 @@ class OKWService(BaseService["OKWService"]):
                 against an inflated count.
             mine: Keep only facilities ``viewer`` created, whatever their
                 visibility (#576). Requires a viewer.
+            owned: Filled with the ids of every facility ``viewer`` created. The
+                attribution is only at hand here, so a caller that needs it
+                collects it now rather than reading the store again.
         """
         if mine and viewer is None:
             raise ValueError("mine=True needs a viewer to say whose records")
@@ -698,6 +750,12 @@ class OKWService(BaseService["OKWService"]):
         # Convert dict values to list and apply pagination
         unique_facilities = list(facilities_by_id.values())
         if viewer is not None:
+            if owned is not None:
+                owned.update(
+                    facility_id
+                    for facility_id, attribution in attribution_by_id.items()
+                    if viewer.owns(*attribution)
+                )
             unique_facilities = await self._visible_facilities(
                 unique_facilities, attribution_by_id, viewer, mine=mine
             )
@@ -770,13 +828,14 @@ class OKWService(BaseService["OKWService"]):
                         "utf-8"
                     )
                 )
+                if KitchenCapability.is_cooking_capability(raw):
+                    continue
+                record_id = raw.get("id")
+                if not record_id:
+                    continue
+                processes = effective_processes(ManufacturingFacility.from_dict(raw))
             except Exception as exc:
                 logger.warning(f"Inventory skipped unreadable {file_info.key}: {exc}")
-                continue
-            if KitchenCapability.is_cooking_capability(raw):
-                continue
-            record_id = raw.get("id")
-            if not record_id:
                 continue
             _did, account = record_attribution(raw)
             visibility = await self.get_visibility(record_id)
@@ -784,7 +843,7 @@ class OKWService(BaseService["OKWService"]):
                 {
                     "created_by_account": account,
                     "name": raw.get("name") or "",
-                    "processes": list(raw.get("manufacturing_processes") or []),
+                    "processes": processes,
                     "visibility": visibility.value,
                 }
             )
@@ -1145,8 +1204,70 @@ class OKWService(BaseService["OKWService"]):
         logger.info(f"Found {len(kitchens)} unique kitchen capabilities")
         return kitchens
 
+    async def owned_facility(
+        self, facility_id: UUID, viewer: ViewerScope
+    ) -> ManufacturingFacility:
+        """A facility ``viewer`` created.
+
+        Raises LookupError if ``viewer`` may not see it, so the answer does not
+        confirm that it exists, and PermissionError if someone else created it.
+        """
+        return (await self._load_owned(facility_id, viewer))[2]
+
+    async def _load_owned(
+        self, facility_id: UUID, viewer: ViewerScope
+    ) -> Tuple[str, Dict[str, Any], ManufacturingFacility]:
+        """Its storage key, the stored record, and the parsed facility."""
+        await self.ensure_initialized()
+        missing = LookupError(f"OKW facility with ID {facility_id} not found")
+        key = await self._find_key_for_id(facility_id)
+        if key is None:
+            raise missing
+        stored = json.loads(await self.storage.manager.get_object(key))
+        owner = record_attribution(stored)
+        if not viewer.owns(*owner):
+            if visible_to(await self.get_visibility(facility_id), viewer, *owner):
+                raise PermissionError(
+                    "Only the account that created this facility may change it"
+                )
+            raise missing
+        # Stored beside facilities, but parsing one as a facility loses its data.
+        if KitchenCapability.is_cooking_capability(stored):
+            raise missing
+        return key, stored, ManufacturingFacility.from_dict(stored)
+
+    async def edit(
+        self,
+        facility_id: UUID,
+        viewer: ViewerScope,
+        change: Callable[[ManufacturingFacility], ManufacturingFacility],
+    ) -> Tuple[ManufacturingFacility, ManufacturingFacility]:
+        """Apply ``change`` to a facility ``viewer`` created, and save it.
+
+        Returns the facility before and after. Nothing is saved if ``change``
+        raises. Raises as :meth:`owned_facility` does.
+        """
+        async with _facility_lock(facility_id):
+            key, stored, before = await self._load_owned(facility_id, viewer)
+            after = change(before)
+            await self._save(key, after, stored)
+            return before, after
+
+    async def _save(
+        self, key: str, facility: ManufacturingFacility, stored: Dict[str, Any]
+    ) -> None:
+        """Write a facility back. Its owner and other ohm_* stamps come from the
+        stored record, so no edit can reassign them."""
+        payload = apply_ohm_metadata(facility.to_dict(), stored)
+        text = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
+        await self.storage.manager.put_object(key, text.encode("utf-8"))
+        logger.info(f"Updated OKW facility at {key}")
+
     async def update(
-        self, facility_id: UUID, facility_data: Dict[str, Any]
+        self,
+        facility_id: UUID,
+        facility_data: Dict[str, Any],
+        expected_revision: Optional[str] = None,
     ) -> ManufacturingFacility:
         """Update a manufacturing facility in-place at its existing storage key.
 
@@ -1156,6 +1277,8 @@ class OKWService(BaseService["OKWService"]):
                 its stored value; an explicit ``None`` or ``[]`` clears it.
                 ``location`` and its ``address`` are merged the same way, so a
                 new city does not erase the coordinates.
+            expected_revision: Refuse with RevisionConflict unless the stored
+                facility has this revision.
 
         Returns:
             Parsed and persisted ``ManufacturingFacility`` instance.
@@ -1170,36 +1293,35 @@ class OKWService(BaseService["OKWService"]):
         if not self.storage or not self.storage.manager:
             return ManufacturingFacility.from_dict(facility_data)
 
-        # Discover the existing file so we overwrite at the same key,
-        # preserving any user-defined subdirectory organisation under okw/.
-        existing_key = await self._find_key_for_id(facility_id)
-        stored: Dict[str, Any] = {}
-        if existing_key is None:
-            existing_key = f"okw/{str(facility_id)}.json"
-            logger.warning(
-                f"OKW facility {facility_id} not found during update; "
-                f"writing to fallback key {existing_key}"
+        async with _facility_lock(facility_id):
+            # Discover the existing file so we overwrite at the same key,
+            # preserving any user-defined subdirectory organisation under okw/.
+            existing_key = await self._find_key_for_id(facility_id)
+            stored: Dict[str, Any] = {}
+            if existing_key is None:
+                existing_key = f"okw/{str(facility_id)}.json"
+                logger.warning(
+                    f"OKW facility {facility_id} not found during update; "
+                    f"writing to fallback key {existing_key}"
+                )
+            else:
+                stored = json.loads(await self.storage.manager.get_object(existing_key))
+                expect_revision(
+                    ManufacturingFacility.from_dict(stored), expected_revision
+                )
+
+            old = stored.get("location") or {}
+            new = facility_data.get("location") or {}
+            address = {**(old.get("address") or {}), **(new.get("address") or {})}
+            facility = ManufacturingFacility.from_dict(
+                {
+                    **stored,
+                    **facility_data,
+                    "location": {**old, **new, "address": address},
+                }
             )
-        else:
-            stored = json.loads(await self.storage.manager.get_object(existing_key))
-
-        old = stored.get("location") or {}
-        new = facility_data.get("location") or {}
-        address = {**(old.get("address") or {}), **(new.get("address") or {})}
-        facility = ManufacturingFacility.from_dict(
-            {**stored, **facility_data, "location": {**old, **new, "address": address}}
-        )
-
-        # The owner and other ohm_* stamps come from the stored record,
-        # never from the request, so an update cannot reassign them.
-        payload = apply_ohm_metadata(facility.to_dict(), stored)
-        facility_json = json.dumps(payload, indent=2, ensure_ascii=False, default=str)
-        await self.storage.manager.put_object(
-            existing_key, facility_json.encode("utf-8")
-        )
-        logger.info(f"Updated OKW facility at {existing_key}")
-
-        return facility
+            await self._save(existing_key, facility, stored)
+            return facility
 
     async def delete(self, facility_id: UUID) -> bool:
         """Delete a manufacturing facility by locating its actual storage key.
@@ -1453,6 +1575,23 @@ class OKWService(BaseService["OKWService"]):
         except Exception as e:
             logger.error(f"Failed to register domains for fallback mode: {e}")
             # Don't raise the exception - let the service continue without domains
+
+
+async def date_synced_machines(solutions: Iterable[SupplyTreeSolution]) -> None:
+    """Set ``status_as_of`` where a solution uses a synced facility's machines.
+
+    Only for facilities this node stores, not for ones a caller supplied.
+    """
+    trees = [t for s in solutions for t in s.all_trees if t.uses_machines]
+    if not trees:
+        return
+    okw_service = await OKWService.get_instance()
+    found = await asyncio.gather(
+        *(okw_service.get_provenance(UUID(tree.okw_reference)) for tree in trees)
+    )
+    for tree, provenance in zip(trees, found):
+        if provenance and provenance.synced_at:
+            tree.status_as_of = provenance.synced_at.date()
 
 
 async def resolve_match_facilities(

@@ -28,6 +28,7 @@ const taxonomySchema = z.looseObject({
       display_name: z.string(),
       parent: z.string().nullish(),
       children: z.array(z.string()),
+      size_check: z.enum(["box", "sheet", "turning", "none"]).optional(),
     }),
   ),
 });
@@ -47,6 +48,7 @@ export async function fetchProcessTaxonomy(): Promise<TaxonomyProcess[]> {
     display_name: p.display_name || p.canonical_id,
     parent: p.parent ?? null,
     children: p.children,
+    size_check: p.size_check,
   }));
 }
 

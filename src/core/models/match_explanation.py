@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional
+
+if TYPE_CHECKING:
+    from ..matching.machine_fit import MachineFit
 
 
 class MatchLayer(str, Enum):
@@ -45,6 +48,8 @@ class RequirementMatchDetail:
         None  # "process_requirements" | "manufacturing_processes" | "part"
     )
     requirement_part_name: Optional[str] = None  # part name when source is "part"
+    #: Set when the facility's machines were compared with the requirement.
+    machine_fit: Optional[MachineFit] = None
 
     def to_dict(self) -> Dict[str, Any]:
         out = {
@@ -58,6 +63,7 @@ class RequirementMatchDetail:
             "rule_id": self.rule_id,
             "explanation": self.explanation,
             "evidence": self.evidence,
+            "machine_fit": self.machine_fit.to_dict() if self.machine_fit else None,
         }
         if self.requirement_source is not None:
             out["requirement_source"] = self.requirement_source
@@ -79,6 +85,13 @@ class MatchExplanation:
     why_not_matched: str = ""
     matching_layers_used: List[str] = field(default_factory=list)
     missing_capabilities: List[str] = field(default_factory=list)
+
+    def hide_machines(self) -> None:
+        """Keep the verdicts, drop what identifies the machines behind them."""
+        for detail in self.requirement_matches:
+            if detail.machine_fit:
+                detail.machine_fit = detail.machine_fit.without_machine()
+                detail.explanation = detail.machine_fit.reason
 
     def to_dict(self) -> Dict[str, Any]:
         return {

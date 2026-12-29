@@ -20,10 +20,10 @@ import { LoadingState, ErrorState } from "../../components/ui/states";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/Badge";
 import type { OkwFacility } from "../../types/okw";
-import { humanizeProcess } from "./processDisplay";
 import { FacilityDesigns } from "./FacilityDesigns";
 import { AuthorshipPanel } from "../okh/AuthorshipPanel";
 import { SharingPanel } from "./SharingPanel";
+import { MachinesSummary } from "./MachinesSummary";
 import { CapabilitiesDisclosure } from "./CapabilitiesDisclosure";
 import { deleteConfirmMessage } from "./deleteConfirmMessage";
 import {
@@ -97,9 +97,11 @@ function ValidationPanel({ result }: { result: ValidationResult }) {
 function PostCreateBanner({
   onDismiss,
   editHref,
+  machinesHref,
 }: {
   onDismiss: () => void;
   editHref: string;
+  machinesHref: string;
 }) {
   return (
     <div
@@ -110,10 +112,14 @@ function PostCreateBanner({
         <div className="space-y-1">
           <p className="font-medium">Facility created</p>
           <p className="text-xs opacity-90">
-            Add equipment or hours when you are ready, or share with peers from
-            Sharing below. Visibility stays private until you change it.
+            Register your machines so designs match what they can make. Share
+            with peers from Sharing below. Visibility stays private until you
+            change it.
           </p>
           <div className="flex flex-wrap gap-3 pt-1">
+            <Link href={machinesHref} className="font-medium underline">
+              Register your machines
+            </Link>
             <Link href={editHref} className="font-medium underline">
               Edit facility
             </Link>
@@ -224,7 +230,6 @@ export function OkwDetailView({ id }: { id: string }) {
   }
 
   const location = locationLabel(f);
-  const equipment = f.equipment ?? [];
   const certifications = f.certifications ?? [];
   const editHref = `/facilities/${id}/edit`;
 
@@ -241,6 +246,7 @@ export function OkwDetailView({ id }: { id: string }) {
         <PostCreateBanner
           onDismiss={dismissCreatedBanner}
           editHref={editHref}
+          machinesHref={`/facilities/${id}/machines`}
         />
       )}
       {isSyncedFacilityProvenance(provenance.data) && (
@@ -317,7 +323,7 @@ export function OkwDetailView({ id }: { id: string }) {
       <div className="max-w-xl">
         <AuthorshipPanel kind="okw" id={id} />
       </div>
-      <SharingPanel id={id} />
+      <SharingPanel id={id} owned={Boolean(f.revision)} />
 
       <div className="mt-6">
         <CapabilitiesDisclosure facility={f} />
@@ -330,27 +336,7 @@ export function OkwDetailView({ id }: { id: string }) {
         </section>
       )}
 
-      {equipment.length > 0 && (
-        <section className={PANEL}>
-          <h2 className={cn(SECTION_LABEL, "mb-4")}>
-            Equipment ({equipment.length})
-          </h2>
-          <ul className="space-y-2">
-            {equipment.map((e, i) => (
-              <li key={i} className="flex items-center justify-between gap-2">
-                <span className="text-sm text-foreground">
-                  {[e.make, e.model].filter(Boolean).join(" ") || "Equipment"}
-                </span>
-                {e.equipment_type && (
-                  <Badge variant="indigo">
-                    {humanizeProcess(e.equipment_type)}
-                  </Badge>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <MachinesSummary facility={f} />
 
       {certifications.length > 0 && (
         <section className={PANEL}>

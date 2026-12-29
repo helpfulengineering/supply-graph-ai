@@ -8,9 +8,8 @@ test("shows OKW facility detail (mocked)", async ({ page }, testInfo) => {
   await expect(
     page.getByRole("heading", { name: "Laser Fab Lab" }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: /equipment/i })).toBeVisible();
-  // Equipment type Wikipedia URI is humanized.
-  await expect(page.getByText("Laser Cutter")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Machines (2)" })).toBeVisible();
+  await expect(page.getByText("Trotec LS-1630")).toBeVisible();
 });
 
 test("hands off to the match page with the facility preselected (mocked)", async ({

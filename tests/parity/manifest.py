@@ -547,6 +547,16 @@ UNCALLED_ENDPOINTS: tuple[Endpoint, ...] = (
     *_decision(
         "never",
         "superseded",
+        "Extracts capabilities from a facility record the caller posts. The "
+        "facility page used to post the record it had, but a viewer's copy can "
+        "leave machines out, so the answer understated what the facility does. "
+        "The page now reads effective_processes from GET /api/okw/{id}. "
+        "`ohm okw extract` still calls this.",
+        "/api/okw/extract",
+    ),
+    *_decision(
+        "never",
+        "superseded",
         "Aliases and older shapes of endpoints the UI already calls. "
         "/api/okh/from-storage is a POST alias for GET /api/okh/{id}; "
         "/api/okh/manifests/ is an alias for /api/okh/create, and "
@@ -792,6 +802,19 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
         "List or enrich a facility",
         "deployed",
         path="guides/list-or-enrich-your-facility.md",
+    ),
+    SiteDoc(
+        "okw",
+        "Register your machines",
+        "deployed",
+        path="guides/register-your-machines.md",
+        requires_fe_call="/api/okw/{id}/machines",
+    ),
+    SiteDoc(
+        "okw",
+        "Build a machine importer",
+        "deployed",
+        path="guides/build-a-machine-importer.md",
     ),
     SiteDoc(
         "okh",

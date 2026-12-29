@@ -55,6 +55,46 @@ of which requirements the workshop satisfied, which it didn't, and why — for
 example that it covers the printing and cutting a design needs but has nothing
 recorded for soldering.
 
+### Is their machine large enough?
+
+Where a workshop has registered its machines, OHM compares the size of each part with
+what the machine takes. Each result says how that went. The API calls it `machine_fit`:
+
+| On the Match page | `machine_fit` | Meaning |
+|---|---|---|
+| Size verified | `verified` | Every size that matters is known, and a working machine takes it. |
+| Size not verified | `unverified` | The process matches, but a size is missing or cannot be compared. Ask the workshop. |
+| *nothing* | `not_applicable` | Size plays no part, or the workshop only declares the process and the design states no size. |
+
+It covers the requirements the workshop does meet. A machine that is too small, or not
+working, does not count: the requirement is then shown as missing.
+
+Few designs state the size of their parts yet. If yours does not, say how large the
+largest part is. On the Match page, fill in **Largest part**, in mm or inches. From the
+command line:
+
+```bash
+ohm match requirements design.okh.json --largest-part 12x12in
+ohm match requirements design.okh.json --largest-part 305x305x100mm
+```
+
+Over the API, send `"largest_part": {"length": 12, "width": 12, "unit": "in"}` with the
+match. The unit is `mm`, `cm`, `m` or `in`.
+
+Give at least two dimensions. The size applies to that match only, and a size stated in
+the design always comes first. With two dimensions, the result stays "not verified" for
+processes such as 3D printing, where the height matters too.
+
+A workshop can keep its machines hidden. It still matches, and you are told whether a
+machine fits, but not which one.
+
+### Machines from another node
+
+A facility copied from another node is not updated afterwards, so its machines may have
+broken down or been replaced since. When a result relies on them, it says **Machine status
+as of** a date: the day of the copy. The API calls it `status_as_of`. Ask the workshop
+before you count on an old one.
+
 ### Near misses, and how much slack to allow
 
 A workshop that satisfies most of a design's requirements but not all of it is
@@ -70,7 +110,7 @@ your requirements.
 
 ## When nothing matches
 
-Usually one of three things.
+Workshops recorded as closed never match. Otherwise it is usually one of three things.
 
 **A required process is missing everywhere.** Bench processes — soldering,
 assembly, drilling — are barely represented in the facility data OHM currently

@@ -1,11 +1,17 @@
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 from uuid import UUID, uuid4
 
+from src.core.matching.facility_offer import effective_processes
 from src.core.models.okh import OKHManifest
 from src.core.models.okw import ManufacturingFacility
+
+
+def weakest_fit(verdicts: Iterable[str]) -> str:
+    found = set(verdicts)
+    return next((v for v in ("unverified", "verified") if v in found), "not_applicable")
 
 
 class ResourceType(Enum):
@@ -190,6 +196,14 @@ class SupplyTree:
     materials_required: List[str] = field(default_factory=list)
     capabilities_used: List[str] = field(default_factory=list)
     match_type: str = "unknown"  # "direct", "heuristic", "nlp", "llm"
+    machine_fit: str = "not_applicable"
+    """Whether machines are large enough: 'verified', 'unverified' or
+    'not_applicable'. The weakest result among the requirements that are met."""
+    uses_machines: bool = False
+    """Whether a machine meets any of the requirements."""
+    status_as_of: Optional[date] = None
+    """For a facility copied from another node whose machines are used: the date of
+    the copy, so of their status."""
     metadata: Dict[str, Any] = field(default_factory=dict)
     creation_time: datetime = field(default_factory=datetime.now)
 
@@ -265,6 +279,8 @@ class SupplyTree:
             "materials_required": self.materials_required,
             "capabilities_used": self.capabilities_used,
             "match_type": self.match_type,
+            "machine_fit": self.machine_fit,
+            "status_as_of": self.status_as_of and self.status_as_of.isoformat(),
             "metadata": self.metadata,
             "creation_time": self.creation_time.isoformat(),
             # New hierarchical fields
@@ -339,6 +355,12 @@ class SupplyTree:
             materials_required=data.get("materials_required", []),
             capabilities_used=data.get("capabilities_used", []),
             match_type=data.get("match_type", "unknown"),
+            machine_fit=data.get("machine_fit", "not_applicable"),
+            status_as_of=(
+                date.fromisoformat(data["status_as_of"])
+                if data.get("status_as_of")
+                else None
+            ),
             metadata=data.get("metadata", {}),
             creation_time=(
                 datetime.fromisoformat(data["creation_time"])
@@ -369,6 +391,8 @@ class SupplyTree:
         match_type: str = "unknown",
         estimated_cost: Optional[float] = None,
         estimated_time: Optional[str] = None,
+        machine_fit: str = "not_applicable",
+        uses_machines: bool = False,
     ) -> "SupplyTree":
         """
         Create a SupplyTree from a facility and manifest.
@@ -381,20 +405,12 @@ class SupplyTree:
         if hasattr(manifest, "materials") and manifest.materials:
             materials_required = [str(material) for material in manifest.materials]
 
-        # Extract capabilities from facility (manufacturing has .equipment; cooking/kitchen may not)
-        capabilities_used = []
-        equipment = getattr(facility, "equipment", None) or []
-        for equipment_item in equipment:
-            if hasattr(equipment_item, "manufacturing_process"):
-                # manufacturing_process is a string, not a list
-                if isinstance(equipment_item.manufacturing_process, str):
-                    capabilities_used.append(equipment_item.manufacturing_process)
-                elif isinstance(equipment_item.manufacturing_process, list):
-                    capabilities_used.extend(equipment_item.manufacturing_process)
-            if hasattr(equipment_item, "manufacturing_processes"):
-                # manufacturing_processes is a list
-                if isinstance(equipment_item.manufacturing_processes, list):
-                    capabilities_used.extend(equipment_item.manufacturing_processes)
+        # Kitchens have no processes to list.
+        capabilities_used = (
+            effective_processes(facility)
+            if isinstance(facility, ManufacturingFacility)
+            else []
+        )
 
         # Create metadata (domain from facility if present, e.g. cooking)
         domain = getattr(facility, "domain", None)
@@ -407,7 +423,6 @@ class SupplyTree:
             "facility_name": facility.name or f"Facility {str(facility.id)[:8]}",
             "generation_method": "simplified_matching",
             "domain": domain,
-            "equipment_count": len(equipment),
             "process_count": len(
                 getattr(manifest, "manufacturing_processes", None) or []
             ),
@@ -426,6 +441,8 @@ class SupplyTree:
             materials_required=materials_required,
             capabilities_used=capabilities_used,
             match_type=match_type,
+            machine_fit=machine_fit,
+            uses_machines=uses_machines,
             metadata=metadata,
         )
 
@@ -566,6 +583,24 @@ class SupplyTreeSolution:
             f"Solution contains {len(self.all_trees)} trees. "
             "Use all_trees property for multi-tree solutions."
         )
+
+    @property
+    def machine_fit(self) -> str:
+        """The weakest ``SupplyTree.machine_fit`` of its trees."""
+        return weakest_fit(tree.machine_fit for tree in self.all_trees)
+
+    @property
+    def status_as_of(self) -> Optional[date]:
+        """The oldest ``SupplyTree.status_as_of`` of its trees."""
+        return min(
+            (tree.status_as_of for tree in self.all_trees if tree.status_as_of),
+            default=None,
+        )
+
+    @property
+    def rank_key(self) -> Tuple[float, bool]:
+        """Sorts by score. At equal scores, an unverified size comes last."""
+        return self.score, self.machine_fit != "unverified"
 
     @property
     def is_nested(self) -> bool:
@@ -840,6 +875,8 @@ class SupplyTreeSolution:
                 else None
             ),
             "score": self.score,
+            "machine_fit": self.machine_fit,
+            "status_as_of": self.status_as_of and self.status_as_of.isoformat(),
             "metrics": self.metrics,
             "metadata": self.metadata,
             "is_nested": self.is_nested,

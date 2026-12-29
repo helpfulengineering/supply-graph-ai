@@ -1,5 +1,6 @@
 import { VisibilityControl } from "../okh/VisibilityControl";
 import { DisclosureControl } from "./DisclosureControl";
+import { InventoryVisibilityControl } from "./InventoryVisibilityControl";
 import { PANEL } from "../../components/ui/surface";
 import { SECTION_LABEL } from "../../components/ui/typography";
 import { BrainCommunicationIcon } from "../../components/icons";
@@ -7,9 +8,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * Single Sharing composition for OKW facilities: visibility (whether / to whom)
- * then disclosure (how much), with peer preview inside DisclosureControl.
+ * then who sees the machines, then disclosure (how much of the rest), with peer
+ * preview inside DisclosureControl.
  */
-export function SharingPanel({ id }: { id: string }) {
+export function SharingPanel({ id, owned }: { id: string; owned: boolean }) {
   return (
     <section
       id="sharing"
@@ -35,6 +37,9 @@ export function SharingPanel({ id }: { id: string }) {
           variant="plain"
           hint="private = local only. followers / public export the matching disclosure profile."
         />
+        <div className="border-t border-border pt-5">
+          <InventoryVisibilityControl id={id} owned={owned} />
+        </div>
         <div className="border-t border-border pt-5">
           <DisclosureControl id={id} variant="plain" />
         </div>

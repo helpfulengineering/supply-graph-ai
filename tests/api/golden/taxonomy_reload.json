@@ -3,7 +3,7 @@
     "added": [],
     "removed": [],
     "source": "<repo>/src/config/taxonomy/processes.yaml",
-    "total": 51,
+    "total": 58,
     "version": "1.0.0"
   },
   "message": "Taxonomy reloaded successfully",

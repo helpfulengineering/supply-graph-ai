@@ -11,6 +11,8 @@ from src.config.settings import (
 from ..domains.cooking.direct_matcher import CookingDirectMatcher
 from ..domains.manufacturing.direct_matcher import MfgDirectMatcher
 from ..matching.capability_rules import CapabilityMatcher, CapabilityRuleManager
+from ..matching.facility_offer import facility_offer, is_open
+from ..matching.machine_fit import Outcome, PartSize, best_fit
 from ..matching.match_modes import (
     MATCH_MODE_FACILITY_COMBINATION,
     MATCH_MODE_NESTED,
@@ -18,25 +20,37 @@ from ..matching.match_modes import (
 from ..matching.nlp_matcher import NLPMatcher
 from ..models.bom import Component
 from ..models.component_match import ComponentMatch
-from ..models.match_explanation import (
-    MatchExplanation,
-    MatchLayer,
-    MatchStatus,
-    RequirementMatchDetail,
-)
+from ..models.match_explanation import MatchExplanation, MatchStatus
 from ..models.okh import OKHManifest
-from ..models.okw import ManufacturingFacility
-from ..models.supply_trees import SupplyTree, SupplyTreeSolution
+from ..models.okw import Equipment, ManufacturingFacility
+from ..models.supply_trees import SupplyTree, SupplyTreeSolution, weakest_fit
 from ..registry.domain_registry import DomainRegistry
 from ..services.bom_resolution_service import BOMResolutionService
 from ..services.domain_service import DomainDetector
 from ..taxonomy import taxonomy
 from ..utils.logging import get_logger
-from .matching import evaluate_layers, evaluate_layers_supply_tree
+from .matching import (
+    LayerEvaluation,
+    Requirement,
+    RequirementMatch,
+    evaluate_layers,
+    evaluate_layers_supply_tree,
+    read_requirements,
+)
 from .okh_service import OKHService
 from .okw_service import OKWService
 
 logger = get_logger(__name__)
+
+#: The share of a design's requirements a facility must meet to be a match. Each
+#: occurrence counts, so the process a design uses most carries the most weight.
+PARTIAL_MATCH_THRESHOLD = 0.6
+
+#: What a facility can do: its machines, and the processes that have no known machine.
+Offer = Tuple[Tuple[Equipment, ...], List[str]]
+
+#: How much a requirement met by a machine adds to a supply tree's confidence.
+LAYER_SCORES = {"direct": 1.0, "heuristic": 0.8, "nlp": 0.7}
 
 
 class MatchingService:
@@ -202,6 +216,7 @@ class MatchingService:
         optimization_criteria: Optional[Dict[str, float]] = None,
         explicit_domain: Optional[str] = None,
         max_solutions: Optional[int] = None,
+        largest_part: Optional[PartSize] = None,
     ) -> Set[SupplyTreeSolution]:
         """Run domain detection, requirement extraction, and per-facility matching.
 
@@ -211,6 +226,7 @@ class MatchingService:
             optimization_criteria: Optional scoring weights.
             explicit_domain: When set, skips content-based domain detection.
             max_solutions: Optional early-stop count for matched facilities.
+            largest_part: Size to assume where the design states none.
 
         Returns:
             Distinct ``SupplyTreeSolution`` objects (deduplicated by facility where applicable).
@@ -239,26 +255,14 @@ class MatchingService:
             extractor = domain_services.extractor
 
             # Extract requirements using the domain extractor
-            manifest_data = okh_manifest.to_dict()
-            extraction_result = extractor.extract_requirements(manifest_data)
-            requirements = (
-                extraction_result.data.content.get("process_requirements", [])
-                if extraction_result.data
-                else []
-            )
+            requirements = self._requirements(okh_manifest, extractor, largest_part)
+            facilities = [f for f in facilities if is_open(f)]
 
             logger.info(
                 "Extracted requirements from OKH manifest",
                 extra={
                     "requirement_count": len(requirements),
-                    "requirements": [
-                        (
-                            req.get("process_name", "")
-                            if isinstance(req, dict)
-                            else str(req)
-                        )
-                        for req in requirements
-                    ],
+                    "requirements": [r.process for r in requirements],
                 },
             )
 
@@ -303,34 +307,16 @@ class MatchingService:
                         "facility_name": facility.name,
                     },
                 )
-                # Extract capabilities using the domain extractor
-                facility_data = facility.to_dict()
-                extraction_result = extractor.extract_capabilities(facility_data)
-                capabilities = (
-                    extraction_result.data.content.get("capabilities", [])
-                    if extraction_result.data
-                    else []
-                )
-
+                machines, declared = offer = self._offer(facility, extractor)
+                matches = await self._evaluate(requirements, offer, domain)
+                coverage = sum(m.met for m in matches) / (len(matches) or 1)
                 logger.info(
-                    f"Extracted capabilities for facility {facility.name}",
-                    extra={
-                        "facility_id": str(facility.id),
-                        "facility_name": facility.name,
-                        "capability_count": len(capabilities),
-                        "capabilities": [
-                            cap.get("process_name", "")
-                            for cap in capabilities
-                            if isinstance(cap, dict)
-                        ],
-                    },
+                    f"Requirement coverage for facility {facility.name}: {coverage:.0%}",
+                    extra={"facility_id": str(facility.id), "coverage": coverage},
                 )
-
-                if await self._can_satisfy_requirements(
-                    requirements, capabilities, domain
-                ):
+                if coverage >= PARTIAL_MATCH_THRESHOLD:
                     tree = await self._generate_supply_tree(
-                        okh_manifest, facility, domain
+                        okh_manifest, facility, offer, matches, domain
                     )
                     # Use factory method for single-tree solution (backward compatible)
                     solution = SupplyTreeSolution.from_single_tree(
@@ -339,7 +325,13 @@ class MatchingService:
                         metrics={
                             "facility_count": 1,
                             "requirement_count": len(requirements),
-                            "capability_count": len(capabilities),
+                            # Processes, not machines: the count may be hidden.
+                            "capability_count": len(
+                                {
+                                    *declared,
+                                    *(m.manufacturing_process for m in machines),
+                                }
+                            ),
                         },
                     )
                     solutions.add(solution)
@@ -451,6 +443,7 @@ class MatchingService:
         return_alternative_solutions: bool = True,
         combination_strategy: str = "greedy",
         explicit_domain: Optional[str] = None,
+        largest_part: Optional[PartSize] = None,
     ) -> Set[SupplyTreeSolution]:
         """
         Build aggregate multi-facility solutions when one facility is insufficient.
@@ -467,6 +460,7 @@ class MatchingService:
             return_alternative_solutions: When true, may return multiple non-dominated covers.
             combination_strategy: Only ``"greedy"`` is supported; other values log and fall back.
             explicit_domain: Optional domain override for detection.
+            largest_part: Size to assume where the design states none.
 
         Returns:
             A set of solutions; empty if the facility pool is empty or requirements cannot be extracted.
@@ -503,20 +497,8 @@ class MatchingService:
         domain_services = DomainRegistry.get_domain_services(domain)
         extractor = domain_services.extractor
 
-        extraction_result = extractor.extract_requirements(okh_manifest.to_dict())
-        requirements = (
-            extraction_result.data.content.get("process_requirements", [])
-            if extraction_result.data
-            else []
-        )
-        if not requirements and getattr(okh_manifest, "manufacturing_processes", None):
-            requirements = [
-                {"process_name": process_name}
-                for process_name in okh_manifest.manufacturing_processes
-                if isinstance(process_name, str) and process_name.strip()
-            ]
-        req_list = self._normalize_requirement_list(requirements)
-        if not req_list:
+        requirements = self._requirements(okh_manifest, extractor, largest_part)
+        if not requirements:
             logger.warning(
                 "Composite matching aborted: no process requirements extracted",
                 extra={
@@ -526,41 +508,18 @@ class MatchingService:
             )
             return set()
 
-        requirement_names = [
-            (r.get("process_name", "") if isinstance(r, dict) else str(r))
-            for r in req_list
-        ]
-
         candidate_data: List[Dict[str, Any]] = []
-        for facility in facilities:
-            facility_data = facility.to_dict()
-            ext_cap = extractor.extract_capabilities(facility_data)
-            capabilities = (
-                ext_cap.data.content.get("capabilities", [])
-                if ext_cap.data and ext_cap.data.content
-                else []
-            )
-            if (
-                not capabilities
-                and hasattr(facility, "manufacturing_processes")
-                and facility.manufacturing_processes
-            ):
-                capabilities = [
-                    {"process_name": process_name}
-                    for process_name in facility.manufacturing_processes
-                    if isinstance(process_name, str) and process_name.strip()
-                ]
-            cap_list = self._normalize_capability_list(capabilities)
-            covered_indices = await self._covered_requirement_indices(
-                req_list=req_list,
-                cap_list=cap_list,
-                domain=domain,
-            )
+        for facility in filter(is_open, facilities):
+            offer = self._offer(facility, extractor)
+            matches = await self._evaluate(requirements, offer, domain)
+            covered_indices = {i for i, match in enumerate(matches) if match.met}
             if covered_indices:
                 candidate_data.append(
                     {
                         "facility": facility,
                         "covered_indices": covered_indices,
+                        "offer": offer,
+                        "matches": matches,
                     }
                 )
 
@@ -569,7 +528,7 @@ class MatchingService:
                 "Composite matching found zero candidate facilities",
                 extra={
                     "manifest_id": str(getattr(okh_manifest, "id", None)),
-                    "requirement_count": len(req_list),
+                    "requirement_count": len(requirements),
                     "facility_count": len(facilities),
                 },
             )
@@ -578,7 +537,7 @@ class MatchingService:
         async def build_solution(
             seed_idx: Optional[int] = None,
         ) -> Optional[SupplyTreeSolution]:
-            uncovered = set(range(len(req_list)))
+            uncovered = set(range(len(requirements)))
             selected: List[Dict[str, Any]] = []
 
             if seed_idx is not None and 0 <= seed_idx < len(candidate_data):
@@ -619,17 +578,19 @@ class MatchingService:
             for item in selected:
                 facility = item["facility"]
                 covered_union |= item["covered_indices"]
-                tree = await self._generate_supply_tree(okh_manifest, facility, domain)
+                tree = await self._generate_supply_tree(
+                    okh_manifest, facility, item["offer"], item["matches"], domain
+                )
                 tree.metadata = tree.metadata or {}
                 tree.metadata["composite_matching"] = True
                 tree.metadata["covered_requirements"] = sorted(item["covered_indices"])
                 trees.append(tree)
 
-            coverage_ratio = len(covered_union) / len(req_list) if req_list else 0.0
+            coverage_ratio = len(covered_union) / len(requirements)
             coverage_gaps = [
-                requirement_names[i]
-                for i in sorted(set(range(len(req_list))) - covered_union)
-                if requirement_names[i]
+                requirement.process
+                for i, requirement in enumerate(requirements)
+                if i not in covered_union
             ]
 
             score = (
@@ -644,7 +605,7 @@ class MatchingService:
                 score=score,
                 metrics={
                     "facility_count": len(trees),
-                    "required_process_count": len(req_list),
+                    "required_process_count": len(requirements),
                     "covered_process_count": len(covered_union),
                 },
                 metadata={
@@ -694,491 +655,133 @@ class MatchingService:
         )
         return solutions
 
-    async def _can_satisfy_requirements(
+    def _layers(self, req_process: str, cap_process: str, domain: str) -> dict:
+        """What both layer cascades need to compare one pair of processes."""
+        pair = (req_process, cap_process, domain)
+        return {
+            "direct_eval": lambda: self._direct_match_evaluate(*pair),
+            "heuristic_eval": lambda: self._heuristic_match_with_rule(*pair),
+            "nlp_match": lambda: self._nlp_match(*pair),
+            "nlp_similarity": lambda: self._nlp_semantic_similarity_for_pair(*pair),
+            "mode": "veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
+            "veto_threshold": MATCHING_NLP_VETO_THRESHOLD,
+        }
+
+    def _requirements(
         self,
-        requirements: List[Dict[str, Any]],
-        capabilities: List[Dict[str, Any]],
-        domain: str = "manufacturing",
-    ) -> bool:
-        """Check if capabilities can satisfy requirements using multi-layered matching"""
-        try:
-            # Handle both dict and ProcessRequirement objects
-            req_list = []
-            for req in requirements:
-                if isinstance(req, dict):
-                    req_list.append(req)
-                elif hasattr(req, "process_name"):
-                    # Convert ProcessRequirement to dict
-                    req_list.append(
-                        {
-                            "process_name": req.process_name,
-                            "parameters": getattr(req, "parameters", {}),
-                            "validation_criteria": getattr(
-                                req, "validation_criteria", {}
-                            ),
-                            "required_tools": getattr(req, "required_tools", []),
-                        }
-                    )
-                else:
-                    logger.warning(
-                        f"Unknown requirement type: {type(req)}, value: {req}"
-                    )
-                    continue
+        manifest: OKHManifest,
+        extractor: Any,
+        largest_part: Optional[PartSize],
+    ) -> List[Requirement]:
+        extracted = extractor.extract_requirements(manifest.to_dict()).data
+        content = extracted.content if extracted else {}
+        return read_requirements(content.get("process_requirements", []), largest_part)
 
-            # Handle both dict and Capability objects
-            cap_list = []
-            for cap in capabilities:
-                if isinstance(cap, dict):
-                    cap_list.append(cap)
-                elif hasattr(cap, "type") or hasattr(cap, "process_name"):
-                    # Convert Capability to dict
-                    process_name = getattr(cap, "process_name", None) or getattr(
-                        cap, "type", ""
-                    )
-                    cap_list.append(
-                        {
-                            "process_name": process_name,
-                            "parameters": getattr(cap, "parameters", {}),
-                            "validation_criteria": getattr(
-                                cap, "validation_criteria", {}
-                            ),
-                            "required_tools": getattr(cap, "required_tools", []),
-                        }
-                    )
-                else:
-                    logger.warning(
-                        f"Unknown capability type: {type(cap)}, value: {cap}"
-                    )
-                    continue
+    def _offer(self, facility: Any, extractor: Any) -> Offer:
+        machines: Tuple[Equipment, ...] = ()
+        if isinstance(facility, ManufacturingFacility):
+            offer = facility_offer(facility)
+            machines = offer.machines
+            record = {"manufacturing_processes": [*offer.declared, *offer.loose]}
+        else:
+            record = facility.to_dict()
+        extracted = extractor.extract_capabilities(record).data
+        capabilities = extracted.content.get("capabilities", []) if extracted else []
+        names = (entry.get("process_name", "").strip() for entry in capabilities)
+        return machines, [name for name in names if name]
 
-            # Log input for debugging
-            logger.info(
-                f"Checking if capabilities can satisfy requirements",
-                extra={
-                    "requirement_count": len(req_list),
-                    "capability_count": len(cap_list),
-                    "requirements": [req.get("process_name", "") for req in req_list],
-                    "capabilities": [cap.get("process_name", "") for cap in cap_list],
-                },
-            )
-
-            if not req_list:
-                logger.debug("No valid requirements to check")
-                return False
-
-            if not cap_list:
-                logger.debug("No valid capabilities to check against")
-                return False
-
-            # Partial-match threshold: a facility must satisfy this fraction of
-            # requirement occurrences to be considered a candidate.  Using
-            # occurrence counts (not deduplicated) ensures that the dominant
-            # process type carries the most weight — e.g. a laser-cut project
-            # with 5 "LASER" requirements and 1 "Assembly" requirement scores
-            # 83 % against a laser cutting facility (5/6 > 0.6).
-            PARTIAL_MATCH_THRESHOLD = 0.6
-
-            total_reqs = 0
-            satisfied_reqs = 0
-
-            for req in req_list:
-                raw_req_process = req.get("process_name", "").strip()
-                req_process = (
-                    self._normalize_process_name(raw_req_process).lower().strip()
-                )
-                if not req_process:
-                    logger.debug(f"Skipping empty requirement: {req}")
-                    continue
-
-                total_reqs += 1
-                requirement_satisfied = False
-
-                for cap in cap_list:
-                    raw_cap_process = cap.get("process_name", "").strip()
-                    cap_process = (
-                        self._normalize_process_name(raw_cap_process).lower().strip()
-                    )
-                    if not cap_process:
-                        logger.debug(f"Skipping empty capability: {cap}")
-                        continue
-
-                    async def _direct_eval_cs():
-                        return await self._direct_match_evaluate(
-                            req_process, cap_process, domain
-                        )
-
-                    async def _heuristic_eval_cs():
-                        return await self._heuristic_match_with_rule(
-                            req_process, cap_process, domain
-                        )
-
-                    async def _nlp_match_cs():
-                        return await self._nlp_match(req_process, cap_process, domain)
-
-                    async def _nlp_sim_cs():
-                        return await self._nlp_semantic_similarity_for_pair(
-                            req_process, cap_process, domain
-                        )
-
-                    ev_cs = await evaluate_layers(
-                        direct_eval=_direct_eval_cs,
-                        heuristic_eval=_heuristic_eval_cs,
-                        nlp_match=_nlp_match_cs,
-                        nlp_similarity=_nlp_sim_cs,
-                        mode="veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
-                        veto_threshold=MATCHING_NLP_VETO_THRESHOLD,
-                    )
-                    if ev_cs.matched:
-                        logger.info(
-                            "Match found",
-                            extra={
-                                "requirement_process": req.get("process_name"),
-                                "capability_process": cap.get("process_name"),
-                                "layer": ev_cs.layer,
-                            },
-                        )
-                        requirement_satisfied = True
-                        break
-
-                if requirement_satisfied:
-                    satisfied_reqs += 1
-                else:
-                    logger.debug(
-                        f"Requirement '{req.get('process_name')}' has no matching capability",
-                        extra={
-                            "requirement_process": req.get("process_name"),
-                            "capability_count": len(cap_list),
-                            "available_capabilities": [
-                                cap.get("process_name", "") for cap in cap_list
-                            ],
-                        },
-                    )
-
-            if total_reqs == 0:
-                logger.warning("No valid requirements to evaluate")
-                return False
-
-            coverage = satisfied_reqs / total_reqs
-            passed = coverage >= PARTIAL_MATCH_THRESHOLD
-            logger.info(
-                f"Requirement coverage: {satisfied_reqs}/{total_reqs} "
-                f"({coverage:.0%}) — {'PASS' if passed else 'FAIL'} "
-                f"(threshold {PARTIAL_MATCH_THRESHOLD:.0%})"
-            )
-            return passed
-
-        except Exception as e:
-            logger.error(
-                "Error checking requirement satisfaction",
-                extra={
-                    "requirement_count": len(requirements),
-                    "capability_count": len(capabilities),
-                    "domain": domain,
-                    "error": str(e),
-                },
-                exc_info=True,
-            )
-            raise
-
-    async def _can_satisfy_requirements_with_details(
+    async def _evaluate(
         self,
-        requirements: List[Dict[str, Any]],
-        capabilities: List[Dict[str, Any]],
-        domain: str = "manufacturing",
-    ) -> tuple[bool, List[RequirementMatchDetail]]:
-        """Check satisfaction and return per-requirement match details for explanations."""
-        details: List[RequirementMatchDetail] = []
-        req_list, cap_list = self._normalize_req_cap_lists(requirements, capabilities)
-        if req_list is None or cap_list is None:
-            return False, details
-
-        for req in req_list:
-            raw_req = req.get("process_name", "").strip()
-            req_process = self._normalize_process_name(raw_req).lower().strip()
-            if not req_process:
-                continue
-
-            req_source = req.get("source")
-            req_part_name = req.get("part_name")
-
-            requirement_satisfied = False
-            for cap in cap_list:
-                raw_cap = cap.get("process_name", "").strip()
-                cap_process = self._normalize_process_name(raw_cap).lower().strip()
-                if not cap_process:
-                    continue
-
-                async def _direct_eval_det():
-                    return await self._direct_match_evaluate(
-                        req_process, cap_process, domain
-                    )
-
-                async def _heuristic_eval_det():
-                    return await self._heuristic_match_with_rule(
-                        req_process, cap_process, domain
-                    )
-
-                async def _nlp_match_det():
-                    return await self._nlp_match(req_process, cap_process, domain)
-
-                async def _nlp_sim_det():
-                    return await self._nlp_semantic_similarity_for_pair(
-                        req_process, cap_process, domain
-                    )
-
-                ev_det = await evaluate_layers(
-                    direct_eval=_direct_eval_det,
-                    heuristic_eval=_heuristic_eval_det,
-                    nlp_match=_nlp_match_det,
-                    nlp_similarity=_nlp_sim_det,
-                    mode="veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
-                    veto_threshold=MATCHING_NLP_VETO_THRESHOLD,
-                )
-                if ev_det.matched:
-                    if ev_det.layer == "direct":
-                        note_suffix = (
-                            " (" + "; ".join(ev_det.notes) + ")" if ev_det.notes else ""
-                        )
-                        details.append(
-                            RequirementMatchDetail(
-                                requirement_value=raw_req or req_process,
-                                status=MatchStatus.MATCHED,
-                                confidence=0.95,
-                                matched_capability=raw_cap or cap_process,
-                                matching_layer=MatchLayer.DIRECT,
-                                rule_id=None,
-                                explanation=(
-                                    f"Exact or normalized match: '{raw_req}' ↔ '{raw_cap}'"
-                                    f"{note_suffix}"
-                                ),
-                                requirement_source=req_source,
-                                requirement_part_name=req_part_name,
-                            )
-                        )
-                    elif ev_det.layer == "heuristic":
-                        note_suffix = (
-                            " (" + "; ".join(ev_det.notes) + ")" if ev_det.notes else ""
-                        )
-                        details.append(
-                            RequirementMatchDetail(
-                                requirement_value=raw_req or req_process,
-                                status=MatchStatus.MATCHED,
-                                confidence=0.9,
-                                matched_capability=raw_cap or cap_process,
-                                matching_layer=MatchLayer.HEURISTIC,
-                                rule_id=ev_det.rule_id,
-                                explanation=(
-                                    (
-                                        f"Rule match: {ev_det.rule_id or 'heuristic'}"
-                                        if ev_det.rule_id
-                                        else "Heuristic rule match"
-                                    )
-                                    + note_suffix
-                                ),
-                                evidence=(
-                                    {"rule_id": ev_det.rule_id}
-                                    if ev_det.rule_id
-                                    else {}
-                                ),
-                                requirement_source=req_source,
-                                requirement_part_name=req_part_name,
-                            )
-                        )
-                    else:
-                        details.append(
-                            RequirementMatchDetail(
-                                requirement_value=raw_req or req_process,
-                                status=MatchStatus.MATCHED,
-                                confidence=0.7,
-                                matched_capability=raw_cap or cap_process,
-                                matching_layer=MatchLayer.NLP,
-                                rule_id=None,
-                                explanation=(
-                                    f"Semantic similarity above threshold for '{raw_req}' "
-                                    f"and '{raw_cap}'"
-                                ),
-                                requirement_source=req_source,
-                                requirement_part_name=req_part_name,
-                            )
-                        )
-                    requirement_satisfied = True
-                    break
-
-            if not requirement_satisfied:
-                details.append(
-                    RequirementMatchDetail(
-                        requirement_value=raw_req or req_process,
-                        status=MatchStatus.NOT_MATCHED,
-                        confidence=0.0,
-                        matched_capability=None,
-                        matching_layer=None,
-                        rule_id=None,
-                        explanation=f"No matching capability for requirement '{raw_req}'",
-                        requirement_source=req_source,
-                        requirement_part_name=req_part_name,
-                    )
-                )
-                return False, details
-
-        return True, details
-
-    def _normalize_req_cap_lists(
-        self,
-        requirements: List[Dict[str, Any]],
-        capabilities: List[Dict[str, Any]],
-    ) -> tuple[Optional[List[Dict[str, Any]]], Optional[List[Dict[str, Any]]]]:
-        """Normalize requirements and capabilities to list of dicts; return (req_list, cap_list) or (None, None) if invalid."""
-        req_list = []
-        for req in requirements:
-            if isinstance(req, dict):
-                req_list.append(req)
-            elif hasattr(req, "process_name"):
-                req_list.append(
-                    {
-                        "process_name": req.process_name,
-                        "parameters": getattr(req, "parameters", {}),
-                        "validation_criteria": getattr(req, "validation_criteria", {}),
-                        "required_tools": getattr(req, "required_tools", []),
-                    }
-                )
-            else:
-                continue
-        cap_list = []
-        for cap in capabilities:
-            if isinstance(cap, dict):
-                cap_list.append(cap)
-            elif hasattr(cap, "type") or hasattr(cap, "process_name"):
-                process_name = getattr(cap, "process_name", None) or getattr(
-                    cap, "type", ""
-                )
-                cap_list.append(
-                    {
-                        "process_name": process_name,
-                        "parameters": getattr(cap, "parameters", {}),
-                        "validation_criteria": getattr(cap, "validation_criteria", {}),
-                        "required_tools": getattr(cap, "required_tools", []),
-                    }
-                )
-            else:
-                continue
-        if not req_list or not cap_list:
-            return None, None
-        return req_list, cap_list
-
-    def _normalize_capability_list(
-        self, capabilities: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Normalize capability objects to dict list."""
-        cap_list: List[Dict[str, Any]] = []
-        for cap in capabilities:
-            if isinstance(cap, dict):
-                cap_list.append(cap)
-            elif hasattr(cap, "type") or hasattr(cap, "process_name"):
-                process_name = getattr(cap, "process_name", None) or getattr(
-                    cap, "type", ""
-                )
-                cap_list.append(
-                    {
-                        "process_name": process_name,
-                        "parameters": getattr(cap, "parameters", {}),
-                        "validation_criteria": getattr(cap, "validation_criteria", {}),
-                        "required_tools": getattr(cap, "required_tools", []),
-                    }
-                )
-        return cap_list
-
-    def _normalize_requirement_list(
-        self, requirements: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
-        """Normalize requirement objects to dict list."""
-        req_list: List[Dict[str, Any]] = []
-        for req in requirements:
-            if isinstance(req, dict):
-                req_list.append(req)
-            elif hasattr(req, "process_name"):
-                req_list.append(
-                    {
-                        "process_name": req.process_name,
-                        "parameters": getattr(req, "parameters", {}),
-                        "validation_criteria": getattr(req, "validation_criteria", {}),
-                        "required_tools": getattr(req, "required_tools", []),
-                    }
-                )
-        return req_list
-
-    async def _covered_requirement_indices(
-        self,
-        req_list: List[Dict[str, Any]],
-        cap_list: List[Dict[str, Any]],
+        requirements: List[Requirement],
+        offer: Offer,
         domain: str,
-    ) -> Set[int]:
-        """Return requirement indexes covered by capability list."""
-        covered: Set[int] = set()
-        for idx, req in enumerate(req_list):
-            raw_req = req.get("process_name", "").strip()
-            req_process = self._normalize_process_name(raw_req).lower().strip()
-            if not req_process:
+    ) -> List[RequirementMatch]:
+        return [
+            await self._evaluate_requirement(requirement, *offer, domain)
+            for requirement in requirements
+        ]
+
+    async def _evaluate_requirement(
+        self,
+        requirement: Requirement,
+        machines: Tuple[Equipment, ...],
+        declared: List[str],
+        domain: str,
+    ) -> RequirementMatch:
+        """Machines first. What is only declared counts when no machine will do."""
+        wanted = self._normalize_process_name(requirement.process).lower().strip()
+
+        usable: Dict[Optional[str], Tuple[str, LayerEvaluation]] = {}
+        candidates = []
+        for machine in machines:
+            process = machine.manufacturing_process
+            found = await self._compare_machine_process(wanted, process, domain)
+            if found:
+                at_best, layer = found
+                candidates.append((machine, at_best, layer.rule_id))
+                usable[machine.id] = (process, layer)
+        fit = best_fit(candidates, requirement.sizes, requirement.size_source)
+        if fit and fit.outcome != "does_not_fit":
+            return RequirementMatch(requirement, *usable[fit.machine_id], fit)
+
+        for capability in declared:
+            offered = self._normalize_process_name(capability).lower().strip()
+            if not offered:
                 continue
+            layer = await evaluate_layers(**self._layers(wanted, offered, domain))
+            if layer.matched:
+                return RequirementMatch(requirement, capability, layer)
+        return RequirementMatch(requirement, fit=fit)
 
-            for cap in cap_list:
-                raw_cap = cap.get("process_name", "").strip()
-                cap_process = self._normalize_process_name(raw_cap).lower().strip()
-                if not cap_process:
-                    continue
+    async def _compare_machine_process(
+        self, wanted: str, process: str, domain: str
+    ) -> Optional[Tuple[Outcome, LayerEvaluation]]:
+        """The best result a machine's process allows, or None if it will not do.
 
-                async def _direct_eval_cov():
-                    return await self._direct_match_evaluate(
-                        req_process, cap_process, domain
-                    )
-
-                async def _heuristic_eval_cov():
-                    return await self._heuristic_match_with_rule(
-                        req_process, cap_process, domain
-                    )
-
-                async def _nlp_match_cov():
-                    return await self._nlp_match(req_process, cap_process, domain)
-
-                async def _nlp_sim_cov():
-                    return await self._nlp_semantic_similarity_for_pair(
-                        req_process, cap_process, domain
-                    )
-
-                ev_cov = await evaluate_layers(
-                    direct_eval=_direct_eval_cov,
-                    heuristic_eval=_heuristic_eval_cov,
-                    nlp_match=_nlp_match_cov,
-                    nlp_similarity=_nlp_sim_cov,
-                    mode="veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
-                    veto_threshold=MATCHING_NLP_VETO_THRESHOLD,
-                )
-                if ev_cov.matched:
-                    covered.add(idx)
-                    break
-        return covered
+        Unlike declarations, machines are held to the taxonomy: being similar to the
+        required process is not enough.
+        """
+        required = taxonomy.normalize(wanted)
+        offered = taxonomy.normalize(process) or ""
+        if required is None:
+            layer = await evaluate_layers(**self._layers(wanted, offered, domain))
+            return ("unverified", layer) if layer.matched else None
+        exact = LayerEvaluation(matched=True, layer="direct", confidence=0.95)
+        if required in (offered, *taxonomy.get_ancestors(offered)):
+            return "fits", exact
+        if offered in taxonomy.get_ancestors(required):
+            return "unverified", exact
+        allowed, rule_id = await self._heuristic_match_with_rule(
+            required, offered, domain
+        )
+        if allowed:
+            return "fits", LayerEvaluation(
+                matched=True, layer="heuristic", confidence=0.9, rule_id=rule_id
+            )
+        return None
 
     async def get_match_explanation(
         self,
-        requirements: List[Dict[str, Any]],
-        capabilities: List[Dict[str, Any]],
-        facility_id: str,
-        facility_name: str,
+        manifest: OKHManifest,
+        facility: ManufacturingFacility,
         domain: str = "manufacturing",
+        largest_part: Optional[PartSize] = None,
     ) -> MatchExplanation:
-        """Build a structured explanation of how one facility lines up with requirements.
+        """Explain how one facility meets each of a design's requirements.
 
-        Args:
-            requirements: Normalized requirement dicts (e.g. process names / fields).
-            capabilities: Facility capability dicts in the same shape the matchers expect.
-            facility_id: Stable facility identifier for the response payload.
-            facility_name: Human-readable facility label.
-            domain: Registered domain id (default ``manufacturing``).
-
-        Returns:
-            ``MatchExplanation`` with per-requirement details and summary text fields.
+        It names the facility's machines: call ``hide_machines`` on the result before
+        showing it to someone who may not see them.
         """
-        satisfied, details = await self._can_satisfy_requirements_with_details(
-            requirements, capabilities, domain
+        extractor = DomainRegistry.get_domain_services(domain).extractor
+        requirements = self._requirements(manifest, extractor, largest_part)
+        details = [
+            match.detail()
+            for match in await self._evaluate(
+                requirements, self._offer(facility, extractor), domain
+            )
+        ]
+        satisfied = bool(details) and all(
+            d.status == MatchStatus.MATCHED for d in details
         )
         status = MatchStatus.MATCHED if satisfied else MatchStatus.NOT_MATCHED
         overall_confidence = (
@@ -1201,8 +804,8 @@ class MatchingService:
             missing = [d.requirement_value for d in unmatched]
 
         return MatchExplanation(
-            facility_id=facility_id,
-            facility_name=facility_name,
+            facility_id=str(facility.id),
+            facility_name=facility.name,
             overall_status=status,
             overall_confidence=round(overall_confidence, 2),
             requirement_matches=details,
@@ -1574,207 +1177,41 @@ class MatchingService:
         self,
         manifest: OKHManifest,
         facility: ManufacturingFacility,
-        domain: str = "manufacturing",
+        offer: Offer,
+        matches: List[RequirementMatch],
+        domain: str,
     ) -> SupplyTree:
-        """Generate a simplified supply tree for a manifest and facility"""
+        """Score a facility's ``matches`` for a manifest.
+
+        Confidence is the average over the processes the whole design names.
+        """
         try:
             # Calculate overall confidence based on process matching
             process_requirements = manifest.manufacturing_processes or []
             total_confidence = 0.0
-            match_count = 0
             best_overall_match_type = "unknown"
 
-            # DEBUG: Log process requirements for troubleshooting
-            if process_requirements:
-                logger.debug(
-                    f"Processing {len(process_requirements)} process requirements for matching",
-                    extra={
-                        "process_count": len(process_requirements),
-                        "processes": process_requirements,
-                        "facility_name": (
-                            facility.name if hasattr(facility, "name") else "Unknown"
-                        ),
-                    },
-                )
-
-            # Check if facility can handle the processes using multi-layer matching
-            # IMPORTANT: Use facility.manufacturing_processes as the primary source of truth
-            # Equipment processes are secondary and may be too granular (e.g., "PCB_printer" vs "PCB")
+            by_machine = {
+                match.requirement.process: match.layer.layer
+                for match in matches
+                if match.fit
+                and match.layer
+                and match.requirement.source == "manufacturing_processes"
+            }
             for process_name in process_requirements:
-                # CRITICAL: Ensure process_name is a string and validate it's a URI if expected
                 if not isinstance(process_name, str):
-                    logger.warning(
-                        f"Process requirement is not a string: {type(process_name)}, value: {process_name}",
-                        extra={
-                            "process_name": process_name,
-                            "process_type": type(process_name).__name__,
-                        },
+                    continue
+                layer = by_machine.get(process_name.strip())
+                if layer:
+                    confidence, match_type = LAYER_SCORES[layer], layer
+                else:
+                    confidence, match_type = await self._score_declared(
+                        process_name, offer[1], domain
                     )
-                    continue  # Skip non-string processes
-
-                # Normalize process name: convert URIs to plain names for matching
-                normalized_process = (
-                    self._normalize_process_name(process_name).lower().strip()
-                )
-
-                facility_capabilities = []
-
-                # PRIMARY: Use facility's declared manufacturing_processes (most accurate)
-                if (
-                    hasattr(facility, "manufacturing_processes")
-                    and facility.manufacturing_processes
-                ):
-                    if isinstance(facility.manufacturing_processes, list):
-                        facility_capabilities.extend(facility.manufacturing_processes)
-                    elif isinstance(facility.manufacturing_processes, str):
-                        facility_capabilities.append(facility.manufacturing_processes)
-
-                # SECONDARY: Also check equipment processes (for backward compatibility)
-                # KitchenCapability and other capability types may not have .equipment
-                for equipment in getattr(facility, "equipment", None) or []:
-                    if hasattr(equipment, "manufacturing_process"):
-                        if isinstance(equipment.manufacturing_process, str):
-                            facility_capabilities.append(
-                                equipment.manufacturing_process
-                            )
-                        elif isinstance(equipment.manufacturing_process, list):
-                            facility_capabilities.extend(
-                                equipment.manufacturing_process
-                            )
-                    if hasattr(equipment, "manufacturing_processes"):
-                        if isinstance(equipment.manufacturing_processes, list):
-                            facility_capabilities.extend(
-                                equipment.manufacturing_processes
-                            )
-
-                # Use multi-layer matching for confidence calculation
-                # URI detection is done on the NORMALIZED process name, so plain
-                # names extracted from URIs won't trigger require_direct_match.
-                is_process_uri = isinstance(normalized_process, str) and (
-                    normalized_process.startswith("http://")
-                    or normalized_process.startswith("https://")
-                )
-
-                logger.debug(
-                    f"Scoring process '{process_name}' (normalized: '{normalized_process}') "
-                    f"against {len(facility_capabilities)} facility capabilities | "
-                    f"facility={facility.name if hasattr(facility, 'name') else 'Unknown'}",
-                    extra={
-                        "process_name": process_name,
-                        "normalized_process": normalized_process,
-                        "is_uri": is_process_uri,
-                        "facility_name": (
-                            facility.name if hasattr(facility, "name") else "Unknown"
-                        ),
-                    },
-                )
-
-                best_confidence = 0.0
-                best_match_type = "unknown"
-
-                for capability in facility_capabilities:
-                    # Normalize capability: convert URIs to plain names
-                    normalized_capability = (
-                        self._normalize_process_name(capability).lower().strip()
-                    )
-
-                    # Check if normalized values are still URIs (unlikely after normalization)
-                    is_capability_uri = isinstance(normalized_capability, str) and (
-                        normalized_capability.startswith("http://")
-                        or normalized_capability.startswith("https://")
-                    )
-                    require_direct_match = is_process_uri or is_capability_uri
-
-                    async def _direct_eval_st():
-                        return await self._direct_match_evaluate(
-                            normalized_process, normalized_capability, domain
-                        )
-
-                    async def _heuristic_eval_st():
-                        return await self._heuristic_match_with_rule(
-                            normalized_process, normalized_capability, domain
-                        )
-
-                    async def _nlp_match_st():
-                        return await self._nlp_match(
-                            normalized_process, normalized_capability, domain
-                        )
-
-                    async def _nlp_sim_st():
-                        return await self._nlp_semantic_similarity_for_pair(
-                            normalized_process, normalized_capability, domain
-                        )
-
-                    def _partial_sim_st() -> float:
-                        return self._calculate_process_similarity(
-                            normalized_process, normalized_capability
-                        )
-
-                    confidence, match_type = await evaluate_layers_supply_tree(
-                        direct_eval=_direct_eval_st,
-                        heuristic_eval=_heuristic_eval_st,
-                        nlp_match=_nlp_match_st,
-                        nlp_similarity=_nlp_sim_st,
-                        partial_similarity=_partial_sim_st,
-                        require_direct_match=require_direct_match,
-                        mode="veto" if MATCHING_NLP_VETO_ENABLED else "cascade",
-                        veto_threshold=MATCHING_NLP_VETO_THRESHOLD,
-                        veto_enabled=MATCHING_NLP_VETO_ENABLED,
-                    )
-                    if match_type == "direct":
-                        logger.debug(
-                            f"Direct match found: process={normalized_process[:50]}, capability={normalized_capability[:50]}",
-                            extra={
-                                "process_name": normalized_process,
-                                "capability_name": normalized_capability,
-                                "match_type": "direct",
-                            },
-                        )
-                    elif match_type == "heuristic":
-                        logger.debug(
-                            f"Heuristic match found: process={normalized_process[:50]}, capability={normalized_capability[:50]}",
-                            extra={
-                                "process_name": normalized_process,
-                                "capability_name": normalized_capability,
-                                "match_type": "heuristic",
-                            },
-                        )
-                    elif match_type == "nlp":
-                        logger.debug(
-                            f"NLP match found: process={normalized_process[:50]}, capability={normalized_capability[:50]}",
-                            extra={
-                                "process_name": normalized_process,
-                                "capability_name": normalized_capability,
-                                "match_type": "nlp",
-                            },
-                        )
-                    elif match_type == "no_match" and require_direct_match:
-                        logger.debug(
-                            f"No match (require_direct_match=True): process={normalized_process[:50]}, capability={normalized_capability[:50]}",
-                            extra={
-                                "process_name": normalized_process,
-                                "capability_name": normalized_capability,
-                                "is_process_uri": is_process_uri,
-                                "is_capability_uri": is_capability_uri,
-                                "require_direct_match": require_direct_match,
-                            },
-                        )
-
-                    if confidence > best_confidence:
-                        best_confidence = confidence
-                        best_match_type = match_type
-
-                # Add the best confidence found for this process
-                if best_confidence > 0.0:
-                    total_confidence += best_confidence
-                    match_count += 1
-                    # Update overall match type to the best one found so far
-                    if best_overall_match_type == "unknown" or best_match_type in [
-                        "direct",
-                        "heuristic",
-                        "nlp",
-                    ]:
-                        best_overall_match_type = best_match_type
+                if confidence > 0.0:
+                    total_confidence += confidence
+                    if best_overall_match_type == "unknown" or match_type != "partial":
+                        best_overall_match_type = match_type
 
             # Calculate average confidence with better granularity
             if process_requirements:
@@ -1791,6 +1228,8 @@ class MatchingService:
                 manifest=manifest,
                 confidence_score=confidence_score,
                 match_type=best_overall_match_type,
+                machine_fit=weakest_fit(match.size_verdict for match in matches),
+                uses_machines=any(match.met and match.fit for match in matches),
                 estimated_cost=None,  # Could be calculated based on facility rates
                 estimated_time=None,  # Could be calculated based on process complexity
             )
@@ -1819,6 +1258,29 @@ class MatchingService:
                 exc_info=True,
             )
             raise
+
+    async def _score_declared(
+        self, process: str, declared: List[str], domain: str
+    ) -> Tuple[float, str]:
+        """The best confidence any declared process gives, and the layer behind it."""
+        wanted = self._normalize_process_name(process).lower().strip()
+        best = (0.0, "unknown")
+        for capability in declared:
+            offered = self._normalize_process_name(capability).lower().strip()
+            found = await evaluate_layers_supply_tree(
+                **self._layers(wanted, offered, domain),
+                partial_similarity=lambda: self._calculate_process_similarity(
+                    wanted, offered
+                ),
+                require_direct_match=any(
+                    name.startswith(("http://", "https://"))
+                    for name in (wanted, offered)
+                ),
+                veto_enabled=MATCHING_NLP_VETO_ENABLED,
+            )
+            if found[0] > best[0]:
+                best = found
+        return best
 
     def _calculate_confidence_score(
         self,
@@ -2367,6 +1829,7 @@ class MatchingService:
         domain: str = "manufacturing",
         okh_service: Optional[OKHService] = None,
         manifest_path: Optional[str] = None,
+        largest_part: Optional[PartSize] = None,
     ) -> Set[SupplyTreeSolution]:
         """
         Match OKH with nested components across multiple facilities.
@@ -2390,6 +1853,7 @@ class MatchingService:
             domain: Domain for matching (default: "manufacturing")
             okh_service: OKHService instance for resolving references (optional)
             manifest_path: Optional storage-relative path hint for child manifest resolution.
+            largest_part: Size to assume for components that state none.
 
         Returns:
             Set of SupplyTreeSolution with all matched components (nested if multiple trees)
@@ -2501,6 +1965,7 @@ class MatchingService:
                         manifest=manifest,
                         facilities=facilities,
                         domain=domain,
+                        largest_part=largest_part,
                     )
 
                     component_supply_trees[component.id] = component_trees
@@ -2806,6 +2271,7 @@ class MatchingService:
         facilities: List[ManufacturingFacility],
         domain: str,
         min_confidence: float = 0.0,
+        largest_part: Optional[PartSize] = None,
     ) -> List[SupplyTree]:
         """
         Match a component to facilities with component-specific logic.
@@ -2823,6 +2289,7 @@ class MatchingService:
             facilities: List of facilities to match against
             domain: Domain for matching
             min_confidence: Minimum confidence threshold (default: 0.0, accept all)
+            largest_part: Size to assume if the component states none
 
         Returns:
             List of SupplyTrees for this component
@@ -2879,13 +2346,32 @@ class MatchingService:
                 },
             )
 
+        extractor = DomainRegistry.get_domain_services(domain).extractor
+        dimensions = (component.requirements or {}).get("dimensions")
+        requirements = read_requirements(
+            [
+                {
+                    "process_name": process,
+                    "source": "manufacturing_processes",
+                    "outer_dimensions": dimensions,
+                }
+                for process in component_processes
+            ],
+            largest_part,
+        )
+
         # Match component to each facility
-        for facility in facilities:
+        for facility in filter(is_open, facilities):
             try:
                 # Generate supply tree using component-specific manifest
                 # This ensures we match based on component's processes, not root manifest's
+                offer = self._offer(facility, extractor)
                 tree = await self._generate_supply_tree(
-                    component_manifest, facility, domain
+                    component_manifest,
+                    facility,
+                    offer,
+                    await self._evaluate(requirements, offer, domain),
+                    domain,
                 )
 
                 logger.debug(

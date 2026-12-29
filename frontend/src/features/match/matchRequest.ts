@@ -1,4 +1,5 @@
-import type { RunMatchParams } from "../../api/ohm/match";
+import type { LargestPart, RunMatchParams } from "../../api/ohm/match";
+import type { Unit } from "../okw/machineModel";
 
 /**
  * Match-request builder (pure, unit-tested) — module 4.
@@ -44,6 +45,37 @@ const MODE_PARAMS: Record<
   standard: { qualityLevel: "professional", strictMode: false },
   strict: { qualityLevel: "medical", strictMode: true },
 };
+
+export interface LargestPartForm {
+  length: string;
+  width: string;
+  height: string;
+  unit: Unit;
+}
+
+export const NO_LARGEST_PART: LargestPartForm = {
+  length: "",
+  width: "",
+  height: "",
+  unit: "mm",
+};
+
+/** What was typed as the node takes it: nothing, a size, or what is wrong. */
+export function readLargestPart({ unit, ...sides }: LargestPartForm): {
+  part?: LargestPart;
+  error: string | null;
+} {
+  const given = Object.entries(sides).filter(([, value]) => value !== "");
+  if (given.length === 0) return { error: null };
+  if (given.some(([, value]) => !(Number(value) > 0))) {
+    return { error: "Sizes must be more than zero." };
+  }
+  if (given.length === 1) {
+    return { error: "Give at least two of length, width and height." };
+  }
+  const lengths = given.map(([side, value]) => [side, Number(value)]);
+  return { part: { ...Object.fromEntries(lengths), unit }, error: null };
+}
 
 export function buildMatchRequest(
   okhId: string,

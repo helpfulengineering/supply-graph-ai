@@ -23,6 +23,10 @@
 #        article slugs that should resolve to this canonical ID.
 #        Aliases are matched CASE-INSENSITIVELY. Do NOT include full
 #        Wikipedia URLs -- only the slug (the part after /wiki/).
+#      - size_check: How a part's size is compared with a machine's.
+#        One of: box (X, Y and Z travel), sheet (X and Y travel),
+#        turning (length and diameter), none. Inherited from the parent;
+#        "none" when no ancestor sets it.
 #
 #   4. After editing, validate your changes:
 #        ohm taxonomy validate
@@ -34,7 +38,9 @@
 #   2. Wikipedia URI extraction -> slug -> alias lookup
 #   3. TSDC code exact match (case-insensitive)
 #   4. Alias table exact match (after key normalization)
-#   5. Substring match against alias table keys
+#   5. Substring match against alias table keys, in file order. A new process
+#      goes at the END of this file, so it cannot capture a name that already
+#      resolves to another process ("resin casting" is casting).
 #   6. Return None (unrecognized -- falls through to NLP layer)
 #
 # =============================================================================
@@ -56,6 +62,7 @@ processes:
     display_name: "3D Printing"
     tsdc_code: "3DP"
     wikidata_qid: "Q229367"
+    size_check: "box"
     aliases:
       - "3dp"
       - "3d printing"
@@ -72,6 +79,7 @@ processes:
     aliases:
       - "fdm"
       - "fdm printing"
+      - "fdm 3d printing"
       - "fused deposition modeling"
       - "fused deposition modelling"
       - "fused filament fabrication"
@@ -80,10 +88,11 @@ processes:
 
   3d_printing_sla:
     display_name: "SLA 3D Printing"
-    parent: "3d_printing"
+    parent: "3d_printing_resin"
     aliases:
       - "sla"
       - "sla printing"
+      - "sla 3d printing"
       - "sla printer"
       - "stereolithography"
 
@@ -93,14 +102,16 @@ processes:
     aliases:
       - "sls"
       - "sls printing"
+      - "sls 3d printing"
       - "selective laser sintering"
 
   3d_printing_dlp:
     display_name: "DLP 3D Printing"
-    parent: "3d_printing"
+    parent: "3d_printing_resin"
     aliases:
       - "dlp"
       - "dlp printing"
+      - "dlp 3d printing"
       - "digital light processing"
 
   # ---------------------------------------------------------------------------
@@ -111,6 +122,7 @@ processes:
     display_name: "CNC Machining"
     tsdc_code: "CNC"
     wikidata_qid: "Q3689317"
+    size_check: "box"
     aliases:
       - "cnc"
       - "cnc machining"
@@ -134,6 +146,7 @@ processes:
     display_name: "CNC Turning"
     parent: "cnc_machining"
     wikidata_qid: "Q258127"
+    size_check: "turning"
     aliases:
       - "cnc turning"
       - "cnc_turning"
@@ -149,6 +162,7 @@ processes:
     display_name: "Laser Cutting"
     tsdc_code: "LAS"
     wikidata_qid: "Q593053"
+    size_check: "sheet"
     aliases:
       - "las"
       - "laser"
@@ -165,6 +179,7 @@ processes:
   vinyl_cutting:
     display_name: "Vinyl Cutting"
     wikidata_qid: "Q12860083"
+    size_check: "sheet"
     aliases:
       - "vinyl cutting"
       - "vinyl_cutting"
@@ -317,6 +332,7 @@ processes:
 
   water_jet_cutting:
     display_name: "Water Jet Cutting"
+    size_check: "sheet"
     aliases:
       - "water jet cutting"
       - "water_jet_cutting"
@@ -424,6 +440,7 @@ processes:
 
   plasma_cutting:
     display_name: "Plasma Cutting"
+    size_check: "sheet"
     aliases:
       - "plasma cutting"
       - "plasma_cutting"
@@ -556,3 +573,67 @@ processes:
       - "cir"
       - "electronic circuitry"
       - "circuitry"
+
+  # ---------------------------------------------------------------------------
+  # Resin printing (parent of SLA and DLP, listed with the additive processes)
+  # ---------------------------------------------------------------------------
+
+  3d_printing_resin:
+    display_name: "Resin 3D Printing"
+    parent: "3d_printing"
+    aliases:
+      - "resin"
+      - "resin printing"
+      - "resin printer"
+      - "resin 3d printing"
+      - "msla"
+      - "lcd printing"
+      - "vat photopolymerization"
+      - "vat photopolymerisation"
+
+  # ---------------------------------------------------------------------------
+  # Carpentry
+  # ---------------------------------------------------------------------------
+
+  carpentry:
+    display_name: "Carpentry"
+    aliases:
+      - "carpentry"
+      - "woodworking"
+
+  carpentry_joinery:
+    display_name: "Carpentry: Joinery"
+    parent: "carpentry"
+    aliases:
+      - "carpentry: joinery"
+
+  carpentry_inlay:
+    display_name: "Carpentry: Inlay"
+    parent: "carpentry"
+    aliases:
+      - "carpentry: inlay"
+
+  carpentry_wood_turning:
+    display_name: "Carpentry: Wood Turning"
+    parent: "carpentry"
+    aliases:
+      - "carpentry: wood turning"
+      - "carpentry: turning"
+      - "wood turning"
+      - "woodturning"
+
+  carpentry_wood_carving:
+    display_name: "Carpentry: Wood Carving"
+    parent: "carpentry"
+    aliases:
+      - "carpentry: wood carving"
+      - "carpentry: carving"
+      - "wood carving"
+
+  carpentry_wood_finishing:
+    display_name: "Carpentry: Wood Finishing"
+    parent: "carpentry"
+    aliases:
+      - "carpentry: wood finishing"
+      - "carpentry: finishing"
+      - "wood finishing"

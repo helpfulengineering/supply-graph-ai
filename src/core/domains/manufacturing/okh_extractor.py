@@ -99,6 +99,7 @@ class OKHExtractor(BaseExtractor):
                 d = self._convert_process_req_to_dict(req)
                 d["source"] = "part"
                 d["part_name"] = getattr(part, "name", None) or ""
+                d["outer_dimensions"] = part.outer_dimensions
                 process_req_dicts.append(d)
 
         # Build normalized requirements content

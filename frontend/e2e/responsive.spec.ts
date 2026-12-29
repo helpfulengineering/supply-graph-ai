@@ -51,6 +51,7 @@ const ROUTES = [
   "/okh/generate",
   "/facilities",
   "/facilities/okw-1",
+  "/facilities/okw-1/machines",
   "/match",
   "/rfq",
   "/settings",

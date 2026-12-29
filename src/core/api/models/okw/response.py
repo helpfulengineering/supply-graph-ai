@@ -44,7 +44,13 @@ class OKWResponse(SuccessResponse, LLMResponseMixin):
     date_founded: Optional[str] = None
     wheelchair_accessibility: Optional[str] = None
     equipment: List[Dict[str, Any]] = []
+    #: True when the owner does not show the machines to this caller.
+    inventory_hidden: bool = False
+    #: Send back as expected_revision when editing. Only for the creator.
+    revision: Optional[str] = None
     manufacturing_processes: List[str] = []
+    #: What the facility can do now, from its machines and declarations.
+    effective_processes: List[str] = []
     typical_batch_size: Optional[str] = None
     floor_size: Optional[int] = None
     storage_capacity: Optional[str] = None

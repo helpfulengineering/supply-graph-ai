@@ -41,6 +41,7 @@
           "estimated_time": "*",
           "facility_name": "*",
           "id": "*",
+          "machine_fit": "*",
           "match_type": "*",
           "materials_required": [],
           "metadata": {
@@ -50,7 +51,6 @@
               ]
             },
             "domain": "*",
-            "equipment_count": "*",
             "facility_name": "*",
             "generation_method": "*",
             "okh_title": "*",
@@ -60,7 +60,8 @@
           "okw_reference": "*",
           "parent_tree_id": "*",
           "production_stage": "*",
-          "required_by": []
+          "required_by": [],
+          "status_as_of": "*"
         }
       ],
       "component_mapping": {
@@ -86,6 +87,7 @@
             "estimated_time": "*",
             "facility_name": "*",
             "id": "*",
+            "machine_fit": "*",
             "match_type": "*",
             "materials_required": [],
             "metadata": {
@@ -95,7 +97,6 @@
                 ]
               },
               "domain": "*",
-              "equipment_count": "*",
               "facility_name": "*",
               "generation_method": "*",
               "okh_title": "*",
@@ -105,7 +106,8 @@
             "okw_reference": "*",
             "parent_tree_id": "*",
             "production_stage": "*",
-            "required_by": []
+            "required_by": [],
+            "status_as_of": "*"
           }
         ]
       },
@@ -114,6 +116,7 @@
       },
       "filtered": "*",
       "is_nested": "*",
+      "machine_fit": "*",
       "metadata": {
         "component_count": "*",
         "domain": "*",
@@ -156,11 +159,11 @@
           "estimated_time": "*",
           "facility_name": "*",
           "id": "*",
+          "machine_fit": "*",
           "match_type": "*",
           "materials_required": [],
           "metadata": {
             "domain": "*",
-            "equipment_count": "*",
             "facility_name": "*",
             "generation_method": "*",
             "okh_title": "*",
@@ -170,10 +173,12 @@
           "okw_reference": "*",
           "parent_tree_id": "*",
           "production_stage": "*",
-          "required_by": []
+          "required_by": [],
+          "status_as_of": "*"
         }
       ],
       "score": "*",
+      "status_as_of": "*",
       "total_estimated_cost": "*",
       "total_estimated_time": "*",
       "tree_count": "*",

@@ -27,19 +27,21 @@ async def test_matching_baseline_identical_process_matches_direct():
         data = json.load(f)
 
     from src.core.models.match_explanation import MatchLayer
+    from src.core.services.matching import read_requirements
     from src.core.services.matching_service import MatchingService
 
     svc = MatchingService()
     await svc.initialize()
 
-    ok, details = await svc._can_satisfy_requirements_with_details(
-        data["requirements"],
-        data["capabilities"],
-        domain=data["domain"],
+    [requirement] = read_requirements(data["requirements"])
+    match = await svc._evaluate_requirement(
+        requirement,
+        (),
+        [c["process_name"] for c in data["capabilities"]],
+        data["domain"],
     )
-    assert ok == data["expected_satisfied"]
-    assert len(details) == data["expected_detail_count"]
-    assert details[0].matching_layer == MatchLayer.DIRECT
+    assert match.met == data["expected_satisfied"]
+    assert match.detail().matching_layer == MatchLayer.DIRECT
 
 
 @pytest.mark.asyncio
@@ -48,6 +50,7 @@ async def test_nlp_veto_suppresses_fuzzy_direct_when_similarity_low():
     from unittest.mock import AsyncMock, patch
 
     from src.core.models.match_explanation import MatchStatus
+    from src.core.services.matching import Requirement
     from src.core.services.matching_service import MatchingService
 
     svc = MatchingService()
@@ -71,11 +74,8 @@ async def test_nlp_veto_suppresses_fuzzy_direct_when_similarity_low():
             0.2,
         ),
     ):
-        ok, details = await svc._can_satisfy_requirements_with_details(
-            [{"process_name": "xyzfoo"}],
-            [{"process_name": "xyzfoobar"}],
-            domain="manufacturing",
+        match = await svc._evaluate_requirement(
+            Requirement("xyzfoo"), (), ["xyzfoobar"], "manufacturing"
         )
 
-    assert ok is False
-    assert details and details[0].status == MatchStatus.NOT_MATCHED
+    assert match.detail().status == MatchStatus.NOT_MATCHED

@@ -26,9 +26,10 @@ Usage:
 
 import logging
 import re
+from difflib import get_close_matches
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, FrozenSet, List, Optional, Set
+from typing import Any, Dict, FrozenSet, List, Literal, Optional, Set, get_args
 
 import yaml
 
@@ -46,6 +47,10 @@ DEFAULT_TAXONOMY_PATH: Path = (
 )
 
 
+# How a part's size is compared with a machine's. See processes.yaml.
+SizeCheck = Literal["box", "sheet", "turning", "none"]
+
+
 @dataclass(frozen=True)
 class ProcessDefinition:
     """Definition of a single canonical manufacturing process."""
@@ -56,6 +61,7 @@ class ProcessDefinition:
     parent: Optional[str] = None
     aliases: FrozenSet[str] = field(default_factory=frozenset)
     wikidata_qid: Optional[str] = None
+    size_check: Optional[SizeCheck] = None
 
 
 # ---------------------------------------------------------------------------
@@ -103,6 +109,7 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
             }
         ),
         wikidata_qid="Q229367",
+        size_check="box",
     ),
     ProcessDefinition(
         canonical_id="3d_printing_fdm",
@@ -112,6 +119,7 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
         aliases=frozenset(
             {
                 "fdm",
+                "fdm 3d printing",
                 "fdm printing",
                 "fff",
                 "fused deposition modeling",
@@ -125,10 +133,11 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
         canonical_id="3d_printing_sla",
         display_name="SLA 3D Printing",
         tsdc_code=None,
-        parent="3d_printing",
+        parent="3d_printing_resin",
         aliases=frozenset(
             {
                 "sla",
+                "sla 3d printing",
                 "sla printer",
                 "sla printing",
                 "stereolithography",
@@ -144,6 +153,7 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
             {
                 "selective laser sintering",
                 "sls",
+                "sls 3d printing",
                 "sls printing",
             }
         ),
@@ -152,11 +162,12 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
         canonical_id="3d_printing_dlp",
         display_name="DLP 3D Printing",
         tsdc_code=None,
-        parent="3d_printing",
+        parent="3d_printing_resin",
         aliases=frozenset(
             {
                 "digital light processing",
                 "dlp",
+                "dlp 3d printing",
                 "dlp printing",
             }
         ),
@@ -177,6 +188,7 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
             }
         ),
         wikidata_qid="Q3689317",
+        size_check="box",
     ),
     ProcessDefinition(
         canonical_id="cnc_milling",
@@ -209,6 +221,7 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
             }
         ),
         wikidata_qid="Q258127",
+        size_check="turning",
     ),
     ProcessDefinition(
         canonical_id="laser_cutting",
@@ -225,6 +238,7 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
             }
         ),
         wikidata_qid="Q593053",
+        size_check="sheet",
     ),
     ProcessDefinition(
         canonical_id="vinyl_cutting",
@@ -242,6 +256,7 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
             }
         ),
         wikidata_qid="Q12860083",
+        size_check="sheet",
     ),
     ProcessDefinition(
         canonical_id="pcb_fabrication",
@@ -432,6 +447,7 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
                 "waterjet",
             }
         ),
+        size_check="sheet",
     ),
     ProcessDefinition(
         canonical_id="casting",
@@ -633,6 +649,7 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
                 "plasma_cutting",
             }
         ),
+        size_check="sheet",
     ),
     ProcessDefinition(
         canonical_id="surface_finishing",
@@ -798,6 +815,98 @@ PROCESS_DEFINITIONS: List[ProcessDefinition] = [
             }
         ),
     ),
+    ProcessDefinition(
+        canonical_id="3d_printing_resin",
+        display_name="Resin 3D Printing",
+        tsdc_code=None,
+        parent="3d_printing",
+        aliases=frozenset(
+            {
+                "lcd printing",
+                "msla",
+                "resin",
+                "resin 3d printing",
+                "resin printer",
+                "resin printing",
+                "vat photopolymerisation",
+                "vat photopolymerization",
+            }
+        ),
+    ),
+    ProcessDefinition(
+        canonical_id="carpentry",
+        display_name="Carpentry",
+        tsdc_code=None,
+        parent=None,
+        aliases=frozenset(
+            {
+                "carpentry",
+                "woodworking",
+            }
+        ),
+    ),
+    ProcessDefinition(
+        canonical_id="carpentry_joinery",
+        display_name="Carpentry: Joinery",
+        tsdc_code=None,
+        parent="carpentry",
+        aliases=frozenset(
+            {
+                "carpentry: joinery",
+            }
+        ),
+    ),
+    ProcessDefinition(
+        canonical_id="carpentry_inlay",
+        display_name="Carpentry: Inlay",
+        tsdc_code=None,
+        parent="carpentry",
+        aliases=frozenset(
+            {
+                "carpentry: inlay",
+            }
+        ),
+    ),
+    ProcessDefinition(
+        canonical_id="carpentry_wood_turning",
+        display_name="Carpentry: Wood Turning",
+        tsdc_code=None,
+        parent="carpentry",
+        aliases=frozenset(
+            {
+                "carpentry: turning",
+                "carpentry: wood turning",
+                "wood turning",
+                "woodturning",
+            }
+        ),
+    ),
+    ProcessDefinition(
+        canonical_id="carpentry_wood_carving",
+        display_name="Carpentry: Wood Carving",
+        tsdc_code=None,
+        parent="carpentry",
+        aliases=frozenset(
+            {
+                "carpentry: carving",
+                "carpentry: wood carving",
+                "wood carving",
+            }
+        ),
+    ),
+    ProcessDefinition(
+        canonical_id="carpentry_wood_finishing",
+        display_name="Carpentry: Wood Finishing",
+        tsdc_code=None,
+        parent="carpentry",
+        aliases=frozenset(
+            {
+                "carpentry: finishing",
+                "carpentry: wood finishing",
+                "wood finishing",
+            }
+        ),
+    ),
 ]
 
 
@@ -868,6 +977,7 @@ def load_from_yaml(path: Path) -> List[ProcessDefinition]:
                 parent=str(parent) if parent else None,
                 aliases=aliases,
                 wikidata_qid=str(wikidata_qid) if wikidata_qid else None,
+                size_check=entry.get("size_check"),
             )
         )
 
@@ -893,6 +1003,7 @@ def validate_definitions(definitions: List[ProcessDefinition]) -> List[str]:
     - All canonical IDs are unique
     - All canonical IDs are lowercase snake_case
     - All display names are non-empty
+    - All size checks are known
     - All parent references point to existing canonical IDs
     - No circular parent hierarchy
     - No alias collisions (two different canonical IDs claiming the same alias)
@@ -922,6 +1033,13 @@ def validate_definitions(definitions: List[ProcessDefinition]) -> List[str]:
         # Display name
         if not defn.display_name or not defn.display_name.strip():
             errors.append(f"Process '{cid}': display_name is empty")
+
+        # Size check
+        if defn.size_check and defn.size_check not in get_args(SizeCheck):
+            errors.append(
+                f"Process '{cid}': size_check '{defn.size_check}' is not one of "
+                f"{', '.join(get_args(SizeCheck))}"
+            )
 
     # Pass 2: parent references and cycles
     for defn in definitions:
@@ -1222,6 +1340,14 @@ class ProcessTaxonomy:
         # 6. Unrecognized
         return None
 
+    def suggest(self, text: str) -> List[str]:
+        """Display names of up to five known processes closest to an unknown one."""
+        close = get_close_matches(
+            self._normalize_key(text), self._alias_map, n=15, cutoff=0.5
+        )
+        ids = dict.fromkeys(self._alias_map[key] for key in close)
+        return [self.get_display_name(cid) for cid in ids][:5]
+
     def is_valid(self, input_str: str) -> bool:
         """Check if a process identifier resolves to any known process.
 
@@ -1315,6 +1441,14 @@ class ProcessTaxonomy:
             ancestors.append(defn.parent)
             current = defn.parent
         return ancestors
+
+    def get_size_check(self, canonical_id: str) -> SizeCheck:
+        """How to check size for a process: its own setting, or the nearest ancestor's."""
+        for cid in [canonical_id, *self.get_ancestors(canonical_id)]:
+            defn = self._definitions.get(cid)
+            if defn and defn.size_check:
+                return defn.size_check
+        return "none"
 
     def are_related(self, id_a: str, id_b: str) -> bool:
         """Check if two process IDs are related in the hierarchy.
