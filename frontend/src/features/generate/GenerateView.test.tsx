@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { server } from "../../test/msw/server";
 import { ApiError } from "../../api/ohm/client";
+import { llmAccessFixture } from "../../test/fixtures";
 import { AuthProvider } from "../../context/AuthContext";
 import { ToastProvider } from "../../components/ui/Toast";
 import { GenerateView, generationErrorMessage } from "./GenerateView";
@@ -299,5 +300,141 @@ describe("GenerateView — before a run", () => {
     renderView();
     expect(screen.getByText("Re-open a past run")).toBeInTheDocument();
     expect(screen.getByLabelText("Generation record")).toBeInTheDocument();
+  });
+});
+
+describe("GenerateView — whether the language model runs", () => {
+  const access = (over: Partial<typeof llmAccessFixture>) =>
+    server.use(
+      http.get("*/v1/api/llm/access", () =>
+        HttpResponse.json({ ...llmAccessFixture, ...over }),
+      ),
+    );
+
+  function finishesWith(llm_status: string, bodies: unknown[] = []) {
+    server.use(
+      http.post("*/v1/api/okh/generate-from-url/jobs", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(
+          {
+            batch_id: "b",
+            jobs: [
+              {
+                job_id: `j${bodies.length}`,
+                url: "https://github.com/acme/widget",
+              },
+            ],
+          },
+          { status: 202 },
+        );
+      }),
+      http.get("*/v1/api/okh/generate-from-url/jobs/:id", () =>
+        HttpResponse.json({
+          state: "SUCCESS",
+          manifest: { title: "Widget" },
+          quality_report: { overall_quality: 0.5, llm_status },
+        }),
+      ),
+      http.get("*/v1/api/okh/generate-from-url/jobs/:id/events", () =>
+        HttpResponse.json({ events: [] }),
+      ),
+    );
+  }
+
+  async function generate() {
+    await userEvent.type(
+      screen.getByLabelText(/Repository URL/i),
+      "https://github.com/acme/widget",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Generate" }));
+  }
+
+  it.each([
+    [{}, /The language model will be used/],
+    [{ will_run: false, reason: "disabled" }, /switched off on this node/],
+    [{ will_run: false, reason: "not_configured" }, /no provider is connected/],
+    [{ will_run: false, reason: "needs_account" }, /needs an account here/],
+    [{ will_run: false, reason: "daily_limit" }, /for visitors are used up/],
+  ])("says so before the run: %o", async (over, text) => {
+    access(over);
+    renderView();
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    // The plan must agree with the line above it.
+    const stage = screen.queryByText("Enhancing with AI");
+    if ("will_run" in over) expect(stage).toBeNull();
+    else expect(stage).toBeInTheDocument();
+  });
+
+  it("says so when the person chose to skip it", async () => {
+    renderView();
+    await screen.findByText(/will be used/);
+    await userEvent.click(screen.getByLabelText("Skip the language model"));
+    expect(screen.getByText(/you chose to skip it/)).toBeInTheDocument();
+  });
+
+  it("offers a run with the model after one without, on the same repository", async () => {
+    const bodies: unknown[] = [];
+    finishesWith("not_requested", bodies);
+    renderView();
+    await userEvent.click(screen.getByLabelText("Skip the language model"));
+    await generate();
+
+    const again = await screen.findByRole(
+      "button",
+      { name: "Run again with the language model" },
+      { timeout: 3000 },
+    );
+    expect(screen.getByText(/including anything you changed/)).toBeVisible();
+    // The box may have moved on to another repository since.
+    await userEvent.clear(screen.getByLabelText(/Repository URL/i));
+    await userEvent.click(again);
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[0]).toMatchObject({ no_llm: true });
+    expect(bodies[1]).toMatchObject({
+      urls: ["https://github.com/acme/widget"],
+    });
+    expect((bodies[1] as { no_llm?: boolean }).no_llm).not.toBe(true);
+  });
+
+  it("does not offer a run the node would do without the model again", async () => {
+    access({ will_run: false, reason: "disabled" });
+    finishesWith("disabled");
+    renderView();
+    await generate();
+    await screen.findByText(/Overall quality/, {}, { timeout: 3000 });
+    expect(screen.queryByRole("button", { name: /Run again/ })).toBeNull();
+  });
+
+  it("says the model helped, and offers nothing more", async () => {
+    finishesWith("used");
+    renderView();
+    await generate();
+    expect(
+      await screen.findByText(/helped fill in/, {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Run again/ })).toBeNull();
+  });
+
+  it("at the daily limit, offers an account or a run without the model", async () => {
+    access({ access: "everyone", will_run: false, reason: "daily_limit" });
+    server.use(
+      http.post("*/v1/api/okh/generate-from-url/jobs", () =>
+        HttpResponse.json({ detail: "raw" }, { status: 401 }),
+      ),
+    );
+    renderView();
+    await screen.findByText(/for visitors are used up/);
+    await generate();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/enough language model runs left today/);
+    expect(alert).not.toHaveTextContent(/needs an account/);
+    expect(
+      within(alert).getByRole("button", { name: "Sign in" }),
+    ).toBeInTheDocument();
+    expect(
+      within(alert).getByRole("button", {
+        name: "Generate without the language model",
+      }),
+    ).toBeInTheDocument();
   });
 });

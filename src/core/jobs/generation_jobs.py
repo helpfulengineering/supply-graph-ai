@@ -62,6 +62,7 @@ def enqueue_generate_jobs(
     clone: bool = True,
     save_clone: Optional[str] = None,
     no_llm: bool = False,
+    signed_in: bool = False,
 ) -> Dict[str, Any]:
     """Create one Celery job per URL. Returns batch_id and job descriptors."""
     if not urls:
@@ -90,6 +91,7 @@ def enqueue_generate_jobs(
             clone=clone,
             save_clone=save_clone,
             no_llm=no_llm,
+            signed_in=signed_in,
         )
         jobs.append({"job_id": async_result.id, "url": url})
     return {"batch_id": batch_id, "jobs": jobs}

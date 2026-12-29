@@ -10,6 +10,7 @@ import {
   upsertLLMCredential,
   LLM_PROVIDERS,
 } from "../../api/ohm/llm";
+import { LLMAccessPanel } from "./LLMAccessPanel";
 import { LLMRuntimePanel } from "./LLMRuntimePanel";
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
 import { Badge } from "../../components/ui/Badge";
@@ -129,6 +130,8 @@ export function LLMCredentialsPanel() {
 
   return (
     <div className="space-y-6">
+      <LLMAccessPanel />
+
       <p className="text-sm text-muted-foreground">
         Store an encrypted provider API key on this node and hot-swap it into
         the running LLM service. Keys are never shown in full after save — only

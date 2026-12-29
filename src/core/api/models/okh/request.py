@@ -94,14 +94,14 @@ class OKHUploadRequest(BaseModel):
 
 
 class OKHGenerateSpendGate(BaseModel):
-    """The one field an LLM-spend auth gate needs, shared by both
+    """The fields an LLM-spend auth gate needs, shared by both
     generate-from-url request shapes so a dependency can type its body
     parameter against either one (#485).
 
     FastAPI shares a parsed body across a route and its dependencies when
     both declare a body parameter with the *same name* — `request` for both
     routes below — regardless of whether the dependency's declared type is
-    this base or the route's own subclass. Carrying only `no_llm` here,
+    this base or the route's own subclass. Carrying only these here,
     rather than collapsing every duplicated field between the two request
     models, keeps this change to what the dependency actually needs.
     """
@@ -110,9 +110,13 @@ class OKHGenerateSpendGate(BaseModel):
         False,
         description="If true, this request will not invoke an LLM.",
     )
+    urls: List[str] = Field(
+        default_factory=lambda: [""],
+        description="One run each. A request for a single URL counts as one.",
+    )
 
 
-class OKHGenerateRequest(OKHGenerateSpendGate):
+class OKHGenerateRequest(BaseModel):
     """Request model for generating OKH manifest from URL or local path"""
 
     url: str = Field(
@@ -163,7 +167,7 @@ class OKHGenerateRequest(OKHGenerateSpendGate):
     )
 
 
-class OKHGenerateJobsRequest(OKHGenerateSpendGate):
+class OKHGenerateJobsRequest(BaseModel):
     """Submit one or more repository URLs for async OKH generation."""
 
     urls: List[str] = Field(

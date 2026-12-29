@@ -89,6 +89,28 @@ resource "azurerm_container_app_environment" "this" {
   tags                       = var.tags
 }
 
+# --- Identity keys ------------------------------------------------------------
+#
+# The node's signing key and the ones it holds for its members. They are kept out
+# of the blob container on purpose, so that copying the records never copies the
+# keys. Without this share they sit on the container's own disk, and the next
+# revision starts without them.
+
+resource "azurerm_storage_share" "identities" {
+  name               = "ohm-identities"
+  storage_account_id = azurerm_storage_account.this.id
+  quota              = 1
+}
+
+resource "azurerm_container_app_environment_storage" "identities" {
+  name                         = "ohm-identities"
+  container_app_environment_id = azurerm_container_app_environment.this.id
+  account_name                 = azurerm_storage_account.this.name
+  share_name                   = azurerm_storage_share.identities.name
+  access_key                   = azurerm_storage_account.this.primary_access_key
+  access_mode                  = "ReadWrite"
+}
+
 # --- Async jobs (optional): Redis + Celery worker ----------------------------
 
 resource "azurerm_redis_cache" "jobs" {
@@ -179,11 +201,26 @@ resource "azurerm_container_app" "api" {
     min_replicas = var.min_replicas
     max_replicas = 2
 
+    volume {
+      name         = "identities"
+      storage_type = "AzureFile"
+      storage_name = azurerm_container_app_environment_storage.identities.name
+      # A file share has no Unix owners or modes. The modes are the ones the
+      # application insists on for keys; noperm lets its unprivileged user in
+      # without this file having to know that user's id.
+      mount_options = "dir_mode=0700,file_mode=0600,noperm"
+    }
+
     container {
       name   = "ohm-api"
       image  = var.image
       cpu    = tonumber(var.cpu)
       memory = var.memory
+
+      volume_mounts {
+        name = "identities"
+        path = "/app/storage/federation"
+      }
 
       env {
         name  = "ENVIRONMENT"

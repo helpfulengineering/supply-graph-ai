@@ -64,6 +64,7 @@ async def _run_generate_from_url(
     clone: bool = True,
     save_clone: Optional[str] = None,
     no_llm: bool = False,
+    signed_in: bool = False,
     progress: Optional[ProgressCallback] = None,
 ) -> Dict[str, Any]:
     """Call OKHService.generate_from_url (async) from a worker process."""
@@ -77,6 +78,7 @@ async def _run_generate_from_url(
         clone=clone,
         save_clone=save_clone,
         no_llm=no_llm,
+        signed_in=signed_in,
         progress=progress,
     )
 
@@ -91,6 +93,7 @@ def generate_from_url_task(
     clone: bool = True,
     save_clone: Optional[str] = None,
     no_llm: bool = False,
+    signed_in: bool = False,
 ) -> Dict[str, Any]:
     """Generate an OKH manifest from a repository URL (runs in the worker)."""
 
@@ -134,6 +137,7 @@ def generate_from_url_task(
             clone=clone,
             save_clone=save_clone,
             no_llm=no_llm,
+            signed_in=signed_in,
             progress=on_progress,
         )
     )

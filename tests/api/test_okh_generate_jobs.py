@@ -165,7 +165,7 @@ def _llm_available(available: bool):
     from unittest.mock import AsyncMock
 
     return patch(
-        "src.core.llm.availability.resolve_llm_availability",
+        "src.core.llm.availability.find_provider",
         AsyncMock(return_value=value),
     )
 

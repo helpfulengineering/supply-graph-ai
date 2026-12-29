@@ -145,7 +145,7 @@ def test_the_kill_switch_gets_its_own_explanation():
         )
     )
 
-    assert note is not None and "LLM_ENABLED" in note
+    assert note is not None and "switched off on this node" in note
 
 
 # --- The engine supplies the evidence ----------------------------------------

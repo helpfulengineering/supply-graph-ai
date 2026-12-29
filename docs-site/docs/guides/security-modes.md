@@ -68,7 +68,7 @@ force and the node's name. **Settings → Federation** also shows the mode when
 | **The identity directory lists** | Every entry | Every entry | **Only entries with a verified domain** |
 | **Admin break-glass** | No | **Yes** | No |
 | **Password sign-in over plain HTTP** | Allowed | Allowed | **Refused** |
-| **Self-service recovery** | If signup is open | If signup is open | **Unavailable** |
+| **Self-service recovery** | Available | Available | **Unavailable** |
 
 Granting `coordinate` lasts 180 days in every mode.
 
@@ -102,8 +102,8 @@ records`. See [roles and permissions](roles-and-permissions.md).
 `trust_bootstrap` value, a `recovery` value and an `anonymous_submission_allowed`
 flag. They are part of the preset and the API and CLI show them, but nothing else
 in the node reads them yet, so changing mode does not change behaviour through
-them. (Self-service recovery is gated by the signup setting, as the table says,
-not by `recovery`.)
+them. (Self-service recovery follows the mode, as the table says. Neither the
+`recovery` value nor your signup setting changes it.)
 
 ## `ENVIRONMENT` is a different switch
 

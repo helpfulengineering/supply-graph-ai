@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 import click
+import httpx
 
 from ..core.generation.engine import GenerationEngine
 from ..core.generation.models import LayerConfig, PlatformType, ProjectData
@@ -20,6 +21,7 @@ from ..core.llm.provider_selection import (
     get_provider_selector,
 )
 from ..core.llm.service import LLMService
+from .base import auth_headers
 from .decorators import async_command, standard_cli_command
 
 
@@ -59,7 +61,10 @@ async def _create_llm_service(
     if provider and not model:
         effective_model = _get_default_model(provider)
     return await create_llm_service_with_selection(
-        cli_provider=provider, cli_model=effective_model, verbose=True
+        cli_provider=provider,
+        cli_model=effective_model,
+        verbose=True,
+        signed_in=True,
     )
 
 
@@ -166,7 +171,7 @@ async def _generate_okh_manifest(
     # than falling back to preference order, so an explicit choice is never
     # silently swapped for another provider.
     config.with_llm_availability(
-        await resolve_llm_availability(preferred_provider=provider)
+        await resolve_llm_availability(signed_in=True, preferred_provider=provider)
     )
 
     engine = GenerationEngine(config)
@@ -764,6 +769,65 @@ async def analyze(
     except Exception as e:
         cli_ctx.end_command_tracking()
         raise
+
+
+@llm_group.command("access")
+@click.option(
+    "--set",
+    "access",
+    type=click.Choice(["off", "members", "everyone"]),
+    help="off: nobody. members: anyone signed in. everyone: also signed-out visitors.",
+)
+@click.option(
+    "--daily-limit",
+    type=click.IntRange(1, 10000),
+    help="With everyone: runs signed-out visitors may start each day, node-wide.",
+)
+@click.option("--yes", is_flag=True, help="Do not ask before opening it to everyone.")
+@async_command
+@click.pass_context
+async def access_cmd(
+    ctx: click.Context, access: Optional[str], daily_limit: Optional[int], yes: bool
+) -> None:
+    """Show or set who may use the language model on this node.
+
+    Setting it needs an admin key in OHM_API_KEY.
+    """
+    config = ctx.obj.config
+    url = f"{config.server_url.rstrip('/')}/v1/api/llm/access"
+    async with httpx.AsyncClient(
+        timeout=config.timeout, headers=auth_headers()
+    ) as client:
+        response = await client.get(url)
+        if not response.is_error and (access or daily_limit):
+            access = access or response.json()["access"]
+            if access == "everyone" and not yes:
+                click.confirm(
+                    "Anyone who can reach this node will be able to spend your "
+                    "language model budget, up to the daily limit. Continue?",
+                    abort=True,
+                )
+            body = {"access": access, "signed_out_runs_per_day": daily_limit}
+            response = await client.put(url, json=body)
+    if response.status_code in (401, 403):
+        raise click.ClickException(
+            "Changing this needs an admin. Set OHM_API_KEY to an admin key."
+        )
+    if response.is_error:
+        raise click.ClickException(response.json()["detail"])
+
+    state = response.json()
+    who = {"off": "nobody", "members": "signed-in members", "everyone": "everyone"}
+    click.echo(f"Who can use the language model: {who[state['access']]}")
+    if state["access"] == "everyone":
+        click.echo(
+            f"Signed-out runs today: {state['signed_out_runs_today']} of "
+            f"{state['signed_out_runs_per_day']}"
+        )
+    if state["locked_by"]:
+        click.echo(f"Held off by {state['locked_by']}=false on the server.")
+    if not state["provider_connected"]:
+        click.echo("No provider is connected, so nothing runs until you add one.")
 
 
 @llm_group.group()

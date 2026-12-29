@@ -12,12 +12,17 @@ import { cn } from "@/lib/utils";
  * can still generate without the model meanwhile (#561). Both ways in open on
  * this page, so the repository address they typed is still there afterwards.
  * Signing up is offered only when this node accepts it, as `AuthBanner` does.
+ *
+ * A node open to everyone refuses for one reason only: visitors have used up
+ * the day's runs.
  */
 export function LlmAccountNotice({
+  limitReached,
   onContinueWithoutLlm,
   onSignUp,
   onSignIn,
 }: {
+  limitReached: boolean;
   onContinueWithoutLlm: () => void;
   onSignUp: () => void;
   onSignIn: () => void;
@@ -28,7 +33,9 @@ export function LlmAccountNotice({
   return (
     <div role="alert" className={cn(PANEL_DANGER, "space-y-3 text-sm")}>
       <p className="text-foreground">
-        Generating with the language model needs an account on this node.{" "}
+        {limitReached
+          ? "This node does not have enough language model runs left today for visitors who are not signed in."
+          : "Generating with the language model needs an account on this node."}{" "}
         {canSignUp && (
           <>
             <button

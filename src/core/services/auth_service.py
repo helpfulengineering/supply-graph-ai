@@ -30,7 +30,6 @@ from ..auth import invites
 from ..auth.registration import (
     Registration,
     effective as effective_registration,
-    load as load_registration,
     refuse_uninvited,
     save as save_registration,
 )
@@ -819,6 +818,10 @@ class AuthenticationService:
         logger.info(f"Created account {account.id} ({account.kind.value})")
         return account
 
+    def _settings_manager(self) -> Any:
+        """Object store holding the node's settings, or None before it connects."""
+        return self._auth_storage and self._auth_storage.storage_service.manager
+
     async def set_registration(self, value: str) -> str:
         """Store the operator's choice of who may register. Overrides the mode."""
         try:
@@ -828,7 +831,7 @@ class AuthenticationService:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Registration must be open, invite, or closed.",
             ) from exc
-        save_registration(chosen)
+        await save_registration(self._settings_manager(), chosen)
         return chosen.value
 
     async def mint_invite(
@@ -909,13 +912,14 @@ class AuthenticationService:
         must not hand out operator rights to anyone who can reach the endpoint.
         Refused unless registration is open.
         """
-        refuse_uninvited(get_security_policy())
+        await refuse_uninvited(get_security_policy(), self._settings_manager())
         account = await self.create_account(AccountCreate(display_name=display_name))
         identity = await self.create_identity(
             account.id,
             IdentityKind.PERSON,
             display_name,
-            operator_opened=load_registration() is Registration.OPEN,
+            # Sign-ups were open, and on a shielded node only an operator opens them.
+            operator_opened=True,
         )
         key = await self.create_api_key(
             APIKeyCreate(
@@ -954,10 +958,14 @@ class AuthenticationService:
         assert_password_channel(https)
         policy = get_security_policy()
         accepted = None
-        if invite and effective_registration(policy) is Registration.INVITE:
+        manager = self._settings_manager()
+        if (
+            invite
+            and await effective_registration(policy, manager) is Registration.INVITE
+        ):
             accepted = await self._require_invite(invite)
         else:
-            refuse_uninvited(policy)
+            await refuse_uninvited(policy, manager)
         try:
             username = validate_username(username)
         except ValueError as exc:
@@ -986,8 +994,8 @@ class AuthenticationService:
             account.id,
             IdentityKind.PERSON,
             display_name,
-            operator_opened=accepted is not None
-            or load_registration() is Registration.OPEN,
+            # Sign-ups were open, and on a shielded node only an operator opens them.
+            operator_opened=True,
         )
         recovery_code = await self._issue_recovery_code(account)
         token, csrf, _session = await self._issue_session(account)
@@ -1211,6 +1219,31 @@ class AuthenticationService:
             recovery_code=replacement,
         )
         return body, token, csrf
+
+    async def warn_of_lost_identities(self) -> int:
+        """Log an error when members have no identity here. Returns how many.
+
+        Their signing keys are kept on this server and never in storage, so a
+        server replaced without its data directory still signs people in, and
+        they have silently lost what they published as.
+        """
+        if not self._account_storage or not self._identity_store:
+            return 0
+        held = {i.account_id for i in self._identity_store.list_identities()}
+        lost = [
+            account
+            for account in await self.list_accounts()
+            if (account.username or account.recovery_digest)
+            and str(account.id) not in held
+        ]
+        if lost:
+            logger.error(
+                "%d member(s) have no identity on this server. Restore %s from a "
+                "backup, and keep it on lasting storage.",
+                len(lost),
+                settings.OHM_FEDERATION_DATA_DIR,
+            )
+        return len(lost)
 
     async def list_accounts(self) -> List[Account]:
         """List all accounts (empty when storage is unavailable)."""

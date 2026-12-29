@@ -54,6 +54,7 @@ from ...models.binding import (
 from ...models.capability import CapabilityGrant, GrantIssue
 from ...models.identity import Identity, IdentityMint
 from ...models.space import SpaceClaim, SpaceClaimRequest
+from ...services.storage_service import StorageService
 from ...services.auth_service import (
     SELF_SERVICE_PERMISSIONS,
     AuthenticationService,
@@ -118,7 +119,8 @@ async def show_security_policy() -> Dict[str, Any]:
     """
     policy = get_security_policy()
     data = policy.to_public_dict()
-    chosen = effective_registration(policy)
+    storage = await StorageService.get_instance()
+    chosen = await effective_registration(policy, storage.manager)
     data["registration"] = chosen.value
     data["node_name"] = settings.OHM_FEDERATION_NODE_NAME
     data["operator_name"] = settings.OHM_NODE_OPERATOR

@@ -24,7 +24,7 @@ import {
 } from "../../components/ui/surface";
 import { BODY_MUTED, CARD_TITLE } from "../../components/ui/typography";
 import { PageHero } from "../../components/layout/PageHero";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { withNavState } from "../../lib/navState";
 import { ApiError } from "../../api/ohm/client";
@@ -47,6 +47,8 @@ import { TieredEditor } from "./TieredEditor";
 import { ProvenanceRecord } from "./ProvenanceRecord";
 import { ReopenRecord } from "./ReopenRecord";
 import { LlmAccountNotice } from "./LlmAccountNotice";
+import { LlmForecast, LlmOutcome } from "./LlmStatus";
+import { fetchLLMAccess } from "../../api/ohm/llm";
 import { InlineEntrance, type Entrance } from "../auth/InlineEntrance";
 import { AffiliationPicker } from "../create/AffiliationPicker";
 import { useAuth } from "../../context/AuthContext";
@@ -176,6 +178,17 @@ export function GenerateView() {
   useEffect(() => {
     if (signedIn) setNeedsAccount(false);
   }, [signedIn]);
+  const queryClient = useQueryClient();
+  // Read afresh each visit: an operator may have just changed it, and every
+  // run by a visitor moves the daily count. A node that cannot say costs the
+  // line about it, never the page.
+  const access = useQuery({
+    queryKey: ["llm", "access", signedIn],
+    queryFn: fetchLLMAccess,
+    retry: false,
+    staleTime: 0,
+  }).data;
+  const willUseLlm = !noLlm && access?.will_run !== false;
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [report, setReport] = useState<OkhQualityReport | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -269,8 +282,8 @@ export function GenerateView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- finalize once when the batch ends
   }, [active, allTerminal, statuses]);
 
-  const run = async (withoutLlm = noLlm) => {
-    const parsed = parseRepoUrlList(url);
+  const run = async (withoutLlm = noLlm, source = url) => {
+    const parsed = parseRepoUrlList(source);
     if (!parsed.valid) {
       setUrlError(parsed.message ?? "That URL can't be used.");
       return;
@@ -298,6 +311,15 @@ export function GenerateView() {
         setError(generationErrorMessage(err));
       }
     }
+    void queryClient.invalidateQueries({ queryKey: ["llm", "access"] });
+  };
+
+  // The repositories that were read, not whatever the box says by now.
+  const runAgainWithLlm = () => {
+    const source = jobs.map((job) => job.url).join(", ");
+    setUrl(source);
+    setNoLlm(false);
+    void run(false, source);
   };
 
   const save = async () => {
@@ -409,6 +431,13 @@ export function GenerateView() {
           Faster, and it never invents a field — but it reads less out of prose,
           so more of the manifest comes back empty.
         </p>
+        {access && (
+          <LlmForecast
+            access={access}
+            skipped={noLlm}
+            onSignIn={() => setEntrance("signin")}
+          />
+        )}
         {urlError && (
           <p
             id="repo-url-error"
@@ -420,17 +449,43 @@ export function GenerateView() {
         )}
       </div>
 
+      {/* Beside the button that caused it: further down, a phone shows nothing
+          happening. */}
+      {needsAccount && (
+        <LlmAccountNotice
+          limitReached={access?.access === "everyone"}
+          onSignUp={() => setEntrance("signup")}
+          onSignIn={() => setEntrance("signin")}
+          onContinueWithoutLlm={() => {
+            setNoLlm(true);
+            void run(true);
+          }}
+        />
+      )}
+
+      {error && (
+        <p
+          role="alert"
+          className={cn(
+            PANEL_DANGER,
+            "text-sm text-destructive bg-destructive/10",
+          )}
+        >
+          {error}
+        </p>
+      )}
+
       {!showProgress && !manifest && !provenance && (
         <>
           <div className={cn(PANEL, PANEL_BODY)}>
             <h2 className={CARD_TITLE}>What will happen</h2>
             <p className={cn(BODY_MUTED, "mt-1")}>
-              {plannedStages(!noLlm).length} stages, typically under a minute.
-              Each records what it produced, so every field in the result can be
-              traced back to the layer that made it.
+              {plannedStages(willUseLlm).length} stages, typically under a
+              minute. Each records what it produced, so every field in the
+              result can be traced back to the layer that made it.
             </p>
             <ol className="mt-3 flex flex-wrap gap-x-2 gap-y-1.5">
-              {plannedStages(!noLlm).map((stage, i) => (
+              {plannedStages(willUseLlm).map((stage, i) => (
                 <li
                   key={stage}
                   className={cn(
@@ -495,29 +550,6 @@ export function GenerateView() {
         <ProvenanceRecord record={liveRecord} live={!allTerminal} />
       )}
 
-      {needsAccount && (
-        <LlmAccountNotice
-          onSignUp={() => setEntrance("signup")}
-          onSignIn={() => setEntrance("signin")}
-          onContinueWithoutLlm={() => {
-            setNoLlm(true);
-            void run(true);
-          }}
-        />
-      )}
-
-      {error && (
-        <p
-          role="alert"
-          className={cn(
-            PANEL_DANGER,
-            "text-sm text-destructive bg-destructive/10",
-          )}
-        >
-          {error}
-        </p>
-      )}
-
       {allTerminal &&
         statuses.filter((s) => s.state === "SUCCESS" && s.manifest).length >
           1 && (
@@ -563,6 +595,10 @@ export function GenerateView() {
                 ))}
               </ul>
             )}
+            <LlmOutcome
+              status={report?.llm_status}
+              onRunAgain={access?.will_run ? runAgainWithLlm : undefined}
+            />
           </div>
 
           <div className={PANEL}>

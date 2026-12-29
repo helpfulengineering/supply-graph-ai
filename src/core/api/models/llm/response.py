@@ -8,6 +8,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.core.llm.access import LLMAccess
+
 from ..base import SuccessResponse
 
 
@@ -133,4 +135,33 @@ class LLMCredentialListResponse(SuccessResponse):
                 ],
             }
         }
+    )
+
+
+class LLMAccessResponse(BaseModel):
+    """Who may use the language model here, and whether it runs for this caller."""
+
+    access: LLMAccess = Field(..., description="The setting in force")
+    signed_out_runs_per_day: int = Field(
+        ..., description="With everyone: the node-wide daily limit"
+    )
+    signed_out_runs_today: int = Field(
+        ..., description="Runs signed-out visitors have started today (UTC)"
+    )
+    everyone_allowed: bool = Field(
+        ...,
+        description="False when GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM=true",
+    )
+    locked_by: Optional[str] = Field(
+        None, description="The environment variable holding this off, if one is"
+    )
+    provider_connected: bool = Field(
+        ..., description="Whether a provider is configured. Without one nothing runs"
+    )
+    will_run: bool = Field(
+        ..., description="Whether a generation this caller starts would use the model"
+    )
+    reason: Optional[str] = Field(
+        None,
+        description="Why not: disabled, not_configured, needs_account or daily_limit",
     )

@@ -1130,6 +1130,17 @@ export const claimComponentFixture = {
   message: "Component claimed",
 };
 
+export const llmAccessFixture = {
+  access: "members",
+  signed_out_runs_per_day: 20,
+  signed_out_runs_today: 0,
+  everyone_allowed: true,
+  locked_by: null as string | null,
+  provider_connected: true,
+  will_run: true,
+  reason: null as string | null,
+};
+
 export const llmHealthFixture = {
   status: "success",
   message: "LLM service healthy",
@@ -1567,6 +1578,7 @@ export const fixturesByPath: Record<string, unknown> = {
   "/v1/api/llm/credentials": llmCredentialsFixture,
   // Making a provider active returns that provider's row.
   "/v1/api/llm/active/{provider}": llmCredentialsFixture.credentials[0],
+  "/v1/api/llm/access": llmAccessFixture,
   "/v1/api/llm/health": llmHealthFixture,
   "/v1/api/llm/providers": llmProvidersFixture,
   "/v1/api/federation/status": federationStatusFixture,
