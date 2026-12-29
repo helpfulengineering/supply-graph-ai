@@ -44,7 +44,7 @@ export function safeReturnPath(raw: string | null | undefined): string | null {
 }
 
 export function accountHref(
-  page: "/login" | "/register",
+  page: "/login" | "/register" | "/recover",
   next: string | null,
   invite?: string | null,
 ): string {
@@ -55,8 +55,8 @@ export function accountHref(
 }
 
 /**
- * Links to both doors that return here. On sign-in and sign-up themselves,
- * "here" is wherever the visitor was already headed, so moving between the two
+ * Links to sign-in, sign-up and recovery that return here. On those pages,
+ * "here" is wherever the visitor was already headed, so moving between them
  * loses neither that nor an invite.
  */
 export function useEntrance() {
@@ -72,6 +72,7 @@ export function useEntrance() {
     next,
     signIn: accountHref("/login", next, invite),
     signUp: accountHref("/register", next, invite),
+    recover: accountHref("/recover", next),
   };
 }
 

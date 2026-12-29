@@ -1,0 +1,36 @@
+/**
+ * The rules for a username and a password, checked before the form is sent.
+ *
+ * The node decides (`src/core/auth/usernames.py`, `passwords.py`). These copies
+ * exist so a person reads the rule before typing and not after being refused;
+ * `tests/parity/test_account_form_rules.py` fails when the two differ.
+ */
+const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
+const MIN_PASSWORD_LENGTH = 10;
+const MAX_PASSWORD_LENGTH = 256;
+
+export const USERNAME_HINT =
+  "You sign in with this. 3 to 32 characters: letters, digits, dots, underscores and hyphens. Not an email address.";
+export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters. A few unrelated words are easy to remember and hard to guess.`;
+
+export function usernameProblem(raw: string): string | undefined {
+  const username = raw.normalize("NFKC").trim().toLowerCase();
+  if (!username) return "Enter a username.";
+  if (username.includes("@")) {
+    return "A username is not an email address. Leave out the @ and what follows it.";
+  }
+  if (!USERNAME_PATTERN.test(username)) {
+    return "Use 3 to 32 letters, digits, dots, underscores or hyphens, with no spaces.";
+  }
+}
+
+export function passwordProblem(password: string): string | undefined {
+  const length = [...password].length;
+  if (!length) return "Enter a password.";
+  if (length < MIN_PASSWORD_LENGTH) {
+    return `Use at least ${MIN_PASSWORD_LENGTH} characters. This one has ${length}.`;
+  }
+  if (length > MAX_PASSWORD_LENGTH) {
+    return `Use at most ${MAX_PASSWORD_LENGTH} characters.`;
+  }
+}

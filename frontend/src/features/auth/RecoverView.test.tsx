@@ -40,7 +40,7 @@ describe("RecoverView", () => {
       "ohm_recovery_once",
     );
     await user.type(screen.getByLabelText("New password"), "brand new horse");
-    await user.click(screen.getByRole("button", { name: "Recover account" }));
+    await user.click(screen.getByRole("button", { name: "Set new password" }));
 
     // The code just used is spent, so a replacement has to be shown. The
     // session is a cookie, so the replacement API token is not.
@@ -58,7 +58,7 @@ describe("RecoverView", () => {
 
     await user.type(await screen.findByLabelText(/recovery code/i), "x");
     await user.type(screen.getByLabelText("New password"), "brand new horse");
-    await user.click(screen.getByRole("button", { name: "Recover account" }));
+    await user.click(screen.getByRole("button", { name: "Set new password" }));
 
     await screen.findByText("ohm_recovery_replacement");
     expect(screen.getByText("Save your new recovery code")).toBeInTheDocument();
@@ -79,34 +79,24 @@ describe("RecoverView", () => {
 
     await user.type(await screen.findByLabelText(/recovery code/i), "wrong");
     await user.type(screen.getByLabelText("New password"), "brand new horse");
-    await user.click(screen.getByRole("button", { name: "Recover account" }));
+    await user.click(screen.getByRole("button", { name: "Set new password" }));
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/recovery code is not valid.*newest one/),
+    ).toBeVisible();
+    expect(screen.getByLabelText("Recovery code")).toHaveValue("wrong");
+    expect(localStorage.getItem("ohm_session_hint")).toBeNull();
     expect(getToken()).toBeNull();
   });
 
-  // The recovery route is unauthenticated: "needs an API key" is the wrong
-  // thing to tell someone who typed a wrong code (#669).
-  it("says the recovery code is not valid, not that an API key is missing", async () => {
-    server.use(
-      http.post("*/v1/api/identity/recover", () =>
-        HttpResponse.json(
-          { detail: "That recovery code is not valid" },
-          { status: 401 },
-        ),
-      ),
-    );
-    const user = userEvent.setup();
+  it("says where the code came from, and what to do without one", async () => {
     renderView();
-
-    await user.type(await screen.findByLabelText(/recovery code/i), "wrong");
-    await user.type(screen.getByLabelText("New password"), "brand new horse");
-    await user.click(screen.getByRole("button", { name: "Recover account" }));
-
     expect(
-      (await screen.findAllByText("That recovery code is not valid")).length,
-    ).toBeGreaterThan(0);
-    expect(screen.queryByText(/needs an API key/i)).not.toBeInTheDocument();
+      await screen.findByLabelText("Recovery code"),
+    ).toHaveAccessibleDescription(/ohm-recovery-code\.txt/);
+    expect(
+      screen.getByRole("link", { name: "create a new account" }),
+    ).toHaveAttribute("href", expect.stringMatching(/^\/register/));
   });
 
   it("shows no form at all when the node has recovery closed", async () => {
@@ -122,9 +112,7 @@ describe("RecoverView", () => {
     renderView();
 
     expect(
-      await screen.findByText(
-        "This node does not accept self-service recovery",
-      ),
+      await screen.findByText("Recovery codes are turned off on this node"),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/recovery code/i)).not.toBeInTheDocument();
   });

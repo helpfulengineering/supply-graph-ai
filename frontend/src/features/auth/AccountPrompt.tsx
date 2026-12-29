@@ -10,6 +10,7 @@ import {
   useEntrance,
   useSecurityPolicy,
 } from "./entrance";
+import { SignInAgain } from "./SignInAgain";
 
 /**
  * "You need an account to …", said before the work starts.
@@ -46,11 +47,8 @@ export function AccountPrompt({
   } else if (sessionEnded) {
     message = (
       <>
-        Your session has ended.{" "}
-        <Link href={signIn} className={link}>
-          Sign in again
-        </Link>{" "}
-        to {action}.
+        Your session has ended. <SignInAgain /> to {action}. What you typed
+        stays here.
       </>
     );
   } else {

@@ -215,6 +215,8 @@ test("an anonymous designer is offered sign-in to save, and keeps their edits", 
   await signup.getByLabel("Password", { exact: true }).fill("correct horse");
   await signup.getByLabel("Display name").fill("Mitra");
   await signup.getByRole("button", { name: /create account/i }).click();
+  await signup.getByRole("checkbox", { name: /saved/i }).check();
+  await signup.getByRole("button", { name: "Continue" }).click();
 
   await expect(page.getByLabel("Title")).toHaveValue("Frugal IoT sensor v0.2");
   await expect(

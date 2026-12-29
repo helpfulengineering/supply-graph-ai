@@ -546,11 +546,7 @@ async def recover(
             cli_ctx.log("That recovery code is not valid.", "error")
             return
         if e.response.status_code == 403:
-            cli_ctx.log(
-                "This node does not accept self-service recovery. "
-                "Ask its operator to reissue a key for you.",
-                "error",
-            )
+            cli_ctx.log(e.response.json()["detail"], "error")
             return
         raise
 

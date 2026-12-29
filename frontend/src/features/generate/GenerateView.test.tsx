@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { server } from "../../test/msw/server";
 import { ApiError } from "../../api/ohm/client";
 import { AuthProvider } from "../../context/AuthContext";
+import { ToastProvider } from "../../components/ui/Toast";
 import { GenerateView, generationErrorMessage } from "./GenerateView";
 
 function renderView() {
@@ -14,9 +15,11 @@ function renderView() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <AuthProvider>
-        <GenerateView />
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <GenerateView />
+        </AuthProvider>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -180,8 +183,9 @@ describe("GenerateView — LLM generation without an account (#561)", () => {
       within(dialog).getByRole("button", { name: "Create account" }),
     );
     await userEvent.click(
-      await screen.findByRole("button", { name: "Continue" }),
+      await screen.findByRole("checkbox", { name: /saved/i }),
     );
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
     expect(screen.getByLabelText(/Repository URL/i)).toHaveValue(
       "https://github.com/mitra42/frugal-iot-hw-sensor",

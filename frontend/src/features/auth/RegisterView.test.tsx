@@ -54,7 +54,7 @@ describe("RegisterView", () => {
     expect(await screen.findByText("ohm_recovery_once")).toBeInTheDocument();
     expect(screen.queryByText("ohm_registered_once")).not.toBeInTheDocument();
     expect(getToken()).toBeNull();
-    expect(await screen.findByText("You are signed in")).toBeInTheDocument();
+    expect(screen.getByText("Your account is ready")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Download" }),
     ).toBeInTheDocument();
@@ -62,6 +62,17 @@ describe("RegisterView", () => {
     expect(proceed).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: /saved/i }));
     expect(proceed).toBeEnabled();
+
+    // Nobody sent them here, so they are offered somewhere to start.
+    await user.click(proceed);
+    expect(screen.getByRole("link", { name: "Add a design" })).toHaveAttribute(
+      "href",
+      "/okh/new",
+    );
+    expect(
+      screen.getByRole("link", { name: "List a facility" }),
+    ).toHaveAttribute("href", "/facilities/new");
+    expect(mockRouter.push).not.toHaveBeenCalled();
   });
 
   it("does not store an API token in either web store", async () => {
@@ -167,7 +178,7 @@ describe("RegisterView", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(getToken()).toBeNull();
-    expect(screen.queryByText("You are signed in")).not.toBeInTheDocument();
+    expect(screen.queryByText("Your account is ready")).not.toBeInTheDocument();
   });
 });
 
@@ -197,9 +208,9 @@ describe("RegisterView — session (#570)", () => {
   // ("sign in, then try again", "conflicts with something already saved") is wrong or
   // vague here. The server says exactly what was refused (#669).
   it.each([
-    [409, "That username is already taken."],
-    [403, "That invite has expired."],
-  ])("shows the server's reason for a %i", async (status, detail) => {
+    [409, "That username is already taken.", /taken\. Choose another one/],
+    [403, "That invite has expired.", /expired\. To get a new link, contact/],
+  ])("says what a %i means and what to do", async (status, detail, shown) => {
     server.use(
       http.post("*/v1/api/identity/register", () =>
         HttpResponse.json({ detail }, { status }),
@@ -210,7 +221,7 @@ describe("RegisterView — session (#570)", () => {
 
     await registerAs(user, "Ada");
 
-    expect((await screen.findAllByText(detail)).length).toBeGreaterThan(0);
+    expect(await screen.findByText(shown)).toBeVisible();
     expect(
       screen.queryByText(/You need an account for this/i),
     ).not.toBeInTheDocument();

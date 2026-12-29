@@ -69,3 +69,46 @@ for (const { from, button, form, heading } of [
     await expect(main.getByRole("link", { name: "Sign in" })).toHaveCount(0);
   });
 }
+
+test("a session that ends mid-form is picked up again without losing the form", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === "real-api", "mocked session only");
+  let live = true;
+  await page.addInitScript(() => localStorage.setItem("ohm_session_hint", "1"));
+  await page.route("**/api/identity/whoami", (route) =>
+    live
+      ? route.fulfill({
+          json: { name: "Ada", permissions: ["read", "write"] },
+        })
+      : route.fulfill({ status: 401, json: { detail: "Not signed in" } }),
+  );
+  await page.route("**/api/okw/create**", (route) =>
+    route.fulfill({ status: 401, json: { detail: "Not signed in" } }),
+  );
+  await page.route("**/api/identity/login", (route) => {
+    live = true;
+    return route.fulfill({ json: { name: "Ada" } });
+  });
+
+  await page.goto("/facilities/new");
+  const main = page.locator("main");
+  await page.getByLabel(/^Name/).fill("Ada Lab");
+  await page.getByLabel(/^City/).fill("Lyon");
+  await page.getByLabel(/^Country/).fill("France");
+  await page.getByLabel("3D Printing").check();
+  live = false;
+  await main.getByRole("button", { name: "Create facility" }).click();
+
+  await main.getByRole("button", { name: "Sign in again" }).click();
+  const box = page.getByRole("dialog");
+  // Signing up here would close the box before the recovery code was read.
+  await expect(box.getByRole("button", { name: "Create one" })).toHaveCount(0);
+  await box.getByLabel("Username").fill("ada");
+  await box.getByLabel("Password").fill("correct horse");
+  await box.getByRole("button", { name: "Sign in", exact: true }).click();
+
+  await expect(box).toHaveCount(0);
+  await expect(page.getByLabel(/^Name/)).toHaveValue("Ada Lab");
+  await expect(main.getByText(/session has ended/)).toHaveCount(0);
+});

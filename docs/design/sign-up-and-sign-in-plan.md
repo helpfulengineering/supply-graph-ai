@@ -271,6 +271,8 @@ code cannot get back in. Slice 2 says so plainly.
 | Its default, and the limit under **Everyone** | Signed-in members. 20 signed-out runs a day across the node |
 | What makes someone an admin? (step 3) | A role on their account. They sign in as usual and re-enter their password for admin work. The master key is for setup and emergencies |
 | How does a node get its first admin? (step 3) | A one-time setup link, printed by the installer or created with the master key. On an existing node the master key can also make a member an admin |
+| Who can create setup and password reset links? (step 3) | Admins only. Coordinators keep invites |
+| How long does admin access stay unlocked? (step 3) | 30 minutes since the last admin action, 4 hours at most. The password is asked for again before creating a setup or reset link or changing a role |
 
 ## Try it with real people
 

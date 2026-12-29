@@ -7,7 +7,7 @@ surface: web
 # Join a node
 
 You can read OHM without an account. Browsing designs, searching facilities,
-running a match — none of it needs a credential. An account is what lets you
+running a match: none of it needs an account. An account is what lets you
 **write**: add a design, list a facility, save a match.
 
 Whether you can make one yourself is a setting the operator stores: `open`,
@@ -17,60 +17,97 @@ open registration on a shielded node, or close it on a peacetime one.
 
 ## Create an account
 
-### Open, invite, or closed
+Choose **Create account** at the top of any page, or go to `/register`.
 
-**Open.** Choose **Create account** at the top of any page, or go to
-`/register`. No link is required. If a page told you that you need an account,
-you return to that page afterwards. On Generate, the form opens on top of the
-page, so your work stays where it is.
+1. **Choose a username.** You sign in with it. 3 to 32 characters: letters,
+   digits, dots, underscores and hyphens. It is not an email address.
+2. **Choose a password** of at least 10 characters. **Show** lets you check what
+   you typed.
+3. **Choose a display name.** This is what other people see on what you share.
+   It does not have to be your real name.
+4. **Save your recovery code.** It is shown once, on the page after the form.
+   Copy it or download it (`ohm-recovery-code.txt`) and keep it somewhere other
+   than this browser. If you forget your password, it is the only way back in.
 
-**Invite.** The form appears when you open a link you were sent,
-`/register?invite=...`. It names the node and who runs it. The link registers
-you only while the setting is `invite`, and only until it expires, is revoked,
-or runs out of uses. Opening `/register` with no link shows *"An invite is
-required"*. A link does not register you on a node set to `closed`.
+You are signed in from then on. If a page told you that you need an account, you
+return to that page. On Generate, and where your session ended while you were
+filling in a form, the box opens on top of the page and your work stays where it
+is.
 
-**Closed.** You see *"Sign-ups are closed"* instead of a form, including when
-the address still carries an old invite. The page names who runs the node. They
-cannot make you an account by hand, but they can switch the node to `invite` and
-send you a link.
+The account works only on the node that made it, which the form names along with
+who runs it. Another node needs its own account. Nobody asks for your email
+address, so nobody can email you a reset link either. That is why the recovery
+code matters.
 
-### The form
+### If there is no form
 
-Choose a username, a password and a display name. The node creates an account
-and signs you in. The browser holds that session in a cookie. There is no
-token to copy.
+- **"An invite is required."** The node is set to `invite`. Open the link you
+  were sent, `/register?invite=...`. It works until it expires, is revoked, or
+  runs out of uses. To get one, ask the person the page names.
+- **"Sign-ups are closed."** The node is set to `closed`, and an old invite link
+  does not change that. Whoever runs the node cannot make an account for you, but
+  they can switch it to `invite` and send you a link.
 
-The form names this node and who runs it: `OHM_FEDERATION_NODE_NAME` (default
-`OHM Node`) and `OHM_NODE_OPERATOR` (default `the operator of this node`). They
-are shown whether or not federation is turned on.
+## Sign in
 
-One thing appears once: a **recovery code**. Copy it or download it, and
-confirm you have saved it somewhere other than this browser, before
-continuing. It is the way back in if you forget the password.
+Choose **Sign in** at the top of any page, or go to `/login`, and use your
+username and password.
 
-Nothing asks for an email address, because the node does not want one. There is
-nothing to verify and nothing to leak.
+You stay signed in on that browser, even after closing the tab, until you sign
+out, do not use it for 30 days, or 90 days pass. If that happens while you are
+working, choose **Sign in again**. What you typed stays on the page.
 
-To sign in later, choose **Sign in** at the top of any page, or go to `/login`,
-and use the same username and password. If your session ends while you are
-working, the page says so and links to sign-in.
+| What you see | What to do |
+|---|---|
+| The username and password do not match an account | Check that you are on the right node, then check both. If you forgot the password, see below |
+| Too many attempts | Wait one minute, then try again |
+| The account is disabled | Contact the person the message names |
 
-A script still uses an API key. `ohm identity register` prints one. To use a key
-you already have in the browser, open **Sign in** and choose **Use an admin or
-script key**. That pasted key stays on this
-tab only. The website session does not.
+## Forgot your password
 
-## Your account
+1. Choose **Forgot your password?** on the sign-in page, or go to `/recover`.
+2. Enter your **recovery code**. You saved it when you created the account. If
+   you downloaded it, look for a file named `ohm-recovery-code.txt`.
+3. Choose a new password.
+4. Save the **new recovery code**. Each code works once, so the old one is spent.
 
-`/account` is yours — your keys, sessions, and records. **People** is for
-invites, members, and organisations when you coordinate or administer them.
-**Settings** is for operators configuring the node.
+You keep the same account and everything in it. You are signed in on this
+browser and signed out everywhere else, and every key the account had stops
+working.
 
-It shows who you are — display name, account id, your DID — and what your key
-can do. From here you can:
+Recovery is turned off on a node that is closed to sign-ups, which includes a
+`shielded` node unless its operator opened them. The page then names who to
+contact.
 
-- **Create a key** for a script. Signup does not hand one out.
+## Lost your recovery code
+
+**If you still know your password,** you can keep signing in. There is no way to
+get a second copy of the code, so store the password somewhere safe.
+
+**If you have lost both,** there is no way back into that account, and nobody who
+runs the node can open it for you. You can create a new account. The designs and
+facilities you added stay with the old one, and you cannot edit them from the new
+one.
+
+## What an account does not do
+
+It does not make your records public. New records are private, and stay that
+way until you say otherwise. See
+[Who can see your data](who-can-see-your-data.md).
+
+## Your account page
+
+`/account` shows who you are on this node: your display name, your account id,
+your DID (the public identifier attached to what you publish), your sessions and
+your records. **People** is for invites, members and organisations, when you
+coordinate or administer them. **Settings** is for operators configuring the node.
+
+## Keys for scripts
+
+You do not need a key to use the website. A key is for a script or the command
+line. On `/account` you can:
+
+- **Create a key.**
 - **See your keys**, when each was created, and how long each has left.
 - **Renew** one before it expires.
 - **Revoke** one you no longer want, or **revoke every other key** if you think
@@ -78,35 +115,14 @@ can do. From here you can:
 
 Keys expire. That is deliberate: a key that lives forever is one that is still
 valid years after the laptop it was typed into was sold. The lifetime depends
-on the node's posture — 180 days in `peacetime`, 365 in `crisis`, 30 in
+on the node's posture: 180 days in `peacetime`, 365 in `crisis`, 30 in
 `shielded`. That is also the longest you can ask for. A new key's expiry date is
 shown when you create it.
 
-## If you lose your key
+On the command line, `ohm identity register` creates an account and prints a key,
+and `ohm identity recover --code` uses a recovery code and prints a new one. The
+second still prints a key for one release only.
 
-Go to `/recover`, enter your recovery code, and choose a new password. The node
-signs you in on this browser, revokes every key and session the account had,
-and shows a replacement recovery code.
-
-A recovery code works **once**. Using it invalidates it and gives you a new one
-— save that too. The command-line recovery, `ohm identity recover --code`,
-still prints an API token, for one release.
-
-If you have lost both the key and the code, there is nothing to recover with.
-An operator can create you a new account, but your old one is not reachable:
-the node never had anything that could prove you were you except those two
-secrets. Nodes in `shielded` posture do not offer recovery at all.
-
-## Staying signed in
-
-A session from the website lasts until you sign out, you are idle for 30 days,
-or 90 days pass. Closing the tab does not sign you out.
-
-A key you *pasted* into Settings lasts for that tab only. Pasting an admin key
-into a shared machine should not outlive the window.
-
-## What an account does not do
-
-It does not make your records public. New records are private, and stay that
-way until you say otherwise. See
-[Who can see your data](who-can-see-your-data.md).
+To use a key in the browser, open **Sign in** and choose **Use an admin or
+script key**. It lasts for that tab only, so an admin key pasted on a shared
+machine does not outlive the window.
