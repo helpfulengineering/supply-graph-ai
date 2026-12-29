@@ -45,6 +45,8 @@ export type AuthContextValue = {
    * never stored (#649).
    */
   refusal: string | null;
+  /** The website session was refused, so this visitor had one until now. */
+  sessionEnded: boolean;
   /** `origin` decides whether the session outlives the tab — see tokenStorage. */
   setToken: (token: string, origin?: SessionOrigin) => Promise<void>;
   /** How the active session began, so the UI can say why it persists. */
@@ -77,6 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     hasSessionHint(),
   );
 
+  const [sessionEnded, setSessionEnded] = useState(false);
+
   const whoami = useQuery({
     queryKey: ["identity", "whoami", sessionHint ? "session" : token],
     queryFn: fetchWhoami,
@@ -92,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (sessionHint) {
       clearSessionHint();
       setSessionHint(false);
+      setSessionEnded(true);
       return;
     }
     const reason = explainRefusal(whoami.error.message);
@@ -104,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setToken = useCallback(
     async (next: string, origin: SessionOrigin = "pasted") => {
+      setSessionEnded(false);
       persistToken(next, origin);
       setTokenState(getToken());
       setSessionOrigin(getSessionOrigin());
@@ -115,17 +121,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const noteSession = useCallback(async () => {
+    // Forget the last answer first. After an ended session it is a 401, and
+    // the effect above would read it as this new session being refused.
+    const settled = queryClient.resetQueries({
+      queryKey: ["identity", "whoami"],
+    });
     markSessionHint();
     setSessionHint(true);
+    setSessionEnded(false);
     setAuthFailure(null);
     setRefusal(null);
-    await queryClient.invalidateQueries({ queryKey: ["identity", "whoami"] });
+    await settled;
   }, [queryClient]);
 
   const clear = useCallback(() => {
     if (hasSessionHint()) void logoutSession();
     clearSessionHint();
     setSessionHint(false);
+    setSessionEnded(false);
     clearToken();
     setTokenState(null);
     setSessionOrigin(null);
@@ -134,15 +147,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryClient.removeQueries({ queryKey: ["identity", "whoami"] });
   }, [queryClient]);
 
-  const reportAuthFailure = useCallback((err: unknown) => {
-    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-      setAuthFailure(
-        err.status === 401
-          ? "Authentication required. Connect an API key in Settings."
-          : "Not authorized for this action.",
-      );
-    }
-  }, []);
+  const reportAuthFailure = useCallback(
+    (err: unknown) => {
+      if (!(err instanceof ApiError)) return;
+      if (err.status === 403) {
+        setAuthFailure("You do not have permission to do that.");
+      } else if (err.status === 401) {
+        setAuthFailure("You need to sign in to do that.");
+        // Whatever this tab believed about who is signed in is out of date.
+        void queryClient.invalidateQueries({
+          queryKey: ["identity", "whoami"],
+        });
+      }
+    },
+    [queryClient],
+  );
 
   const user = whoami.data ?? null;
   const permissions = user?.permissions ?? [];
@@ -170,6 +189,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearAuthFailure: () => setAuthFailure(null),
       authFailure,
       refusal,
+      sessionEnded,
       sessionOrigin,
     }),
     [
@@ -188,6 +208,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reportAuthFailure,
       authFailure,
       refusal,
+      sessionEnded,
       sessionOrigin,
       sessionHint,
     ],

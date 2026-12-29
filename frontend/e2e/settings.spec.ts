@@ -12,7 +12,9 @@ test("settings session is reachable without an admin key (paste bootstrap)", asy
   // The account entry lives in the hamburger sitemap. With no session it is
   // the way to sign in. The paste field on this page is still here for a key.
   await page.getByRole("button", { name: "Site menu" }).click();
-  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(
+    page.getByRole("dialog").getByRole("link", { name: "Sign in" }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: "API key" })).toBeVisible();
   await page.getByRole("button", { name: "Close menu" }).click();
   await expect(page.getByRole("link", { name: "Keys & accounts" })).toHaveCount(

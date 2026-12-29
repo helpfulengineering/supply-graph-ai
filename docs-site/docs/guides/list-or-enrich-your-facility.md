@@ -29,6 +29,10 @@ So enrichment isn't polish. It's the difference between OHM working and not.
 
 ## Adding or editing
 
+Saving needs an account on this node. If you are signed out, the form says so at
+the top, before you start, and brings you back once you have
+[created an account or signed in](join-a-node.md).
+
 Go to **Facilities** → **New facility**, or open an existing record and choose
 **Edit**. The form covers:
 

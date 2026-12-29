@@ -11,6 +11,7 @@ import { FIELD, HINT, LABEL } from "@/components/ui/field";
 import { PANEL, PANEL_BODY } from "@/components/ui/surface";
 import { CAPTION } from "@/components/ui/typography";
 import { useAuth } from "@/context/AuthContext";
+import { AccountPrompt } from "@/features/auth/AccountPrompt";
 import { cn } from "@/lib/utils";
 import { NEW_ASSET_CRUMB } from "./crumbs";
 import {
@@ -54,21 +55,7 @@ export function CreateAssetPage() {
       />
 
       {!hasWrite ? (
-        <div className={cn(PANEL, PANEL_BODY)}>
-          <p className="text-sm text-foreground">
-            Registering a unit needs write access.
-          </p>
-          <Link
-            href="/settings/session"
-            className={cn(
-              buttonVariants({ variant: "outline", size: "sm" }),
-              "no-underline",
-              "mt-3",
-            )}
-          >
-            Add an API key
-          </Link>
-        </div>
+        <AccountPrompt action="register a unit" />
       ) : (
         <form
           className={cn(PANEL, PANEL_BODY, "space-y-4")}

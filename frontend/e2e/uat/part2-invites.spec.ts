@@ -16,7 +16,7 @@ test.describe("@membership part 2: invite links", () => {
 
   const FORM = "Create an identity on this node";
   const INVITE_REQUIRED = "An invite is required";
-  const CLOSED = "This node does not accept registrations";
+  const CLOSED = "Sign-ups are closed";
 
   async function setRegistration(
     token: string,
@@ -58,7 +58,7 @@ test.describe("@membership part 2: invite links", () => {
     await page.getByLabel("Username").fill("chi");
     await page.getByLabel("Password").fill("chi-passphrase-for-uat");
     await page.getByLabel("Display name").fill("Chi");
-    await page.getByRole("button", { name: "Register" }).click();
+    await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByText("Save your recovery code")).toBeVisible();
     await shot(page, testInfo, "part2-01-chi-registered");
     // whoami through the browser session: the cookie is set. For the world we

@@ -9,6 +9,7 @@ import { useQueryClient, useIsFetching } from "@tanstack/react-query";
 import { FlaskConical, Link2, RefreshCw, X } from "lucide-react";
 import { ShowcaseIcon } from "../icons";
 import { useAuth } from "../../context/AuthContext";
+import { useEntrance } from "../../features/auth/entrance";
 import { useDomain } from "../../context/DomainContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useThemeSwatches } from "../../hooks/useThemeSwatches";
@@ -176,6 +177,7 @@ export function NavDrawer({ open, onClose }: NavDrawerProps) {
   const pathname = usePathname() ?? "";
   const { domain } = useDomain();
   const { isAdmin, isCoordinator, token, signedIn } = useAuth();
+  const { signIn } = useEntrance();
   const site = useSiteLayer();
   const { isDark, toggle, theme, setTheme, themes, shareUrl } = useTheme();
   // Only while the picker is on screen — see the hook: resolving costs ten
@@ -242,11 +244,7 @@ export function NavDrawer({ open, onClose }: NavDrawerProps) {
               ? "Account"
               : "Sign in",
         href:
-          isAdmin || token
-            ? accountEntry.href
-            : signedIn
-              ? "/account"
-              : "/login",
+          isAdmin || token ? accountEntry.href : signedIn ? "/account" : signIn,
         match:
           isAdmin || token ? "/settings" : signedIn ? "/account" : "/login",
         desc: isAdmin
@@ -255,7 +253,7 @@ export function NavDrawer({ open, onClose }: NavDrawerProps) {
             ? "your pasted API key for this tab"
             : signedIn
               ? "your keys, sessions, and records"
-              : "sign in, or register",
+              : "sign in, or create an account",
       },
       ...(!isAdmin && !token
         ? [

@@ -47,7 +47,7 @@ import { TieredEditor } from "./TieredEditor";
 import { ProvenanceRecord } from "./ProvenanceRecord";
 import { ReopenRecord } from "./ReopenRecord";
 import { LlmAccountNotice } from "./LlmAccountNotice";
-import { InlineSignup } from "../auth/InlineSignup";
+import { InlineEntrance, type Entrance } from "../auth/InlineEntrance";
 import { AffiliationPicker } from "../create/AffiliationPicker";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -155,7 +155,7 @@ function Elapsed({ since }: { since: number }) {
 export function GenerateView() {
   const router = useRouter();
   const { signedIn } = useAuth();
-  const [signupOpen, setSignupOpen] = useState(false);
+  const [entrance, setEntrance] = useState<Entrance | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [onBehalfOf, setOnBehalfOf] = useState("");
@@ -497,7 +497,8 @@ export function GenerateView() {
 
       {needsAccount && (
         <LlmAccountNotice
-          onRegister={() => setSignupOpen(true)}
+          onSignUp={() => setEntrance("signup")}
+          onSignIn={() => setEntrance("signin")}
           onContinueWithoutLlm={() => {
             setNoLlm(true);
             void run(true);
@@ -608,7 +609,7 @@ export function GenerateView() {
             ) : (
               <button
                 type="button"
-                onClick={() => setSignupOpen(true)}
+                onClick={() => setEntrance("signup")}
                 className={`${FIELD} px-5 font-semibold`}
               >
                 Sign in to save
@@ -668,7 +669,9 @@ export function GenerateView() {
           </p>
         </>
       )}
-      <InlineSignup open={signupOpen} onClose={() => setSignupOpen(false)} />
+      {entrance && (
+        <InlineEntrance start={entrance} onClose={() => setEntrance(null)} />
+      )}
     </div>
   );
 }

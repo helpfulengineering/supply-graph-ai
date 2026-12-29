@@ -9,6 +9,7 @@ import {
 } from "../../api/ohm/okh";
 import { getOkwVisibility, setOkwVisibility } from "../../api/ohm/okw";
 import { useAuth } from "../../context/AuthContext";
+import { AccountPrompt } from "../auth/AccountPrompt";
 import { Badge } from "../../components/ui/Badge";
 import { PANEL } from "../../components/ui/surface";
 import { SECTION_LABEL } from "../../components/ui/typography";
@@ -177,11 +178,10 @@ export function VisibilityControl({
         <p className="mt-2 text-xs text-muted-foreground">{showHint}</p>
       ) : null}
 
-      {!hasWrite && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Changing visibility requires a write-capable API key.
-        </p>
-      )}
+      <AccountPrompt
+        action="change visibility"
+        className="mt-2 text-xs text-muted-foreground"
+      />
       {mutation.isError && (
         <p className="mt-2 text-sm text-destructive" role="alert">
           {mutation.error instanceof Error

@@ -495,11 +495,8 @@ async def register(
         )
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 403:
-            cli_ctx.log(
-                "This node does not accept self-service registration. "
-                "Ask its operator to mint an account for you.",
-                "error",
-            )
+            # The node says whether it is closed or invite-only, and who to ask.
+            cli_ctx.log(e.response.json()["detail"], "error")
             return
         raise
 

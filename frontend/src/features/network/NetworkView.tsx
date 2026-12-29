@@ -36,7 +36,6 @@ import {
   ErrorState,
 } from "../../components/ui/states";
 import { Pagination } from "../../components/ui/Pagination";
-import { useAuth } from "../../context/AuthContext";
 import { SeedPeerCta } from "./SeedPeerCta";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 
@@ -75,7 +74,6 @@ export function NetworkView() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { hasWrite } = useAuth();
   // Seeded from the query string so the surface can be linked into — the
   // dashboard charts arrive here with a country or a process already chosen —
   // then owned locally, with the address bar kept in step by applyFilters.
@@ -144,8 +142,6 @@ export function NetworkView() {
 
   const activeCount = Object.values(filters).filter(Boolean).length;
   const hasFilters = activeCount > 0;
-  const createHref = hasWrite ? "/facilities/new" : "/settings/session";
-  const createLabel = hasWrite ? "New facility" : "Connect API key";
 
   // Baseline (unfiltered) powers the filter options + the no-filter display.
   const baseline = useQuery({
@@ -328,15 +324,8 @@ export function NetworkView() {
             ]}
           />
         </div>
-        <Button
-          title={
-            hasWrite
-              ? undefined
-              : "Connect a write-capable API key first (opens Session)"
-          }
-          onClick={() => router.push(createHref)}
-        >
-          {createLabel}
+        <Button onClick={() => router.push("/facilities/new")}>
+          New facility
         </Button>
       </div>
 
@@ -411,9 +400,7 @@ export function NetworkView() {
               description={
                 hasFilters
                   ? "Try loosening the filters."
-                  : hasWrite
-                    ? "Create your first local facility to get started."
-                    : "Connect a write-capable API key, then create a facility."
+                  : "Create your first local facility to get started."
               }
               action={
                 hasFilters ? (
@@ -425,8 +412,11 @@ export function NetworkView() {
                     Clear filters
                   </Button>
                 ) : (
-                  <Button size="sm" onClick={() => router.push(createHref)}>
-                    {createLabel}
+                  <Button
+                    size="sm"
+                    onClick={() => router.push("/facilities/new")}
+                  >
+                    New facility
                   </Button>
                 )
               }

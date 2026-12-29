@@ -26,7 +26,7 @@ test("a visitor registers and lands signed in", async ({ page }, testInfo) => {
   await page.getByLabel("Username").fill("ada");
   await page.getByLabel("Password").fill("correct horse");
   await page.getByLabel("Display name").fill("Ada Lovelace");
-  await page.getByRole("button", { name: "Register" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
 
   // The recovery code is shown once. The session is a cookie, so no API token
   // is stored in the browser.
@@ -59,7 +59,7 @@ test("a registered visitor is still signed in after reopening the tab", async ({
   await page.getByLabel("Username").fill("ada");
   await page.getByLabel("Password").fill("correct horse");
   await page.getByLabel("Display name").fill("Ada Lovelace");
-  await page.getByRole("button", { name: "Register" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("ohm_recovery_once")).toBeVisible();
 
   // A new page in the same context is a new tab. The session cookie and the
@@ -105,9 +105,7 @@ test("registration is not offered when the node has it closed", async ({
   );
   await page.goto("/register");
 
-  await expect(
-    page.getByText("This node does not accept registrations"),
-  ).toBeVisible();
+  await expect(page.getByText("Sign-ups are closed")).toBeVisible();
   await expect(page.getByLabel("Display name")).toHaveCount(0);
 });
 

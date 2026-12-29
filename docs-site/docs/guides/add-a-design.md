@@ -9,6 +9,9 @@ surface: web
 Getting an open hardware design into OHM, so that people who aren't you can find
 out they could build it.
 
+Saving a design to a node needs an [account on that node](join-a-node.md). You
+can import from a URL, fill in the form and download the result without one.
+
 There are three ways in. Pick by what you already have.
 
 ## From a repository URL — start here
@@ -36,22 +39,14 @@ format.
 
 ## By hand
 
-**Designs** → **New design** takes a design record as JSON, which you can paste
-or upload. It validates before saving.
+**Designs** → **New design** opens a form. Only the required fields are needed
+to save; everything else can be filled in later. You can download the result as
+YAML without saving it. If you already have a design record, use **From a file**
+or **Paste JSON** at the top of the same page.
 
-Being straightforward about this: it expects you to already know the OKH format,
-which most people reasonably don't. It exists for people working directly with
-the data — and as the fallback when the other two routes don't fit.
-
-If you're hand-authoring, use the URL import on any similar public project first
-and look at what comes out. A real example is a faster way to learn the shape
-than a specification.
-
-!!! note "A friendlier form is coming"
-
-    A guided structured editor for designs — like the one the URL import already
-    uses for review — is planned. Until then, hand entry means JSON. See
-    [what's built and what isn't](../reference/whats-built.md).
+If you're describing something for the first time, use the URL import on any
+similar public project first and look at what comes out. A real example is a
+faster way to learn the shape than a specification.
 
 ## What makes a design useful once it's in
 

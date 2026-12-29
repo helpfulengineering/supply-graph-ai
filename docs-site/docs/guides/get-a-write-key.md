@@ -8,9 +8,12 @@ surface: api
 
 Reading OHM needs nothing. Browsing designs, searching facilities, running a
 match — all of it works with no credential at all. **Writing is the part that
-needs a key**: saving a facility, adding a design, importing a collection.
+needs you to be someone**: saving a facility, adding a design, importing a
+collection.
 
-This page is about getting that key on a node you run.
+**In the web interface, you do not need a key.** Create an account and sign in:
+see [Join a node](join-a-node.md). A key is for a script, the command line, or
+the first setup of a node. This page is about getting one on a node you run.
 
 ## Which node are you writing to?
 
@@ -25,8 +28,8 @@ overrides the security mode. Unset, `peacetime` and `crisis` are open and
 `closed` refuses signup, including a signup that carries a link. See
 [Join a node](join-a-node.md). This page is the API key a script uses.
 
-If you cannot register, the node's operator issues the credential. Ask them.
-They set the choice, and mint, list, and revoke invites, as described in
+If you cannot register, contact the node's operator. They set the choice, and
+mint, list, and revoke invites, as described in
 [Manage people on a node](manage-people.md#who-may-join).
 
 **Your own node** — you already have everything you need. The rest of this page
@@ -167,9 +170,9 @@ curl -s -X POST http://localhost:8001/v1/api/okw/create \
 `201` and the stored facility comes back with its `id`. Note the `content`
 wrapper — the facility goes inside it.
 
-In the web interface, paste the token into **Settings → Session** and the
-browser sends it for you. That is what the facility form means when it says you
-need a write key before saving.
+To use the key in the web interface instead of an account, open **Sign in** and
+choose **Use an admin or script key**, which leads to **Settings → Session**.
+Paste the token there and the browser sends it for you until you close the tab.
 
 If the node refuses the token you paste, the Session page says so and gives the
 reason the node returned: not recognised, revoked, expired, or not shaped like a

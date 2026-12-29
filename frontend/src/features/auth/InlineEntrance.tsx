@@ -2,34 +2,33 @@
 
 import { useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { useQuery } from "@tanstack/react-query";
 import { FIELD, LABEL } from "../../components/ui/field";
 import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError } from "../../api/ohm/client";
-import {
-  fetchSecurityPolicy,
-  registerPerson,
-  registrationIsOpen,
-} from "../../api/ohm/identity";
+import { loginPerson, registerPerson } from "../../api/ohm/identity";
+import { signupRefusal, useSecurityPolicy } from "./entrance";
+
+export type Entrance = "signup" | "signin";
 
 /**
- * One-screen signup that stays on the page that opened it (#572).
+ * Sign-up and sign-in that stay on the page that opened them (#572).
  *
  * Leaving for /register threw away an in-progress generation: the edited
  * result and the repository address. This signs the person in where they
  * are, and names the node and who runs it, because that is whose node the
  * account is on.
  */
-export function InlineSignup({
-  open,
+export function InlineEntrance({
+  start,
   onClose,
 }: {
-  open: boolean;
+  start: Entrance;
   onClose: () => void;
 }) {
   const { noteSession } = useAuth();
+  const [signingUp, setSigningUp] = useState(start === "signup");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -37,38 +36,39 @@ export function InlineSignup({
   const [error, setError] = useState<string | null>(null);
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
 
-  const policy = useQuery({
-    queryKey: ["identity", "security-policy"],
-    queryFn: fetchSecurityPolicy,
-    staleTime: 5 * 60_000,
-    retry: false,
-    enabled: open,
-  });
-
-  if (!open || typeof document === "undefined") return null;
-
-  const nodeName = policy.data?.node_name || "this node";
-  const operatorName = policy.data?.operator_name || "its operator";
-  const closed = Boolean(policy.data) && !registrationIsOpen(policy.data);
-  const invite = policy.data?.registration === "invite";
+  const policy = useSecurityPolicy().data;
+  const nodeName = policy?.node_name || "this node";
+  const operatorName = policy?.operator_name || "its operator";
+  const refusal = signingUp ? signupRefusal(policy) : null;
+  const incomplete =
+    !username.trim() || !password || (signingUp && !displayName.trim());
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const name = displayName.trim();
-    if (!name || !username.trim() || !password) return;
+    if (incomplete) return;
     setSubmitting(true);
     setError(null);
     try {
-      const result = await registerPerson({
-        username: username.trim(),
-        password,
-        display_name: name,
-      });
+      let code: string | null | undefined;
+      if (signingUp) {
+        const account = await registerPerson({
+          username: username.trim(),
+          password,
+          display_name: displayName.trim(),
+        });
+        code = account.recovery_code;
+      } else {
+        await loginPerson(username.trim(), password);
+      }
       await noteSession();
-      if (result.recovery_code) setRecoveryCode(result.recovery_code);
+      if (code) setRecoveryCode(code);
       else onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Registration failed.");
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "This node could not be reached. Try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -88,18 +88,17 @@ export function InlineSignup({
         className={`${PANEL} absolute left-1/2 top-1/2 w-[min(30rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 p-5`}
       >
         <h2 id="inline-signup-title" className={SECTION_TITLE}>
-          Create an account on {nodeName}
+          {signingUp
+            ? `Create an account on ${nodeName}`
+            : `Sign in to ${nodeName}`}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Run by {operatorName}. A username, a password and a display name.
-          Nothing else is asked for.
+          Run by {operatorName}.
+          {signingUp &&
+            " A username, a password and a display name. Nothing else is asked for."}
         </p>
-        {closed ? (
-          <p className="mt-4 text-sm">
-            {invite
-              ? "This node only accepts a registration that carries an invite."
-              : `This node does not accept registrations. Ask ${operatorName} for an account.`}
-          </p>
+        {refusal ? (
+          <p className="mt-4 text-sm">{refusal}</p>
         ) : recoveryCode ? (
           <div className="mt-4 space-y-3">
             <p className="text-sm">
@@ -135,21 +134,23 @@ export function InlineSignup({
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                autoComplete="new-password"
+                autoComplete={signingUp ? "new-password" : "current-password"}
                 required
                 className={`${FIELD} mt-1 w-full`}
               />
             </label>
-            <label className={LABEL}>
-              Display name
-              <input
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                autoComplete="name"
-                required
-                className={`${FIELD} mt-1 w-full`}
-              />
-            </label>
+            {signingUp && (
+              <label className={LABEL}>
+                Display name
+                <input
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  autoComplete="name"
+                  required
+                  className={`${FIELD} mt-1 w-full`}
+                />
+              </label>
+            )}
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}
@@ -157,17 +158,33 @@ export function InlineSignup({
             )}
             <button
               type="submit"
-              disabled={
-                submitting ||
-                !displayName.trim() ||
-                !username.trim() ||
-                !password
-              }
+              disabled={submitting || incomplete}
               className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
             >
-              {submitting ? "Creating account…" : "Create account"}
+              {signingUp
+                ? submitting
+                  ? "Creating account…"
+                  : "Create account"
+                : submitting
+                  ? "Signing in…"
+                  : "Sign in"}
             </button>
           </form>
+        )}
+        {!recoveryCode && (
+          <p className="mt-4 text-sm text-muted-foreground">
+            {signingUp ? "Already have an account? " : "No account yet? "}
+            <button
+              type="button"
+              onClick={() => {
+                setSigningUp(!signingUp);
+                setError(null);
+              }}
+              className="underline"
+            >
+              {signingUp ? "Sign in instead" : "Create one"}
+            </button>
+          </p>
         )}
       </div>
     </div>,

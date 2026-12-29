@@ -78,14 +78,14 @@ function fromStatus(err: ApiError): UserFacingError {
       return {
         ...base,
         title: "Not signed in",
-        body: "This action needs an API key. Add one under Settings, then try again.",
+        body: "You need an account for this. Sign in, then try again.",
         retryable: false,
       };
     case 403:
       return {
         ...base,
         title: "Not allowed",
-        body: "Your API key does not carry permission for this. An instance administrator can grant it.",
+        body: "You do not have permission to do this. The operator of this node can give it to you.",
         retryable: false,
       };
     case 404:

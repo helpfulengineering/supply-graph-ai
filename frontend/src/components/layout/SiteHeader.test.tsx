@@ -45,9 +45,9 @@ describe("SiteHeader — the Generate action", () => {
   it("does not claim the current page when you are elsewhere", () => {
     setMockNavigation({ pathname: "/okh" });
     renderHeader();
-    expect(
-      screen.getByRole("link", { name: "Generate" }),
-    ).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("link", { name: "Generate" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 
   it("claims the current page inside the generator", () => {
@@ -70,10 +70,26 @@ describe("SiteHeader — the Generate action", () => {
 
   it("leaves the existing header controls alone", () => {
     renderHeader();
-    expect(screen.getByRole("button", { name: /Switch to/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Site menu" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Switch to/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Site menu" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Open Hardware Manager/ }),
     ).toBeInTheDocument();
+  });
+
+  it("offers a signed-out visitor both ways in, returning here", () => {
+    setMockNavigation({ pathname: "/facilities" });
+    renderHeader();
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/login?next=%2Ffacilities",
+    );
+    expect(
+      screen.getByRole("link", { name: "Create account" }),
+    ).toHaveAttribute("href", "/register?next=%2Ffacilities");
   });
 });

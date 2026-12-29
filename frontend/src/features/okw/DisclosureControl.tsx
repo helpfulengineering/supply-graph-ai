@@ -10,6 +10,7 @@ import {
   type VisibilityLevel,
 } from "../../api/ohm/okw";
 import { useAuth } from "../../context/AuthContext";
+import { AccountPrompt } from "../auth/AccountPrompt";
 import { CHECKBOX } from "../../components/ui/field";
 import { cn } from "@/lib/utils";
 import { PANEL } from "../../components/ui/surface";
@@ -262,11 +263,10 @@ export function DisclosureControl({
         </div>
       )}
 
-      {!hasWrite && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Changing disclosure requires a write-capable API key.
-        </p>
-      )}
+      <AccountPrompt
+        action="change disclosure"
+        className="mt-2 text-xs text-muted-foreground"
+      />
       {mutation.isError && (
         <p className="mt-2 text-sm text-destructive" role="alert">
           {mutation.error instanceof Error

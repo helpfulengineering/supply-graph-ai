@@ -296,7 +296,7 @@ export function OkwDetailView({ id }: { id: string }) {
             onClick={() => void handleDelete()}
             disabled={!hasWrite || deleting}
             title={
-              hasWrite ? undefined : "Connect a write-capable API key to delete"
+              hasWrite ? undefined : "You need permission to delete a facility"
             }
           >
             {deleting ? "Deleting…" : "Delete"}

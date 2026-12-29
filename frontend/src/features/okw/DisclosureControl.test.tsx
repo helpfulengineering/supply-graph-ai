@@ -92,7 +92,7 @@ describe("DisclosureControl", () => {
     });
     expect(location).toBeDisabled();
     expect(
-      screen.getByText(/Changing disclosure requires a write-capable API key/i),
+      screen.getByText(/need an account to change disclosure/i),
     ).toBeInTheDocument();
   });
 });

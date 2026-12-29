@@ -220,3 +220,21 @@ def test_a_refused_disable_says_why(monkeypatch):
     )
     assert result.exit_code == 1
     assert "The root account cannot be disabled" in result.output
+
+
+def test_a_refused_registration_shows_the_nodes_own_reason(monkeypatch):
+    reason = "This node is closed to new sign-ups. To ask about joining, contact Mitra."
+
+    async def fake(cli_ctx, method, path, json=None):
+        response = httpx.Response(403, json={"detail": reason})
+        raise httpx.HTTPStatusError(
+            "403", request=httpx.Request(method, "http://node"), response=response
+        )
+
+    monkeypatch.setattr("src.cli.identity._request", fake)
+    result = CliRunner().invoke(
+        identity_group,
+        ["register", "--display-name", "Ada"],
+        obj=CLIContext(CLIConfig()),
+    )
+    assert reason in result.output

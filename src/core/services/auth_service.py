@@ -875,12 +875,9 @@ class AuthenticationService:
         await invites.save(manager, invite)
         return invite
 
-    async def _require_invite(self, token: Optional[str]) -> invites.Invite:
-        if not token or not self._auth_storage:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="This node only accepts a registration that carries an invite.",
-            )
+    async def _require_invite(self, token: str) -> invites.Invite:
+        if not self._auth_storage:
+            raise RuntimeError("Storage not available for invites")
         digest = self._token_digest(token)
         found = await invites.find(self._auth_storage.storage_service.manager, digest)
         if found is None or not secrets.compare_digest(digest, found.token_digest):
@@ -957,7 +954,7 @@ class AuthenticationService:
         assert_password_channel(https)
         policy = get_security_policy()
         accepted = None
-        if effective_registration(policy) is Registration.INVITE:
+        if invite and effective_registration(policy) is Registration.INVITE:
             accepted = await self._require_invite(invite)
         else:
             refuse_uninvited(policy)
