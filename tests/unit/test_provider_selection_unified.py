@@ -86,7 +86,7 @@ def _recorded(provider):
 async def test_the_cli_uses_a_credential_stored_through_settings():
     """THE fix. This path previously read process environment variables only."""
     with _stored({"anthropic": "sk-from-settings"}):
-        service = await create_llm_service_with_selection(verbose=False)
+        service = await create_llm_service_with_selection(signed_in=True, verbose=False)
 
     assert service.config.default_provider is LLMProviderType.ANTHROPIC
 
@@ -98,7 +98,7 @@ async def test_an_explicit_provider_is_never_silently_replaced():
     with _stored({"anthropic": "sk-anthropic"}):
         with pytest.raises(RuntimeError, match="openai"):
             await create_llm_service_with_selection(
-                cli_provider="openai", verbose=False
+                signed_in=True, cli_provider="openai", verbose=False
             )
 
 
@@ -106,14 +106,14 @@ async def test_an_explicit_provider_is_never_silently_replaced():
 async def test_the_kill_switch_is_honoured_here_too():
     with _resolves_to(LLMAvailability.unavailable(LLMUnavailableReason.DISABLED)):
         with pytest.raises(RuntimeError, match="LLM_ENABLED"):
-            await create_llm_service_with_selection(verbose=False)
+            await create_llm_service_with_selection(signed_in=True, verbose=False)
 
 
 @pytest.mark.asyncio
 async def test_no_provider_says_what_to_do_about_it():
     with _resolves_to(LLMAvailability.unavailable(LLMUnavailableReason.NOT_CONFIGURED)):
         with pytest.raises(RuntimeError) as raised:
-            await create_llm_service_with_selection(verbose=False)
+            await create_llm_service_with_selection(signed_in=True, verbose=False)
 
     message = str(raised.value)
     assert "Settings" in message
@@ -124,7 +124,7 @@ async def test_no_provider_says_what_to_do_about_it():
 async def test_an_explicit_model_still_wins():
     with _stored({"anthropic": "sk-anthropic"}):
         service = await create_llm_service_with_selection(
-            cli_model="claude-3-haiku", verbose=False
+            signed_in=True, cli_model="claude-3-haiku", verbose=False
         )
 
     assert service.config.default_model == "claude-3-haiku"
@@ -134,7 +134,7 @@ async def test_an_explicit_model_still_wins():
 async def test_a_default_model_is_chosen_for_the_resolved_provider():
     """Model defaults are the selector's own business and stay there."""
     with _stored({"openai": "sk-openai"}):
-        service = await create_llm_service_with_selection(verbose=False)
+        service = await create_llm_service_with_selection(signed_in=True, verbose=False)
 
     assert service.config.default_provider is LLMProviderType.OPENAI
     assert service.config.default_model
@@ -190,6 +190,6 @@ async def test_the_cli_uses_the_provider_chosen_in_settings():
     the fallback path.
     """
     with _recorded("openai"), _stored({"anthropic": "sk-a", "openai": "sk-o"}):
-        service = await create_llm_service_with_selection(verbose=False)
+        service = await create_llm_service_with_selection(signed_in=True, verbose=False)
 
     assert service.config.default_provider is LLMProviderType.OPENAI

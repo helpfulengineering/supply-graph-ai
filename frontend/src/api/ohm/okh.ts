@@ -392,6 +392,8 @@ export interface OkhQualityReport {
   required_fields_complete?: boolean | null;
   missing_required_fields?: string[] | null;
   recommendations?: string[] | null;
+  /** Whether the language model contributed, or why not. */
+  llm_status?: string | null;
 }
 
 export interface GenerateOkhResult {

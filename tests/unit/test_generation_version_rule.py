@@ -15,7 +15,7 @@ from src.core.llm.availability import resolve_llm_availability
 async def _generate(root):
     project = await LocalGitExtractor().extract_from_local_path(root)
     config = LayerConfig.for_generate_from_url(no_llm=True).with_llm_availability(
-        await resolve_llm_availability(requested=False)
+        await resolve_llm_availability(signed_in=True, requested=False)
     )
     return await GenerationEngine(config=config).generate_manifest_async(project)
 

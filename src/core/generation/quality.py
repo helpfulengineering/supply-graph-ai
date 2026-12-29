@@ -272,7 +272,8 @@ class LLMUsageStatus:
 
     USED = "used"
     NOT_REQUESTED = "not_requested"  # caller passed no_llm
-    DISABLED = "disabled"  # LLM_ENABLED=false
+    DISABLED = "disabled"  # switched off by the operator
+    NEEDS_ACCOUNT = "needs_account"  # only signed-in people may use it here
     NOT_CONFIGURED = "not_configured"  # no credential for any provider
     FAILED = "failed"  # available and attempted, but errored
     SKIPPED = "skipped"  # enough confidence reached before it ran
@@ -293,7 +294,11 @@ _RECOMMENDATIONS = {
         "credential is valid and the provider is reachable."
     ),
     LLMUsageStatus.DISABLED: (
-        "Generated without an LLM — it is switched off (LLM_ENABLED=false), so "
+        "Generated without an LLM — it is switched off on this node, so "
+        "descriptive fields such as 'function' were not inferred."
+    ),
+    LLMUsageStatus.NEEDS_ACCOUNT: (
+        "Generated without an LLM — on this node it needs an account, so "
         "descriptive fields such as 'function' were not inferred."
     ),
 }

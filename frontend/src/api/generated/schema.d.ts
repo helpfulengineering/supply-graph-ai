@@ -2798,6 +2798,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/llm/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who may use the language model
+         * @description The setting in force, and whether a run this caller starts would use it.
+         *
+         *     Public, so a visitor can be told before generating and not after.
+         */
+        get: operations["get_llm_access_api_llm_access_get"];
+        /**
+         * Choose who may use the language model
+         * @description Store off, members, or everyone. Applies to the next run, in every process.
+         *
+         *     ``everyone`` lets strangers spend the operator's money, up to the daily limit.
+         */
+        put: operations["set_llm_access_api_llm_access_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/match/rules/": {
         parameters: {
             query?: never;
@@ -3846,8 +3874,9 @@ export interface paths {
          *
          *     Scoped rather than admin-only (#413): an ordinary person mints keys on
          *     their own account — a second one for the CLI, a replacement before revoking
-         *     the old — and cannot mint for anyone else or above the self-service floor.
-         *     An admin keeps both abilities.
+         *     the old — and cannot mint for anyone else, above the self-service floor, or
+         *     for longer than the policy's ``key_ttl_days``. An admin keeps all three
+         *     abilities.
          */
         post: operations["create_key_api_identity_keys_post"];
         delete?: never;
@@ -6844,6 +6873,67 @@ export interface components {
             revoked: boolean;
         };
         /**
+         * LLMAccess
+         * @enum {string}
+         */
+        LLMAccess: "off" | "members" | "everyone";
+        /**
+         * LLMAccessResponse
+         * @description Who may use the language model here, and whether it runs for this caller.
+         */
+        LLMAccessResponse: {
+            /** @description The setting in force */
+            access: components["schemas"]["LLMAccess"];
+            /**
+             * Signed Out Runs Per Day
+             * @description With everyone: the node-wide daily limit
+             */
+            signed_out_runs_per_day: number;
+            /**
+             * Signed Out Runs Today
+             * @description Runs signed-out visitors have started today (UTC)
+             */
+            signed_out_runs_today: number;
+            /**
+             * Everyone Allowed
+             * @description False when GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM=true
+             */
+            everyone_allowed: boolean;
+            /**
+             * Locked By
+             * @description The environment variable holding this off, if one is
+             */
+            locked_by?: string | null;
+            /**
+             * Provider Connected
+             * @description Whether a provider is configured. Without one nothing runs
+             */
+            provider_connected: boolean;
+            /**
+             * Will Run
+             * @description Whether a generation this caller starts would use the model
+             */
+            will_run: boolean;
+            /**
+             * Reason
+             * @description Why not: disabled, not_configured, needs_account or daily_limit
+             */
+            reason?: string | null;
+        };
+        /**
+         * LLMAccessUpdate
+         * @description Choose who may use the language model on this node.
+         */
+        LLMAccessUpdate: {
+            /** @description off, members, or everyone */
+            access: components["schemas"]["LLMAccess"];
+            /**
+             * Signed Out Runs Per Day
+             * @description With everyone: how many runs signed-out visitors may start each day, across the whole node. Left out, it keeps its current value.
+             */
+            signed_out_runs_per_day?: number | null;
+        };
+        /**
          * LLMCredentialListResponse
          * @description List of stored LLM credentials (masked).
          * @example {
@@ -8273,12 +8363,6 @@ export interface components {
          */
         OKHGenerateJobsRequest: {
             /**
-             * No Llm
-             * @description Force heuristic-only generation (no LLM layer)
-             * @default false
-             */
-            no_llm: boolean;
-            /**
              * Urls
              * @description One or more GitHub/GitLab repository URLs (or server-local paths).
              */
@@ -8306,6 +8390,12 @@ export interface components {
              * @description Persist clone on the server
              */
             save_clone?: string | null;
+            /**
+             * No Llm
+             * @description Force heuristic-only generation (no LLM layer)
+             * @default false
+             */
+            no_llm: boolean;
         };
         /**
          * OKHGenerateJobsResponse
@@ -8322,12 +8412,6 @@ export interface components {
          * @description Request model for generating OKH manifest from URL or local path
          */
         OKHGenerateRequest: {
-            /**
-             * No Llm
-             * @description If true, use 3-layer generation only (no LLM). Default false: prefer LLM with chunked map-reduce when API keys are configured; otherwise automatically fall back to 3-layer.
-             * @default false
-             */
-            no_llm: boolean;
             /**
              * Url
              * @description Repository URL (GitHub / GitLab) **or** an absolute path to a locally cloned repository on the server filesystem.  When a local path is given the service skips network extraction and reads the directory directly.
@@ -8356,6 +8440,12 @@ export interface components {
              * @description Server-side path where the cloned repository should be persisted after generation instead of being deleted.  Only used when `clone=true` and `url` is a remote URL.  Useful for caching clones so a subsequent request can pass the saved path as `url` to skip re-cloning.
              */
             save_clone?: string | null;
+            /**
+             * No Llm
+             * @description If true, use 3-layer generation only (no LLM). Default false: prefer LLM with chunked map-reduce when API keys are configured; otherwise automatically fall back to 3-layer.
+             * @default false
+             */
+            no_llm: boolean;
         };
         /**
          * OKHGenerateResponse
@@ -19685,6 +19775,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_llm_access_api_llm_access_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMAccessResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    set_llm_access_api_llm_access_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LLMAccessUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMAccessResponse"];
                 };
             };
             /** @description Bad Request */

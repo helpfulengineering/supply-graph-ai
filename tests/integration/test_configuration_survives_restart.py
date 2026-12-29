@@ -173,7 +173,7 @@ async def test_the_provider_chosen_in_settings_is_the_one_generation_uses(
     for name in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
         monkeypatch.setenv(name, "")
 
-    availability = await resolve_llm_availability()
+    availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is True, (
         "generation must honour the provider chosen in Settings, not fall back "

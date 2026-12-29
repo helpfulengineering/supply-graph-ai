@@ -28,6 +28,9 @@ costs something different.
 
 `<data dir>` is `~/.ohm/node` unless you set `OHM_DATA_DIR` when you installed.
 
+Choices you make in the app, such as who may sign up and who may use the language
+model, are stored with the records, so they go wherever the records go.
+
 Three things follow from that table.
 
 - **For a node on local storage, copying the data directory (or the volume) is the
@@ -279,8 +282,18 @@ interrupted. The installer's node has no worker and no Redis.
 ## On a cloud deployment
 
 If you deployed with the Azure files in this repository, they keep the encryption
-pair as secrets rather than generating it per container. They declare no persistent
-volume, though: the saved storage settings and the identity keys sit on the
-container's own disk. We haven't tested whether they survive a new revision, so
-don't assume they do. Take a copy of the identity keys before an upgrade, and read
-[deploy a node on Azure](deploy-a-node-on-azure.md) first.
+pair as secrets rather than generating it per container, and they put the identity
+keys on a file share that outlives each revision. Storage settings saved in the app
+are still on the container's own disk, so set those through the environment, as the
+files do.
+
+A node deployed before the file share was added keeps its identity keys on the
+container's own disk, where the next revision loses them. Copy them out first: see
+[deploy a node on Azure](deploy-a-node-on-azure.md#identity-keys).
+
+However you deploy, the node logs an error for each of these:
+
+| The log says | It means | What to do |
+|---|---|---|
+| `… member(s) have no identity on this server. Restore …` | The node has its records but not `federation/` | Restore that directory from your backup and restart |
+| `Sign-ups refused: cannot read the sign-up setting` | The node lets nobody new in rather than guess. It logs this whenever someone tries, not only at the start | Fix storage, or [choose who may join](manage-people.md#who-may-join) again |

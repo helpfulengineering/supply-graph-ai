@@ -14,6 +14,55 @@ An LLM adds the part those cannot do — reading prose and saying *what the thin
 is for*. It is **optional**, and OHM is designed to be honest about running
 without one.
 
+## Who can use the language model
+
+Every run is paid for by whoever owns the provider account, so an admin decides who
+may start one. Go to **Settings → LLM providers**. The choice is at the top of the
+page.
+
+| Setting | A visitor who is not signed in | A signed-in member or an admin |
+|---|---|---|
+| **Off** | Generates without it | Generates without it |
+| **Signed-in members** (the default) | Is asked to sign in, or to generate without it | Uses it |
+| **Everyone** | Uses it, up to the daily limit | Uses it, with no limit |
+
+It takes effect on the next run, everywhere on the node, and it is stored with the
+node's records, so it survives a restart or a new server. The same page says
+whether a provider is connected: without one, nothing uses a language model
+whatever you choose.
+
+From the command line, with an admin key in `OHM_API_KEY`:
+
+```bash
+ohm llm access                                  # show it
+ohm llm access --set members
+ohm llm access --set everyone --daily-limit 20
+```
+
+Over the API it is `GET` and `PUT /v1/api/llm/access`. Anyone may read it; only an
+admin may change it.
+
+!!! warning "Everyone means strangers spend your money"
+
+    You are asked to confirm this. The daily limit is **20 runs**
+    unless you change it. All visitors share it, each repository counts as one run,
+    and it starts again at midnight UTC. When it is used up, visitors are offered
+    sign-in or a run without the language model. Runs differ in cost, so set a
+    spending limit with your provider as well.
+
+### Limits set on the server
+
+Two environment variables take precedence over the setting. The page says so when
+one of them does.
+
+| Variable | Effect |
+|---|---|
+| `LLM_ENABLED=false` | Holds the setting at **Off**. See [turning it off](#turning-it-off-without-deleting-anything) |
+| `GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM=true` | Rules out **Everyone** |
+| `GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM=false` | Not a limit: the node starts at **Everyone**, until an admin chooses |
+
+Leave the second one unset unless you want to rule out **Everyone** for good.
+
 ## Do you need one?
 
 You do not need an LLM to use OHM. You will notice its absence in one specific
@@ -168,21 +217,30 @@ change.
 LLM_ENABLED=false
 ```
 
-This is a **kill switch, not an enable switch**. Configuring a provider is what
+To switch it off from the web app, choose **Off** under
+[who can use the language model](#who-can-use-the-language-model). The variable
+does the same from the server, and nobody can undo it from the web app.
+
+It is a **kill switch, not an enable switch**. Configuring a provider is what
 turns the LLM on; this turns it off regardless of what is stored — useful if
 costs spike, or a provider is having an outage, and you want generation to keep
 working in its degraded-but-functional form without destroying your credentials.
 
 ## Knowing whether it actually ran
 
-Every generated design reports what happened. The quality report carries
+The Generate page says before a run whether the language model will be used, and why
+not. Afterwards, the result says what happened, and offers **Run again with the
+language model** when a second run would use it.
+
+Every generated design also carries this in its data. The quality report carries
 `llm_used`, and when the answer is no, `llm_status` says why:
 
 | Status | Meaning | What to do |
 |---|---|---|
 | `used` | the LLM contributed | — |
 | `not_configured` | no provider is set up | add a credential |
-| `disabled` | `LLM_ENABLED=false` | turn the kill switch off |
+| `disabled` | switched off, by the setting or by `LLM_ENABLED=false` | change [the setting](#who-can-use-the-language-model), or remove the variable |
+| `needs_account` | the run was started without signing in, and this node keeps it for members | sign in and run again |
 | `failed` | configured, but unreachable | check the key is valid and the provider is up |
 | `skipped` | extraction was already confident enough | nothing; this is a success |
 | `not_requested` | the request asked for no LLM | nothing |
@@ -194,24 +252,6 @@ missing provider.
 `failed` and `not_configured` are deliberately distinct: one means your key is
 wrong, the other means you have no key. Reporting them as the same thing would
 send you to fix the wrong problem.
-
-## Controlling who can spend your budget
-
-If your node is reachable by people you do not know, an LLM turns generation into
-a way to spend your money.
-
-```bash
-GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM=true
-```
-
-With this set, a request that would genuinely invoke an LLM requires an API key.
-Requests that would not — because no provider is configured, or because the
-caller asked for heuristic-only generation with `no_llm=true` — are unaffected.
-
-It is safe to enable **before** configuring a provider. While there is nothing to
-spend, it changes nothing; the moment you add a credential, the spend path is
-already protected. That ordering is deliberate: it means there is no step to
-remember at the moment it would be easiest to forget.
 
 ## Running in production
 
@@ -329,12 +369,14 @@ only the first generation after a worker start used the LLM. See the changelog.)
 | Symptom | Likely cause |
 |---|---|
 | Every design needs `function` typed in | No LLM configured — check the quality report's `llm_status` |
-| Key added in Settings but nothing changed | Check `LLM_ENABLED` is not `false`, and that `LLM_DEFAULT_PROVIDER` (if set) names the provider you added |
+| Key added in Settings but nothing changed | Check [who can use it](#who-can-use-the-language-model) is not **Off**, and that `LLM_DEFAULT_PROVIDER` (if set) names the provider you added |
 | Settings shows a credential as active while the runtime says no provider is available | The key was saved under different encryption material and is marked `unreadable`. Save it again |
 | Settings shows a provider as active, but generated designs still say "generated without an LLM" | A stale `LLM_DEFAULT_PROVIDER` naming a provider you have no key for. An explicit choice is tried alone, so it does not fall back. Clear the variable, or make the same provider active in Settings |
 | …and `LLM_DEFAULT_PROVIDER` is unset | With `JOBS_ENABLED=true` generation runs in the **Celery worker**, not the API. Ask that container: `python scripts/diagnose_llm.py`, and read its log during a real generation |
 | The first generation after a worker restart uses the LLM, later ones do not | Fixed in the release following 0.12.1. Before it, each task closed the event loop its cached clients belonged to, so every job after the first read nothing and reported `not_configured` |
 | Settings shows the new model, but **Runtime** still shows the old one, unhealthy | The process that answered has not loaded the change. A save or model change reaches the process that handled it at once; other workers, replicas and the Celery worker pick it up when they restart. Restart them, then reload the page (see [Changing the model](#changing-the-model)) |
 | `llm_status: failed` | Key rejected, or provider unreachable. For ollama, check the base URL and that the model is pulled |
-| Generation returns 401 | `GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM` is on and a provider is configured — authenticate, or pass `no_llm=true` |
+| Generation returns 401 | The node keeps its language model for members, or visitors have used up today's runs. Sign in, or pass `no_llm=true` |
+| **Everyone** cannot be chosen | `GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM=true` is set on the server. Remove it and restart |
+| The log says `Language model off: cannot read who may use it` | Storage is unreachable, or the stored setting is damaged. The node spends nothing until it can read it. Fix storage, or choose again |
 | Node will not start in production | `OHM_ENCRYPTION_SALT` / `OHM_ENCRYPTION_PASSWORD` are missing |

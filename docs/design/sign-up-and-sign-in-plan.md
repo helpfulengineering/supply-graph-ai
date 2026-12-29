@@ -273,6 +273,11 @@ code cannot get back in. Slice 2 says so plainly.
 | How does a node get its first admin? (step 3) | A one-time setup link, printed by the installer or created with the master key. On an existing node the master key can also make a member an admin |
 | Who can create setup and password reset links? (step 3) | Admins only. Coordinators keep invites |
 | How long does admin access stay unlocked? (step 3) | 30 minutes since the last admin action, 4 hours at most. The password is asked for again before creating a setup or reset link or changing a role |
+| What are the password rules? (step 3) | Members: at least 10 characters. Admins: at least 15, set when they become an admin. Both are checked against a list of common passwords that ships with OHM. No required symbols or digits, and no forced changes. Existing passwords keep working until they are next set |
+| What replaces **Create account** in Settings? (step 3) | **Add a person**: an admin enters a display name and gets a one-time setup link. Accounts already made without a sign-in are marked "Cannot sign in yet" and can be sent a link. Their records and keys stay |
+| What replaces **Create key** in Settings? (step 3) | **Add a script**: a service account of its own, with no password and no website sign-in, read or write access, never admin, and a key that expires. Its records carry its name and the key can be replaced without losing them. Keys made before this keep working and are listed as "Older keys" |
+| Do the API and command line change for these? (step 3) | Existing calls keep working |
+| Can a grant make someone an admin? (step 3) | No. The role on the account is the only way for a person. Issuing an admin grant is refused, existing ones stop working on upgrade, and the people affected are listed in the log and under **People → Members**. Admin keys, the master key and all other grants are unchanged |
 
 ## Try it with real people
 

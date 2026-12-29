@@ -33,6 +33,7 @@ and a published OHM container image.
 |-------|------|
 | Resource group | Isolates the environment so you can tear it down cleanly |
 | Storage account + container | Where designs, facilities, and packages live |
+| File share | Where the node's identity keys live, and the ones it holds for its members |
 | Container Apps environment | Runs the API (and optional worker) |
 | API Container App | The OHM service, with a random admin `API_KEYS` value |
 | Redis + worker *(optional)* | Celery broker and background worker for async generate-from-url |
@@ -102,8 +103,26 @@ cp deploy/terraform/azure/environments/federation-ephemeral.tfvars.example \
 `./deploy/terraform/azure/scripts/down.sh` when finished — destroy removes the
 resource group; leftover cost should be ~zero after that completes.
 
-Federation identity for those nodes lives on ephemeral app filesystem:
-**destroy loses it.**
+Each node's identity keys are on a file share in its own storage account, so they
+survive a new revision. `down.sh` deletes the resource group, share included:
+**destroy loses them.**
+
+## Identity keys
+
+The API mounts the share at `/app/storage/federation`. The keys are not in the
+blob container with the records on purpose: a copy of the records should not be a
+copy of everyone's signing keys.
+
+!!! warning "Updating a node made before this share existed"
+
+    Its keys are on the container's own disk, and applying this version replaces
+    that container. **Copy `/app/storage/federation` out of the running container
+    first**, then put its contents in the `ohm-identities` share. If you do not,
+    the node starts with a new identity, and people who already had accounts can
+    sign in but not sign as themselves.
+
+To check a node, look at its log just after it starts. If its members' keys are
+missing, it logs `… member(s) have no identity on this server`.
 
 ## After the first apply
 
@@ -112,7 +131,10 @@ Federation identity for those nodes lives on ephemeral app filesystem:
    (`Authorization: Bearer …`).
 3. If you set `environment = "production"`, add an LLM provider under
    **Settings → LLM providers** (or keep using process env keys).
-4. If you set `enable_jobs = true`, run a generate-from-url import and confirm
+4. Choose who may use it, under **Who can use the language model** on the same
+   page. The default is signed-in members. See
+   [Configure an LLM](configure-an-llm.md#who-can-use-the-language-model).
+5. If you set `enable_jobs = true`, run a generate-from-url import and confirm
    the UI shows a progress bar rather than hanging on a long request — see
    [Import from a URL](import-from-a-url.md).
 

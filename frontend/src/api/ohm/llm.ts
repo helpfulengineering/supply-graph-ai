@@ -154,3 +154,26 @@ export async function fetchLLMProviders(): Promise<LLMProviders> {
     fail(error, response, "Failed to load providers");
   return data;
 }
+
+export type LLMAccess = components["schemas"]["LLMAccessResponse"];
+export type LLMAccessUpdate = components["schemas"]["LLMAccessUpdate"];
+
+/** Who may use the model on this node, and whether it would run for this
+ *  caller. Public: a visitor is told before generating, not after. */
+export async function fetchLLMAccess(): Promise<LLMAccess> {
+  const { data, error, response } = await apiClient.GET("/api/llm/access");
+  if (error || !response.ok || !data)
+    fail(error, response, "Failed to read who may use the language model");
+  return data;
+}
+
+export async function setLLMAccess(
+  payload: LLMAccessUpdate,
+): Promise<LLMAccess> {
+  const { data, error, response } = await apiClient.PUT("/api/llm/access", {
+    body: payload,
+  });
+  if (error || !response.ok || !data)
+    fail(error, response, "Failed to change who may use the language model");
+  return data;
+}

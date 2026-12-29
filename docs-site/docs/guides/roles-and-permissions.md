@@ -47,6 +47,8 @@ does not pass the admin ones.
 | Change visibility, edit, or delete a record | No | Own | Own | Own |
 | Run a match | Yes | Yes | Yes | Yes |
 | Match by uploading a file | Only if the node doesn't require a key | Yes | Yes | Yes |
+| Generate a design from a URL | Yes | Yes | Yes | Yes |
+| Have the language model help with it | Only if the node is open to everyone | Yes, unless it is off | Yes, unless it is off | Yes, unless it is off |
 | Make quote documents | Yes | Yes | Yes | Yes |
 | Download a quote bundle | Needs a write key, unless the node opens it | Yes | Yes | Yes |
 
@@ -85,6 +87,7 @@ A key a member mints can carry `read` and `write` only. See
 | You want to | Who |
 |---|---|
 | Configure storage, or the LLM provider and its key | Node admin. Never relaxed, even in development |
+| Choose [who can use the language model](configure-an-llm.md#who-can-use-the-language-model) | Node admin. Never relaxed, even in development |
 | Publish a curated list for the node | Node admin |
 | Publish a curated list for an organisation | That organisation's admin |
 | Subscribe to a curated list | Node admin |
@@ -113,8 +116,8 @@ open to anyone who can reach the node. See
 [security modes](security-modes.md), which describes the same switch.
 
 When writes are open, the `admin` checks that guard those writes open with them.
-The ones the table calls "never relaxed" stay closed: storage, the LLM provider,
-who may register, and granting `coordinate`.
+The ones the table calls "never relaxed" stay closed: storage, the LLM provider
+and who may use it, who may register, and granting `coordinate`.
 
 ## What a refusal means
 
@@ -126,6 +129,8 @@ who may register, and granting `coordinate`.
 | **401** `API key has expired` | Self-service keys expire | Sign in again, or recover your account |
 | **401** `That account is disabled` | An admin disabled the account. Its keys and sessions stop working | Ask your node's operator |
 | **401** `Invalid authentication token format. Expected 'Bearer <token>'` or `Empty authentication token` | What arrived was not shaped like a key | Send `Authorization: Bearer <key>` with the key itself |
+| **401** `LLM-enabled generation requires authentication` | The node keeps its language model for people with an account | Sign in, or generate without it (`no_llm=true`) |
+| **401** `This node's LLM runs for signed-out visitors are used up for today` | The node is open to everyone, up to a daily limit that visitors share | Sign in, generate without it, or wait until midnight UTC |
 | **403** "Not allowed", `This operation requires the 'write' permission` | You are signed in, and the key lacks the permission | Ask an admin, or use a key that has it |
 | **403** `This operation requires the 'admin' permission` | The action is for node admins | Ask your node's operator |
 | **403** `This operation requires the 'coordinate' permission` | The action is for coordinators and admins | Ask an admin to grant it |

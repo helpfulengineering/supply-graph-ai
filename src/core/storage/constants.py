@@ -30,6 +30,10 @@ ATTESTATIONS_PREFIX = "identity/attestations"
 BINDINGS_PREFIX = "identity/bindings"
 DIRECTORY_PREFIX = "identity/directory"
 LLM_CREDENTIALS_PREFIX = "llm/credentials"
+# One object per language model run by a signed-out visitor, by UTC day
+LLM_SIGNED_OUT_RUNS_PREFIX = "llm/signed-out-runs"
+# Choices an operator makes while the node runs (see node_settings)
+NODE_SETTINGS_PREFIX = "node-settings"
 
 STORAGE_OBJECT_TYPE_SUPPLY_TREE = "supply_tree"
 STORAGE_OBJECT_TYPE_SUPPLY_TREE_SOLUTION = "supply_tree_solution"

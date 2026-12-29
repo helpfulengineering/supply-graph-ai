@@ -13,7 +13,8 @@ together: separated, merging one without the other rejects every generation.
 handler body (invisible to the auth ratchet and the OpenAPI schema, since
 neither inspects a route's code) — into `require_auth_for_llm_spend`, a real
 FastAPI dependency taking the parsed request body instead of a raw `no_llm`
-bool. The behavior under test here is unchanged; only the call shape is.
+bool. Who may spend is now the operator's setting (`src/core/llm/access.py`,
+tested in `test_llm_access.py`); the environment variable only limits it.
 """
 
 from __future__ import annotations
@@ -51,12 +52,12 @@ def _availability(available: bool):
         else LLMAvailability.unavailable(LLMUnavailableReason.NOT_CONFIGURED)
     )
     return patch(
-        "src.core.llm.availability.resolve_llm_availability",
+        "src.core.llm.availability.find_provider",
         AsyncMock(return_value=value),
     )
 
 
-def _flag(enabled: bool):
+def _flag(enabled):
     from src.config.schema import Settings
 
     return patch(
@@ -103,19 +104,29 @@ async def test_opting_out_of_the_llm_is_never_refused():
 
 
 @pytest.mark.asyncio
-async def test_the_flag_off_gates_nothing():
-    with _flag(False), _availability(True):
-        await _gate(no_llm=False, user=None)
+async def test_a_node_open_to_everyone_lets_a_stranger_run_while_runs_are_left():
+    for left, refused in ((True, False), (False, True)):
+        reserve = AsyncMock(return_value=left)
+        with (
+            _flag(False),
+            _availability(True),
+            patch("src.core.llm.access.reserve_signed_out_runs", reserve),
+        ):
+            if refused:
+                with pytest.raises(HTTPException, match="used up for today"):
+                    await _gate(no_llm=False, user=None)
+            else:
+                await _gate(no_llm=False, user=None)
+        reserve.assert_awaited_once_with(1)
 
 
 @pytest.mark.asyncio
 async def test_availability_is_not_resolved_when_it_cannot_change_the_answer():
-    """An authenticated caller, an opt-out, or the flag off all short-circuit —
-    each avoids a credential-store read on a request that cannot be refused."""
+    """An authenticated caller and an opt-out both short-circuit: neither can be
+    refused, so neither reads the credential store."""
     for no_llm, user, flag in (
         (True, None, True),
         (False, _USER, True),
-        (False, None, False),
     ):
         resolver = AsyncMock()
         with (
@@ -126,18 +137,20 @@ async def test_availability_is_not_resolved_when_it_cannot_change_the_answer():
         resolver.assert_not_awaited()
 
 
-# --- Armed in production, and safe to be ------------------------------------
+# --- Protected without configuring anything ---------------------------------
 
 
-def test_production_arms_the_flag():
-    """Inert until a provider exists, protective the moment one does — which
-    removes the step someone would otherwise have to remember at exactly the
-    wrong moment."""
+@pytest.mark.asyncio
+async def test_a_production_node_is_protected_and_the_choice_stays_open():
+    """The profile sets no limit of its own: that would rule out ever opening
+    the language model to everyone on a node running as production."""
     from src.config.schema import deploy_env_vars
 
-    assert deploy_env_vars("production")["GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM"] == (
-        "True"
-    )
+    assert "GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM" not in deploy_env_vars("production")
+    with _flag(None), _availability(True):
+        with pytest.raises(HTTPException) as raised:
+            await _gate(no_llm=False, user=None)
+    assert raised.value.status_code == 401
 
 
 # --- Through the actual routes -----------------------------------------------

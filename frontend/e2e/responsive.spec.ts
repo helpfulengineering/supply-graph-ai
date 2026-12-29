@@ -57,6 +57,7 @@ const ROUTES = [
   "/settings",
   "/settings/keys",
   "/settings/inventory",
+  "/settings/llm",
   "/settings/storage",
   "/people",
   "/people/organisations",

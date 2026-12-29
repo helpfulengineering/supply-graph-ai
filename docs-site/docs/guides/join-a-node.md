@@ -75,9 +75,8 @@ You keep the same account and everything in it. You are signed in on this
 browser and signed out everywhere else, and every key the account had stops
 working.
 
-Recovery is turned off on a node that is closed to sign-ups, which includes a
-`shielded` node unless its operator opened them. The page then names who to
-contact.
+Recovery works whether or not the node takes new sign-ups. It is turned off only
+on a node in `shielded` mode, and the page then names who to contact.
 
 ## Lost your recovery code
 

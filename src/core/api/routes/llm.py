@@ -6,12 +6,18 @@ and admin-managed provider credentials.
 """
 
 from datetime import datetime
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 
 from src.config.llm_config import CredentialManager, LLMProvider
 
+from ...llm import access as llm_access
+from ...llm.availability import (
+    LLMUnavailableReason,
+    find_provider,
+    resolve_llm_availability,
+)
 from ...llm.credentials import (
     apply_stored_credential,
     ensure_stored_credentials_loaded,
@@ -26,11 +32,16 @@ from ...storage.llm_credential_store import (
 from ...utils.logging import get_logger
 from ..constants.openapi import RESPONSES_400_401_500
 from ..decorators import api_endpoint
-from ..dependencies import require_admin_strict
+from ..dependencies import get_optional_user, require_admin_strict
 from ..error_handlers import create_error_response
 from ..models.base import SuccessResponse
-from ..models.llm.request import LLMCredentialModelUpdate, LLMCredentialUpsert
+from ..models.llm.request import (
+    LLMAccessUpdate,
+    LLMCredentialModelUpdate,
+    LLMCredentialUpsert,
+)
 from ..models.llm.response import (
+    LLMAccessResponse,
     LLMCredentialListResponse,
     LLMCredentialStatus,
     LLMHealthResponse,
@@ -561,3 +572,68 @@ async def test_llm_credential(
     return SuccessResponse(
         success=True, message=f"Provider {provider} health check passed"
     )
+
+
+@router.get(
+    "/access",
+    response_model=LLMAccessResponse,
+    summary="Who may use the language model",
+)
+async def get_llm_access(
+    user: Optional[AuthenticatedUser] = Depends(get_optional_user),
+) -> LLMAccessResponse:
+    """The setting in force, and whether a run this caller starts would use it.
+
+    Public, so a visitor can be told before generating and not after.
+    """
+    policy = await llm_access.in_force()
+    availability = await resolve_llm_availability(signed_in=user is not None)
+    everyone = policy.access is llm_access.LLMAccess.EVERYONE
+    used = await llm_access.signed_out_runs_today() if everyone else 0
+    reason = availability.reason
+    if availability.available and not user and used >= policy.signed_out_runs_per_day:
+        reason = LLMUnavailableReason.DAILY_LIMIT
+    return LLMAccessResponse(
+        access=policy.access,
+        signed_out_runs_per_day=policy.signed_out_runs_per_day,
+        signed_out_runs_today=used,
+        everyone_allowed=policy.everyone_allowed,
+        locked_by=policy.locked_by,
+        provider_connected=(await find_provider()).available,
+        will_run=reason is None,
+        reason=reason,
+    )
+
+
+@router.put(
+    "/access",
+    response_model=LLMAccessResponse,
+    summary="Choose who may use the language model",
+)
+async def set_llm_access(
+    payload: LLMAccessUpdate,
+    admin: AuthenticatedUser = Depends(require_admin_strict),
+) -> LLMAccessResponse:
+    """Store off, members, or everyone. Applies to the next run, in every process.
+
+    ``everyone`` lets strangers spend the operator's money, up to the daily limit.
+    """
+    policy = await llm_access.in_force()
+    refusal = None
+    if policy.locked_by:
+        refusal = f"{policy.locked_by}=false on the server keeps this switched off."
+    elif (
+        payload.access is llm_access.LLMAccess.EVERYONE and not policy.everyone_allowed
+    ):
+        refusal = (
+            "GENERATE_FROM_URL_REQUIRE_AUTH_FOR_LLM=true on the server rules out "
+            "opening the language model to everyone."
+        )
+    if refusal:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=refusal)
+    await llm_access.save(
+        payload.access,
+        payload.signed_out_runs_per_day or policy.signed_out_runs_per_day,
+    )
+    logger.info("Language model access set to %s", payload.access.value)
+    return await get_llm_access(admin)

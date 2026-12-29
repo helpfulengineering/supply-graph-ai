@@ -1728,7 +1728,7 @@ async def generate_from_url(
             config = LayerConfig.for_generate_from_url(
                 no_llm=no_llm
             ).with_llm_availability(
-                await resolve_llm_availability(requested=not no_llm)
+                await resolve_llm_availability(signed_in=True, requested=not no_llm)
             )
             if config.use_llm and not config.is_llm_configured():
                 cli_ctx.log(
@@ -3319,10 +3319,11 @@ async def extract_repair_docs_cmd(ctx, files, manifest_id, use_llm, output):
         extractor = RepairDocExtractor()
         if use_llm:
             try:
-                from ..core.llm.service import LLMService, LLMServiceConfig
+                from ..core.llm.provider_selection import (
+                    create_llm_service_with_selection,
+                )
 
-                llm_cfg = LLMServiceConfig()
-                llm_svc = LLMService("RepairExtractCLI", llm_cfg)
+                llm_svc = await create_llm_service_with_selection(signed_in=True)
                 result = await extractor.extract_with_llm(file_paths, llm_svc)
             except Exception as llm_err:
                 cli_ctx.log(
@@ -3484,9 +3485,11 @@ async def import_repair_doc_cmd(ctx, files, manifest_id, title, use_llm, output)
         extractor = RepairDocExtractor()
         if use_llm:
             try:
-                from ..core.llm.service import LLMService, LLMServiceConfig
+                from ..core.llm.provider_selection import (
+                    create_llm_service_with_selection,
+                )
 
-                llm_svc = LLMService("ImportRepairDocCLI", LLMServiceConfig())
+                llm_svc = await create_llm_service_with_selection(signed_in=True)
                 result = await extractor.extract_with_llm(file_paths, llm_svc)
             except Exception as llm_err:
                 cli_ctx.log(

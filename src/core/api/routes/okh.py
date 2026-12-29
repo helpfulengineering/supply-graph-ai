@@ -1542,37 +1542,30 @@ async def require_auth_for_llm_spend(
     reads `no_llm` from the exact payload the route received, not a second
     parse of anything.
 
-    This used to gate on the request's *intent* — the `no_llm` flag — rather
-    than on whether an LLM was actually available. The web UI always
-    requests LLM-enabled generation, so switching the setting on would have
-    rejected every generation in order to guard a cost that could not occur.
-    That is why it stayed off, and why the spend path stayed unguarded.
-
-    Availability is resolved here rather than reused from the generation
-    call: on the async path this runs in the API process while generation
-    happens in the worker, so there is nothing to reuse.
+    Who may use the language model is the operator's setting
+    (``src/core/llm/access.py``). This refuses only a caller it would help to
+    sign in: with no provider, or with the model switched off, there is no
+    spend to protect and generation goes ahead without it.
     """
-    from src.config.schema import get_settings
+    from ...llm.access import reserve_signed_out_runs
+    from ...llm.availability import LLMUnavailableReason, resolve_llm_availability
 
-    from ...llm.availability import resolve_llm_availability
-
-    if request.no_llm or not get_settings().generate_from_url_require_auth_for_llm:
-        return user
-    if user is not None:
+    if request.no_llm or user is not None:
         return user
 
-    availability = await resolve_llm_availability(requested=True)
-    if not availability.available:
-        # No provider, so no spend to protect. Refusing here would deny an
-        # anonymous user heuristic generation they are entitled to.
+    availability = await resolve_llm_availability(signed_in=False)
+    if availability.reason == LLMUnavailableReason.NEEDS_ACCOUNT:
+        detail = "LLM-enabled generation requires authentication. "
+    elif availability.available and not await reserve_signed_out_runs(
+        len(request.urls)
+    ):
+        detail = "This node's LLM runs for signed-out visitors are used up for today. "
+    else:
         return user
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail=(
-            "LLM-enabled generation requires authentication. "
-            "Pass Authorization: Bearer <token>, or set no_llm=true."
-        ),
+        detail=detail + "Pass Authorization: Bearer <token>, or set no_llm=true.",
     )
 
 
@@ -1596,10 +1589,14 @@ def _enforce_generate_rate_limit(http_request: Request) -> None:
         )
 
 
-@router.post("/generate-from-url", response_model=OKHGenerateResponse)
+@router.post(
+    "/generate-from-url",
+    response_model=OKHGenerateResponse,
+    # Before the spend gate, so refused requests cannot use up the day's runs.
+    dependencies=[Depends(_enforce_generate_rate_limit)],
+)
 async def generate_from_url(
     request: OKHGenerateRequest,
-    http_request: Request,
     okh_service: OKHService = Depends(get_okh_service),
     user: Optional[AuthenticatedUser] = Depends(require_auth_for_llm_spend),
 ) -> Any:
@@ -1630,7 +1627,6 @@ async def generate_from_url(
     - Quality assessment and recommendations
     - Optional interactive review for field validation
     """
-    _enforce_generate_rate_limit(http_request)
     try:
         # Call service to generate manifest from URL or local path
         result = await okh_service.generate_from_url(
@@ -1640,6 +1636,7 @@ async def generate_from_url(
             clone=request.clone,
             save_clone=request.save_clone,
             no_llm=request.no_llm,
+            signed_in=user is not None,
         )
 
         return OKHGenerateResponse(**result)
@@ -1663,16 +1660,14 @@ async def generate_from_url(
     response_model=OKHGenerateJobsResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Submit async generate-from-url jobs",
+    dependencies=[Depends(_enforce_generate_rate_limit)],
 )
 async def submit_generate_from_url_jobs(
     request: OKHGenerateJobsRequest,
-    http_request: Request,
     user: Optional[AuthenticatedUser] = Depends(require_auth_for_llm_spend),
 ) -> OKHGenerateJobsResponse:
     """Enqueue one Celery job per URL. Poll ``GET .../jobs/{job_id}`` for status."""
     from src.core.jobs import generation_jobs
-
-    _enforce_generate_rate_limit(http_request)
 
     if not generation_jobs.jobs_available():
         raise HTTPException(
@@ -1690,6 +1685,7 @@ async def submit_generate_from_url_jobs(
             clone=request.clone,
             save_clone=request.save_clone,
             no_llm=request.no_llm,
+            signed_in=user is not None,
         )
     except ValueError as e:
         detail = str(e)
@@ -2057,6 +2053,30 @@ async def diff_collection_endpoint(
         )
 
 
+async def _extract_repair_fields(paths: list, *, use_llm: bool, signed_in: bool):
+    """Read repair documents, with the language model when asked and allowed."""
+    from ...generation.repair_doc_extractor import RepairDocExtractor
+    from ...llm.access import reserve_signed_out_runs
+    from ...llm.provider_selection import create_llm_service_with_selection
+
+    extractor = RepairDocExtractor()
+    if not use_llm:
+        return extractor.extract(paths)
+    try:
+        if not signed_in and not await reserve_signed_out_runs(1):
+            raise RuntimeError("Today's runs for signed-out visitors are used up.")
+        service = await create_llm_service_with_selection(signed_in=signed_in)
+    except Exception as exc:  # noqa: BLE001 (the model is optional here)
+        logger.warning("Repair extraction ran without the LLM: %s", exc)
+        result = extractor.extract(paths)
+        result.notes.append(f"The language model was not used. {exc}")
+        return result
+    try:
+        return await extractor.extract_with_llm(paths, service)
+    finally:
+        await service.shutdown()
+
+
 @router.post(
     "/extract-repair-docs",
     response_model=OKHRepairExtractResponse,
@@ -2086,8 +2106,6 @@ async def extract_repair_docs(
     from pathlib import Path as FsPath
     from uuid import UUID as UUIDType
 
-    from ...generation.repair_doc_extractor import RepairDocExtractor
-
     if not files:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -2096,7 +2114,6 @@ async def extract_repair_docs(
 
     try:
         # Write uploads to a temp directory so the extractor can read them
-        extractor = RepairDocExtractor()
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_paths: list[FsPath] = []
             for upload in files:
@@ -2104,21 +2121,9 @@ async def extract_repair_docs(
                 dest.write_bytes(await upload.read())
                 tmp_paths.append(dest)
 
-            if use_llm:
-                try:
-                    from ...llm.service import LLMService, LLMServiceConfig
-
-                    llm_cfg = LLMServiceConfig()
-                    llm_svc = LLMService("RepairExtract", llm_cfg)
-                    result = await extractor.extract_with_llm(tmp_paths, llm_svc)
-                except Exception as llm_err:
-                    logger.warning(
-                        f"LLM init failed for repair extraction; falling back to "
-                        f"programmatic: {llm_err}"
-                    )
-                    result = extractor.extract(tmp_paths)
-            else:
-                result = extractor.extract(tmp_paths)
+            result = await _extract_repair_fields(
+                tmp_paths, use_llm=use_llm, signed_in=user is not None
+            )
 
         merged_manifest_id: Optional[str] = None
         if manifest_id:
@@ -2220,8 +2225,6 @@ async def import_repair_doc(
     from pathlib import Path as FsPath
     from uuid import UUID as UUIDType
 
-    from ...generation.repair_doc_extractor import RepairDocExtractor
-
     if not files:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -2234,7 +2237,6 @@ async def import_repair_doc(
         )
 
     try:
-        extractor = RepairDocExtractor()
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_paths: list[FsPath] = []
             for upload in files:
@@ -2242,19 +2244,9 @@ async def import_repair_doc(
                 dest.write_bytes(await upload.read())
                 tmp_paths.append(dest)
 
-            if use_llm:
-                try:
-                    from ...llm.service import LLMService, LLMServiceConfig
-
-                    llm_svc = LLMService("ImportRepairDoc", LLMServiceConfig())
-                    result = await extractor.extract_with_llm(tmp_paths, llm_svc)
-                except Exception as llm_err:
-                    logger.warning(
-                        f"LLM init failed; falling back to programmatic: {llm_err}"
-                    )
-                    result = extractor.extract(tmp_paths)
-            else:
-                result = extractor.extract(tmp_paths)
+            result = await _extract_repair_fields(
+                tmp_paths, use_llm=use_llm, signed_in=user is not None
+            )
 
         # Count before to report what changed
         mid_uuid = UUIDType(manifest_id) if manifest_id else None

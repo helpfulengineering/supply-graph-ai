@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
 import socket
 import sys
+import tempfile
 import threading
 import traceback
 from pathlib import Path
@@ -20,6 +23,13 @@ import pytest
 # tests that exercise other providers still override via monkeypatch (env vars
 # take precedence and `get_settings()` is uncached).
 os.environ["STORAGE_PROVIDER"] = "local"
+
+# And a store of its own. A relative LOCAL_STORAGE_PATH in `.env` is the
+# checkout's `storage/`, which is a developer's real node: the suite left
+# facilities in it, and once settings moved into storage a test that made
+# sign-up invite-only made that node invite-only too.
+os.environ["LOCAL_STORAGE_PATH"] = tempfile.mkdtemp(prefix="ohm-tests-")
+atexit.register(shutil.rmtree, os.environ["LOCAL_STORAGE_PATH"], ignore_errors=True)
 
 # Same race, same reason, for the environment name. An unset or unrecognised
 # ENVIRONMENT is production-like on purpose (src/config/schema.py fails closed),

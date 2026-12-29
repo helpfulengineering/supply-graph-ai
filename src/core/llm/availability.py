@@ -27,6 +27,8 @@ import os
 from dataclasses import dataclass
 from typing import List, Optional
 
+from .access import LLMAccess, in_force
+
 logger = logging.getLogger(__name__)
 
 # Tried in order when no provider is named. Deliberately excludes LOCAL/ollama:
@@ -56,7 +58,9 @@ class LLMUnavailableReason:
     """Why no LLM will run. Surfaced to users by #315."""
 
     NOT_REQUESTED = "not_requested"
-    DISABLED = "disabled"
+    DISABLED = "disabled"  # switched off, by the setting or by LLM_ENABLED
+    NEEDS_ACCOUNT = "needs_account"
+    DAILY_LIMIT = "daily_limit"  # signed-out runs used up for today
     NOT_CONFIGURED = "not_configured"
 
 
@@ -140,12 +144,19 @@ def _env_key(provider: str) -> Optional[str]:
 
 async def resolve_llm_availability(
     *,
+    signed_in: bool,
     requested: bool = True,
     preferred_provider: Optional[str] = None,
 ) -> LLMAvailability:
-    """Decide whether an LLM will run for this generation, and which provider.
+    """Decide whether an LLM will run for this caller, and which provider.
+
+    Every use of a language model asks here first, so the operator's choice of
+    who may use it holds everywhere (`tests/parity/test_llm_access_ratchet.py`).
 
     Args:
+        signed_in: Whether the caller has an account or a key. Required, so a
+            new caller has to say. The command line on the node itself is its
+            operator, and counts as signed in.
         requested: False when the caller explicitly opted out (``no_llm``).
         preferred_provider: An explicitly chosen provider; tried alone rather
             than falling back, so an explicit choice never silently becomes a
@@ -157,13 +168,28 @@ async def resolve_llm_availability(
     if not requested:
         return LLMAvailability.unavailable(LLMUnavailableReason.NOT_REQUESTED)
 
+    policy = await in_force()
+    if policy.access is LLMAccess.OFF:
+        logger.info("LLM switched off (%s)", policy.locked_by or "by its setting")
+        return LLMAvailability.unavailable(LLMUnavailableReason.DISABLED)
+
+    availability = await find_provider(preferred_provider)
+    # Asked last: with no provider there is nothing to spend, and an account
+    # would not help.
+    if (
+        availability.available
+        and not signed_in
+        and policy.access is not LLMAccess.EVERYONE
+    ):
+        return LLMAvailability.unavailable(LLMUnavailableReason.NEEDS_ACCOUNT)
+    return availability
+
+
+async def find_provider(preferred_provider: Optional[str] = None) -> LLMAvailability:
+    """Which provider is configured, whoever is asking."""
     from src.config.schema import get_settings
 
     settings = get_settings()
-    if not settings.llm_enabled:
-        logger.info("LLM disabled by configuration (LLM_ENABLED=false)")
-        return LLMAvailability.unavailable(LLMUnavailableReason.DISABLED)
-
     # Precedence: what this request asked for, then what an operator chose in
     # Settings, then what the deployment configured. The recorded choice
     # outranks the environment because someone made it deliberately and more

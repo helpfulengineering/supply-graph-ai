@@ -37,7 +37,7 @@ async def generated(tmp_path):
         stand_in.build(tmp_path)
     )
     config = LayerConfig.for_generate_from_url(no_llm=True).with_llm_availability(
-        await resolve_llm_availability(requested=False)
+        await resolve_llm_availability(signed_in=True, requested=False)
     )
     result = await GenerationEngine(config=config).generate_manifest_async(
         project, include_file_metadata=True

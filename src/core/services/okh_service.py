@@ -1123,6 +1123,7 @@ class OKHService(BaseService["OKHService"]):
         save_clone: Optional[str] = None,
         no_llm: bool = False,
         progress=None,
+        signed_in: bool = False,
     ) -> Dict[str, Any]:
         """Generate OKH manifest from a repository URL or a local clone path.
 
@@ -1144,6 +1145,8 @@ class OKHService(BaseService["OKHService"]):
                 LLM + chunked map-reduce when credentials exist; otherwise degrade to
                 3-layer automatically.
             progress: Optional ``(stage, fraction, message)`` callback for async jobs.
+            signed_in: Whether the caller has an account, which decides whether the
+                LLM may be used (see ``src/core/llm/access.py``).
 
         Returns:
             Response dictionary with ``success``, ``message``, generated ``manifest``,
@@ -1168,7 +1171,9 @@ class OKHService(BaseService["OKHService"]):
             # stages and the layers that actually run cannot disagree.
             from ..llm.availability import resolve_llm_availability
 
-            availability = await resolve_llm_availability(requested=not no_llm)
+            availability = await resolve_llm_availability(
+                signed_in=signed_in, requested=not no_llm
+            )
 
             if progress is not None:
                 config_preview = LayerConfig.for_generate_from_url(

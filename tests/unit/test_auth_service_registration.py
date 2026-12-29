@@ -608,3 +608,17 @@ async def test_a_refused_password_does_not_spend_the_recovery_code(service):
         registered.recovery_code, "brand new horse", https=True
     )
     assert recovered.recovery_code
+
+
+@pytest.mark.asyncio
+async def test_a_replaced_server_reports_members_without_identities(
+    service, tmp_path, caplog
+):
+    """They can still sign in, so nothing else would say the keys are gone."""
+    await service.register_member("ada", "correct horse", "Ada", https=True)
+    assert await service.warn_of_lost_identities() == 0
+
+    service._identity_store = IdentityKeyStore(tmp_path / "replaced")
+    assert await service.warn_of_lost_identities() == 1
+    assert "1 member(s) have no identity" in caplog.text
+    assert "ada" not in caplog.text.split("member(s)")[1].lower()

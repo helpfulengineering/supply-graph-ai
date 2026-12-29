@@ -52,8 +52,10 @@ ohm okh generate-jobs wait <job_id>
 
     Without one, extraction fills in most fields but leaves **`function`** —
     what the hardware is *for* — for you to write. That is usually the only
-    field the review screen still needs. The generated design reports whether an
-    LLM contributed and, if not, why, so a thin result is never a mystery.
+    field the review screen still needs. The page tells you before you generate
+    whether an LLM will be used, and the result says whether it was. If it was not
+    and could be, choose **Run again with the language model**. That replaces the
+    design on the page, including anything you changed.
 
     See [Configure an LLM](configure-an-llm.md), including how to run a local
     model with ollama and no cloud key at all.
@@ -191,6 +193,11 @@ Register opens on this page, so the address you typed stays put, and you can
 generate again with the model. Or choose **Generate without the language
 model** to run the same address on rules alone, straight away.
 
+**"This node does not have enough language model runs left today for visitors who
+are not signed in."** The node is open to everyone, up to a daily limit that all
+visitors share. Sign in to use the model now, generate without it, or come back
+after midnight UTC.
+
 **"The shared rate limit has been reached."** Everyone using the hosted instance
 shares one quota for reading repositories, so heavy use by one person affects
 others. Waiting is the fix. This goes away if you
@@ -202,8 +209,7 @@ gives extraction nothing to find. Fill in what you know and move on.
 
 ## A realistic expectation
 
-Extraction on the hosted instance runs on rules rather than a language model.
-It's fast, free, predictable, and works offline — and it's less clever than you
+Without a language model, extraction runs on rules. It's fast, free, predictable, and works offline — and it's less clever than you
 might expect. It finds what's stated plainly and misses what's implied.
 
 That's the trade, and the guided review is how it's made to work. Assume you'll

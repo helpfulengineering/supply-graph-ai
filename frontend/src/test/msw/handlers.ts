@@ -50,6 +50,7 @@ import {
   llmCredentialsFixture,
   storageConfigFixture,
   storageConfigureFixture,
+  llmAccessFixture,
   llmHealthFixture,
   llmProvidersFixture,
   matchDomainsFixture,
@@ -133,6 +134,7 @@ export const handlers = [
       },
     }),
   ),
+  http.get("*/v1/api/llm/access", () => HttpResponse.json(llmAccessFixture)),
   http.get("*/v1/api/llm/health", () => HttpResponse.json(llmHealthFixture)),
   http.get("*/v1/api/llm/providers", () =>
     HttpResponse.json(llmProvidersFixture),

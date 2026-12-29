@@ -296,18 +296,14 @@ class Settings(BaseSettings):
             "to be a public act can allow it, deliberately, here."
         ),
     )
-    generate_from_url_require_auth_for_llm: bool = Field(
-        default=True,
+    generate_from_url_require_auth_for_llm: Optional[bool] = Field(
+        default=None,
         description=(
-            "When true (the default), LLM-enabled generation (sync or async) "
-            "requires a valid API key. Heuristic-only runs (no_llm=true) stay "
-            "public. Safe on unconditionally: the gate fires only when a "
-            "request would genuinely spend, so with no provider configured it "
-            "is inert. Was False by default until #485 — the reason it was "
-            "left off (it rejected every generation before an LLM-availability "
-            "check existed) no longer applies, and a node not running the "
-            "production profile had, until now, an unguarded LLM-spend path "
-            "with a credential it holds and can decrypt."
+            "A limit on who may use the language model, which an admin otherwise "
+            "chooses in Settings → LLM (signed-in members, unless changed). "
+            "True rules out opening it to signed-out visitors. False is where a "
+            "node starts until an admin chooses: signed-out visitors may use it, "
+            "up to the daily limit. Unset leaves it to the setting."
         ),
     )
     package_pull_output_root: Optional[str] = Field(

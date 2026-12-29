@@ -210,11 +210,14 @@ async def create_llm_service_with_selection(
     cli_provider: Optional[str] = None,
     cli_model: Optional[str] = None,
     verbose: bool = True,
+    *,
+    signed_in: bool,
 ) -> LLMService:
     """
     Create an LLM service with automatic provider selection.
 
     Args:
+        signed_in: Whether the caller has an account or a key
         cli_provider: Provider specified via command line flag
         cli_model: Model specified via command line flag
         verbose: Whether to log selection details
@@ -228,7 +231,9 @@ async def create_llm_service_with_selection(
     # from process environment variables only, so a credential stored through
     # Settings reached generation but was invisible here — `ohm llm` reported no
     # provider on a node that was happily generating with one.
-    availability = await resolve_llm_availability(preferred_provider=cli_provider)
+    availability = await resolve_llm_availability(
+        signed_in=signed_in, preferred_provider=cli_provider
+    )
 
     if not availability.available:
         raise RuntimeError(_no_provider_message(availability.reason, cli_provider))
@@ -261,7 +266,12 @@ def _no_provider_message(reason: Optional[str], requested: Optional[str]) -> str
     from .availability import LLMUnavailableReason
 
     if reason == LLMUnavailableReason.DISABLED:
-        return "LLM use is switched off (LLM_ENABLED=false)."
+        return (
+            "The language model is switched off on this node (in Settings → LLM, "
+            "or by LLM_ENABLED=false)."
+        )
+    if reason == LLMUnavailableReason.NEEDS_ACCOUNT:
+        return "Using the language model needs an account on this node."
     if requested:
         return (
             f"No credential configured for provider {requested!r}. Add one in "

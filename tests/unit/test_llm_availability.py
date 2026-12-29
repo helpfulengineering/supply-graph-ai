@@ -89,7 +89,7 @@ def _nothing_stored():
 async def test_a_credential_stored_via_settings_makes_the_llm_available():
     """THE regression. Previously the gate never consulted the store at all."""
     with _stored({"anthropic": "sk-from-the-settings-ui"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is True
     assert availability.provider == "anthropic"
@@ -100,7 +100,7 @@ async def test_a_credential_stored_via_settings_makes_the_llm_available():
 async def test_a_stored_credential_reaches_the_generation_gate():
     """End to end through the object generation actually consults."""
     with _stored({"anthropic": "sk-stored"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     config = LayerConfig.for_generate_from_url().with_llm_availability(availability)
 
@@ -114,7 +114,7 @@ async def test_an_environment_key_still_works_unchanged(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-from-env")
 
     with _nothing_stored():
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is True
     assert availability.source == "environment"
@@ -126,7 +126,7 @@ async def test_the_store_wins_over_the_environment(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-stale-env")
 
     with _stored({"anthropic": "sk-current"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.source == "credential_store"
 
@@ -137,7 +137,7 @@ async def test_the_store_wins_over_the_environment(monkeypatch):
 @pytest.mark.asyncio
 async def test_no_credential_anywhere_means_no_llm():
     with _nothing_stored():
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is False
     assert availability.reason == LLMUnavailableReason.NOT_CONFIGURED
@@ -148,7 +148,7 @@ async def test_opting_out_short_circuits_before_touching_the_store():
     """`no_llm=true` must not pay for a storage read it cannot use."""
     store = AsyncMock()
     with patch("src.core.llm.availability._stored_key", store):
-        availability = await resolve_llm_availability(requested=False)
+        availability = await resolve_llm_availability(signed_in=True, requested=False)
 
     assert availability.available is False
     assert availability.reason == LLMUnavailableReason.NOT_REQUESTED
@@ -164,7 +164,7 @@ async def test_llm_enabled_false_overrides_a_stored_credential(monkeypatch):
     monkeypatch.setenv("LLM_ENABLED", "false")
 
     with _stored({"anthropic": "sk-still-there"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is False
     assert availability.reason == LLMUnavailableReason.DISABLED
@@ -176,7 +176,7 @@ async def test_llm_is_on_by_default_when_a_credential_exists(monkeypatch):
     monkeypatch.delenv("LLM_ENABLED", raising=False)
 
     with _stored({"anthropic": "sk-configured"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is True
 
@@ -194,7 +194,7 @@ def test_the_schema_default_is_a_kill_switch_not_an_enable_switch():
 async def test_preference_order_picks_the_configured_provider():
     """With only OpenAI configured, generation must not insist on Anthropic."""
     with _stored({"openai": "sk-openai"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.provider == "openai"
 
@@ -203,7 +203,9 @@ async def test_preference_order_picks_the_configured_provider():
 async def test_an_explicitly_chosen_provider_is_never_silently_swapped():
     """A CLI `--provider openai` must not fall back to a stored Anthropic key."""
     with _stored({"anthropic": "sk-anthropic", "openai": None}):
-        availability = await resolve_llm_availability(preferred_provider="openai")
+        availability = await resolve_llm_availability(
+            signed_in=True, preferred_provider="openai"
+        )
 
     assert availability.available is False
     assert availability.reason == LLMUnavailableReason.NOT_CONFIGURED
@@ -214,7 +216,7 @@ async def test_ollama_is_not_assumed_available():
     """It defaults to localhost, so presence-based detection would claim every
     node has a local model. Explicit opt-in is a separate change."""
     with _nothing_stored():
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.provider != "local"
 
@@ -283,7 +285,7 @@ async def test_the_configured_default_provider_wins_over_preference_order(monkey
     monkeypatch.setenv("LLM_DEFAULT_PROVIDER", "openai")
 
     with _stored({"anthropic": "sk-anthropic", "openai": "sk-openai"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.provider == "openai"
 
@@ -294,7 +296,7 @@ async def test_a_configured_default_is_tried_alone(monkeypatch):
     monkeypatch.setenv("LLM_DEFAULT_PROVIDER", "openai")
 
     with _stored({"anthropic": "sk-anthropic"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is False
     assert availability.reason == LLMUnavailableReason.NOT_CONFIGURED
@@ -306,7 +308,9 @@ async def test_a_call_site_choice_beats_the_configured_default(monkeypatch):
     monkeypatch.setenv("LLM_DEFAULT_PROVIDER", "anthropic")
 
     with _stored({"openai": "sk-openai"}):
-        availability = await resolve_llm_availability(preferred_provider="openai")
+        availability = await resolve_llm_availability(
+            signed_in=True, preferred_provider="openai"
+        )
 
     assert availability.provider == "openai"
 
@@ -320,7 +324,7 @@ async def test_ollama_is_usable_when_named_as_the_default(monkeypatch):
     monkeypatch.setenv("LLM_DEFAULT_PROVIDER", "local")
 
     with _nothing_stored():
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is True
     assert availability.provider == "local"
@@ -333,7 +337,7 @@ async def test_ollama_is_usable_when_its_base_url_is_set(monkeypatch):
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://gpu-box.local:11434")
 
     with _nothing_stored():
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is True
 
@@ -344,7 +348,7 @@ async def test_ollama_needs_no_api_key(monkeypatch):
     monkeypatch.setenv("LLM_DEFAULT_PROVIDER", "local")
 
     with _nothing_stored():
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is True
 
@@ -354,7 +358,7 @@ async def test_ollama_is_never_reached_by_preference_order():
     """Its client falls back to localhost, so auto-selecting it would make every
     node claim a local model and send every request to a dead endpoint."""
     with _nothing_stored():
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is False
     assert availability.reason == LLMUnavailableReason.NOT_CONFIGURED
@@ -367,7 +371,7 @@ async def test_setting_the_base_url_alone_opts_you_in(monkeypatch):
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://gpu-box.local:11434")
 
     with _nothing_stored():
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is True
     assert availability.provider == "local"
@@ -380,7 +384,7 @@ async def test_a_cloud_credential_still_wins_over_an_available_ollama(monkeypatc
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://gpu-box.local:11434")
 
     with _stored({"anthropic": "sk-anthropic"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.provider == "anthropic"
 
@@ -401,7 +405,7 @@ async def test_the_recorded_choice_beats_a_stale_default_provider(monkeypatch):
     monkeypatch.setenv("LLM_DEFAULT_PROVIDER", "openai")
 
     with _recorded("anthropic"), _stored({"anthropic": "sk-anthropic"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is True
     assert availability.provider == "anthropic"
@@ -414,7 +418,7 @@ async def test_the_environment_still_decides_when_nothing_is_recorded(monkeypatc
     monkeypatch.setenv("LLM_DEFAULT_PROVIDER", "openai")
 
     with _stored({"openai": "sk-openai", "anthropic": "sk-anthropic"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.provider == "openai"
 
@@ -423,7 +427,9 @@ async def test_the_environment_still_decides_when_nothing_is_recorded(monkeypatc
 async def test_an_explicit_request_still_outranks_the_recorded_choice():
     """A per-request provider is the most specific intent there is."""
     with _recorded("anthropic"), _stored({"openai": "sk-openai"}):
-        availability = await resolve_llm_availability(preferred_provider="openai")
+        availability = await resolve_llm_availability(
+            signed_in=True, preferred_provider="openai"
+        )
 
     assert availability.provider == "openai"
 
@@ -436,7 +442,7 @@ async def test_a_recorded_choice_is_tried_alone():
     them for it — is worse than reporting that the one they did pick is unusable.
     """
     with _recorded("openai"), _stored({"anthropic": "sk-anthropic"}):
-        availability = await resolve_llm_availability()
+        availability = await resolve_llm_availability(signed_in=True)
 
     assert availability.available is False
     assert availability.reason == LLMUnavailableReason.NOT_CONFIGURED
