@@ -54,24 +54,17 @@ def effective(policy: SecurityPolicy) -> Registration:
 
 def refuse_uninvited(policy: SecurityPolicy) -> None:
     """Refuse signup when this node is not taking uninvited registrations."""
-    stored = load()
-    if stored is None:
-        if policy.open_registration:
-            return
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=(
-                "Self-service registration is disabled in "
-                f"{policy.mode.value} mode; ask an operator to mint an account"
-            ),
-        )
-    if stored is Registration.OPEN:
+    registration = effective(policy)
+    if registration is Registration.OPEN:
         return
-    if stored is Registration.CLOSED:
+    if registration is Registration.CLOSED:
         detail = (
-            "This node is not accepting registrations. "
-            "Ask an operator to create an account."
+            "This node is closed to new sign-ups. "
+            f"To ask about joining, contact {settings.OHM_NODE_OPERATOR}."
         )
     else:
-        detail = "This node only accepts a registration that carries an invite."
+        detail = (
+            "New accounts here need an invite link. "
+            f"To get one, contact {settings.OHM_NODE_OPERATOR}."
+        )
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)

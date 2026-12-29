@@ -127,9 +127,9 @@ test("shows the empty state (mocked)", async ({ page }, testInfo) => {
   );
   await page.goto("/facilities");
   await expect(page.getByText("No spaces yet")).toBeVisible();
-  // Header and empty-state both expose the same soft-gate CTA.
+  // Header and empty state both offer it, signed in or not.
   await expect(
-    page.getByRole("button", { name: /New facility|Connect API key/i }).first(),
+    page.getByRole("button", { name: /New facility/i }).first(),
   ).toBeVisible();
 });
 

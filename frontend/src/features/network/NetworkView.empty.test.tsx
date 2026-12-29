@@ -51,13 +51,12 @@ describe("NetworkView empty state", () => {
     ).toBeInTheDocument();
   });
 
-  it("offers Connect API key when the user cannot write", async () => {
+  it("offers New facility to a signed-out visitor too; the form says what it needs", async () => {
     authState.hasWrite = false;
     renderNetwork();
     expect(await screen.findByText(/No spaces yet/i)).toBeInTheDocument();
-    // Header + empty-state both expose the smart CTA.
     expect(
-      screen.getAllByRole("button", { name: /Connect API key/i }).length,
+      screen.getAllByRole("button", { name: /^New facility$/i }).length,
     ).toBeGreaterThan(0);
   });
 });

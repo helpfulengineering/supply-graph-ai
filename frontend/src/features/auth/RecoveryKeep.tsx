@@ -3,13 +3,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FIELD_SM } from "../../components/ui/field";
+import { useEntrance } from "./entrance";
 import { TokenOnce } from "./TokenOnce";
 
 /**
  * The one secret signup and recovery ask someone to keep.
  *
  * Copy is on the token panel. Download is the other way out of the browser.
- * Continue stays disabled until they say they have saved it.
+ * Continue stays disabled until they say they have saved it, then goes back to
+ * the page that sent them here.
  */
 export function RecoveryKeep({
   code,
@@ -21,6 +23,7 @@ export function RecoveryKeep({
   description: string;
 }) {
   const router = useRouter();
+  const { next } = useEntrance();
   const [saved, setSaved] = useState(false);
 
   function download() {
@@ -52,7 +55,7 @@ export function RecoveryKeep({
           type="button"
           disabled={!saved}
           className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-primary disabled:opacity-50"
-          onClick={() => router.push("/account")}
+          onClick={() => router.push(next ?? "/account")}
         >
           Continue
         </button>

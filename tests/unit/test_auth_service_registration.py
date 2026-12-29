@@ -44,7 +44,9 @@ class _FakeStorageService:
 
 
 @pytest.fixture
-def service(tmp_path) -> AuthenticationService:
+def service(tmp_path, monkeypatch) -> AuthenticationService:
+    # Refusals name the operator, and a checkout's own .env may set one.
+    monkeypatch.setattr("src.config.settings.OHM_NODE_OPERATOR", "Mitra")
     svc = AuthenticationService()
     storage = _FakeStorageService()
     svc._auth_storage = AuthStorage(storage)
@@ -103,9 +105,11 @@ async def test_shielded_mode_refuses_registration(service, monkeypatch):
         await service.register("Nobody")
 
     assert exc.value.status_code == 403
-    # The message names the mode: an operator hitting this needs to know which
-    # posture refused them, not merely that something did.
-    assert "shielded" in str(exc.value.detail)
+    # Said to a stranger, so it names who to ask and not the node's mode, which
+    # an operator can read from the security policy.
+    assert exc.value.detail == (
+        "This node is closed to new sign-ups. To ask about joining, contact Mitra."
+    )
     assert await service.list_accounts() == []
 
 
@@ -124,8 +128,7 @@ async def test_an_operator_closing_registration_refuses_signup(
 
     assert exc.value.status_code == 403
     assert exc.value.detail == (
-        "This node is not accepting registrations. "
-        "Ask an operator to create an account."
+        "This node is closed to new sign-ups. " "To ask about joining, contact Mitra."
     )
     assert await service.list_accounts() == []
 
@@ -144,8 +147,7 @@ async def test_closing_registration_also_refuses_a_password_signup(
 
     assert exc.value.status_code == 403
     assert exc.value.detail == (
-        "This node is not accepting registrations. "
-        "Ask an operator to create an account."
+        "This node is closed to new sign-ups. " "To ask about joining, contact Mitra."
     )
     assert await service.list_accounts() == []
 
@@ -164,7 +166,7 @@ async def test_invite_registration_refuses_a_signup_without_an_invite(
 
     assert exc.value.status_code == 403
     assert exc.value.detail == (
-        "This node only accepts a registration that carries an invite."
+        "New accounts here need an invite link. " "To get one, contact Mitra."
     )
     assert await service.list_accounts() == []
 

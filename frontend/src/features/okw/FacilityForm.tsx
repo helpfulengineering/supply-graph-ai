@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { FIELD, FIELD_SM, LABEL } from "../../components/ui/field";
+import { FIELD_SM, LABEL } from "../../components/ui/field";
 import Link from "next/link";
 import { PageHero } from "../../components/layout/PageHero";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../../context/AuthContext";
-import { ApiError } from "../../api/ohm/client";
+import { AccountPrompt } from "../auth/AccountPrompt";
 import { createOkw, updateOkw, validateOkw } from "../../api/ohm/okw";
 import { fetchProcessTaxonomy } from "../../api/ohm/taxonomy";
 import { Button } from "../../components/ui/button";
@@ -76,14 +76,6 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
   async function save(onBehalfOf: string | undefined) {
     setError(null);
     setOfferWithoutOrg(false);
-
-    if (!hasWrite) {
-      setError(
-        "Saving requires a write-capable API key. Follow the steps above to connect one.",
-      );
-      reportAuthFailure(new ApiError(401, "Authentication required"));
-      return;
-    }
 
     const clientErrs = formClientErrors(state);
     if (clientErrs.length) {
@@ -170,42 +162,7 @@ export function FacilityForm({ mode, facilityId, initialFacility }: Props) {
         description="Useful details up front; hours and JSON import are optional. Visibility defaults to private until you share."
       />
 
-      {!hasWrite && (
-        <div
-          className={`${FIELD} border-warning/30 bg-warning/10 px-4 py-3 text-warning`}
-          role="status"
-        >
-          <p className="font-medium">Connect a write-capable API key to save</p>
-          <ol className="mt-2 list-decimal space-y-1 pl-5">
-            <li>
-              Open{" "}
-              <Link href="/settings/session" className="underline font-medium">
-                Settings → Session
-              </Link>{" "}
-              and paste a key with <code className="text-xs">write</code> (or{" "}
-              <code className="text-xs">admin</code>).
-            </li>
-            <li>
-              On a new node, start from the env{" "}
-              <code className="text-xs">API_KEYS</code> bootstrap token, then
-              create a named key under Keys &amp; accounts if you are an admin.
-            </li>
-            <li>Return here and save the facility.</li>
-          </ol>
-          <p className="mt-2 text-xs">
-            Details:{" "}
-            <a
-              href="https://www.openhardwaremanager.org/docs/guides/get-a-write-key/"
-              className="underline"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Get a write key
-            </a>
-            .
-          </p>
-        </div>
-      )}
+      <AccountPrompt action="save a facility" />
 
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-6">
         <section className={cn(PANEL, "space-y-3")}>

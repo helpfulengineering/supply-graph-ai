@@ -7,12 +7,12 @@
   "e2e/generate.spec.ts": "fd643fd376231d77e6bb65c0c2b683d914e658ff1cb5b359145527b2f2f0da7b",
   "e2e/match.spec.ts": "cb316a475a1310219cbe70e38b90bd4306fc6cec9ff92a5369b6d456904fa600",
   "e2e/near-miss-tolerance.spec.ts": "1e6414d7cb9f35b0dc3eba40cb8a38656c5df966164ee0575364c09775bdad73",
-  "e2e/network.spec.ts": "644f0b5000a282778f90f8372e050f93102d4e811ea0fb768ac03a30b45f837c",
+  "e2e/network.spec.ts": "37fef071b75569938af54bab434ffc5d8e8f79a8203da88235ec8df7aa4ead3f",
   "e2e/okh-catalog.spec.ts": "c6c0f5e806c2249feb2f1e34edcf0a2ad1121297f9b47f473653133f0d495ce0",
   "e2e/okh-detail.spec.ts": "35bafdc31c646de3f8920748d70cbbbe7f983592b5f3bc49568b4926439245c2",
   "e2e/okw-detail.spec.ts": "6b245de3d6687bd2a57f102eccd7d2589d8185f2a6ec8ae30d68c4619f4d8068",
   "e2e/packages.spec.ts": "699c2925d6fe9d7c92d3953d01c60fe14413f492bdf8d91d98d6deaf1826d3c2",
   "e2e/screenshots.spec.ts": "eb4008838981492fb137297ed9d19d8963d749ec70be8e36d740d49368819fe6",
-  "e2e/settings.spec.ts": "c533c819c5badeaa2659b8ed03c2bb33a6713155ed9959be24132ba82e60c394",
+  "e2e/settings.spec.ts": "8b0acc4bdc72009f286f1b67316945531d8aadf00d0f1d0d178533883834bbe2",
   "e2e/smoke.spec.ts": "1cb24ba4497809473f8fc6f20e8e3ba95f1e17c65a9072b4e2eada0cab04fce8"
 }

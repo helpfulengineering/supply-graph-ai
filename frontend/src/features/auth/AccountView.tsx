@@ -22,6 +22,8 @@ import {
   LABEL,
 } from "../../components/ui/field";
 import { useAuth } from "../../context/AuthContext";
+import { AccountPrompt } from "./AccountPrompt";
+import { useEntrance } from "./entrance";
 import {
   fetchOkhList,
   setOkhAttributionBulk,
@@ -56,6 +58,7 @@ const FACILITIES_KEY = ["okw-search", "account", "mine"] as const;
  */
 export function AccountView() {
   const { token, user, isLoading, clear, sessionOrigin, signedIn } = useAuth();
+  const { signIn, signUp } = useEntrance();
 
   const designs = useQuery({
     queryKey: DESIGNS_KEY,
@@ -80,17 +83,14 @@ export function AccountView() {
         <EmptyState
           icon={UserPlus}
           heading="You are not signed in"
-          body="Register on this node, or connect a key you already have."
+          body="Create an account on this node, or sign in to the one you have."
           action={
             <div className="flex gap-3">
-              <Link href="/register" className="text-sm underline">
-                Register
+              <Link href={signUp} className="text-sm underline">
+                Create account
               </Link>
-              <Link href="/login" className="text-sm underline">
+              <Link href={signIn} className="text-sm underline">
                 Sign in
-              </Link>
-              <Link href="/settings/session" className="text-sm underline">
-                Connect a key
               </Link>
             </div>
           }
@@ -440,11 +440,10 @@ function YourRecordsSection({
               </Button>
             </div>
           )}
-          {!hasWrite && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Changing visibility requires a write-capable API key.
-            </p>
-          )}
+          <AccountPrompt
+            action="change visibility"
+            className="mt-2 text-xs text-muted-foreground"
+          />
           {mutation.isError && (
             <p className="mt-2 text-sm text-destructive" role="alert">
               {mutation.error instanceof Error

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PageHero } from "../../components/layout/PageHero";
 import { useToast } from "../../components/ui/Toast";
 import { FIELD, LABEL } from "../../components/ui/field";
@@ -9,6 +10,7 @@ import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
 import { useAuth } from "../../context/AuthContext";
 import { loginPerson } from "../../api/ohm/identity";
+import { useEntrance } from "./entrance";
 import { serverReason } from "./serverReason";
 
 /**
@@ -17,6 +19,8 @@ import { serverReason } from "./serverReason";
 export function LoginView() {
   const { noteSession, signedIn, user } = useAuth();
   const { showSuccess, showError } = useToast();
+  const router = useRouter();
+  const { next, signUp } = useEntrance();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -38,6 +42,7 @@ export function LoginView() {
       showSuccess("Signed in", {
         description: `Signed in as ${username.trim()}.`,
       });
+      if (next) router.replace(next);
     } catch (err) {
       showError(err, serverReason(err));
     } finally {
@@ -52,8 +57,8 @@ export function LoginView() {
         <section className={PANEL}>
           <h2 className={SECTION_TITLE}>You are signed in</h2>
           <p className="mt-3 text-sm text-muted-foreground">
-            <Link href="/account" className="underline">
-              Your records
+            <Link href={next ?? "/account"} className="underline">
+              {next ? "Continue" : "Your records"}
             </Link>
           </p>
         </section>
@@ -101,8 +106,13 @@ export function LoginView() {
           </form>
           <p className="mt-4 text-sm text-muted-foreground">
             No account yet?{" "}
-            <Link href="/register" className="underline">
-              Register
+            <Link href={signUp} className="underline">
+              Create account
+            </Link>
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            <Link href="/settings/session" className="underline">
+              Use an admin or script key
             </Link>
           </p>
         </section>

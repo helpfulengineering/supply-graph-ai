@@ -17,7 +17,7 @@ test.describe("@membership part 1: who may register", () => {
   test.describe.configure({ mode: "serial" });
 
   const FORM = "Create an identity on this node";
-  const CLOSED = "This node does not accept registrations";
+  const CLOSED = "Sign-ups are closed";
 
   async function setRegistration(token: string, mode: "open" | "closed") {
     const result = await ohm(token, [
@@ -45,13 +45,13 @@ test.describe("@membership part 1: who may register", () => {
       await expectForm(page);
 
       await setRegistration(operator.token, "closed");
-      await test.step("the page says this node does not accept registrations. There is no form", async () => {
+      await test.step("the page says sign-ups are closed. There is no form", async () => {
         await page.reload();
         await expect(page.getByText(CLOSED, { exact: true })).toBeVisible();
         await expect(page.getByRole("heading", { name: FORM })).toHaveCount(0);
         await expect(page.getByLabel("Username")).toHaveCount(0);
         await expect(
-          page.getByRole("button", { name: "Register" }),
+          page.getByRole("button", { name: "Create account" }),
         ).toHaveCount(0);
         await shot(page, testInfo, "part1-01-registration-closed");
       });

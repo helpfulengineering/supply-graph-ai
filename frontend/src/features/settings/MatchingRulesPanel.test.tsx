@@ -108,7 +108,7 @@ describe("MatchingRulesPanel failures", () => {
       await user.click(screen.getByRole("button", { name: operation.button }));
 
       expect(await screen.findByTestId("auth-failure")).toHaveTextContent(
-        /authentication required/i,
+        /need to sign in/i,
       );
     },
   );

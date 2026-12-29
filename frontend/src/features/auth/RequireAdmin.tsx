@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useAuth } from "../../context/AuthContext";
+import { useEntrance } from "./entrance";
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
 
 function RedirectUnless({
@@ -55,12 +56,13 @@ export function RequireCoordinator({ children }: { children: ReactNode }) {
 /** People → Organisations: any signed-in visitor (cookie or pasted key). */
 export function RequireSignedIn({ children }: { children: ReactNode }) {
   const { signedIn, user, authError } = useAuth();
+  const { signIn } = useEntrance();
   const router = useRouter();
   const settling = signedIn && !user && !authError;
 
   useEffect(() => {
-    if (!settling && !signedIn) router.replace("/login");
-  }, [settling, signedIn, router]);
+    if (!settling && !signedIn) router.replace(signIn);
+  }, [settling, signedIn, signIn, router]);
 
   if (settling) {
     return (

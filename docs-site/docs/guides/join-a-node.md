@@ -15,13 +15,14 @@ Whether you can make one yourself is a setting the operator stores: `open`,
 `peacetime` and `crisis` are open and `shielded` is closed. An operator can
 open registration on a shielded node, or close it on a peacetime one.
 
-## Register
+## Create an account
 
 ### Open, invite, or closed
 
-**Open.** Go to `/register`. No link is required. The same form also opens
-where you are — on Generate, when saving, or when the language model asks for
-an account.
+**Open.** Choose **Create account** at the top of any page, or go to
+`/register`. No link is required. If a page told you that you need an account,
+you return to that page afterwards. On Generate, the form opens on top of the
+page, so your work stays where it is.
 
 **Invite.** The form appears when you open a link you were sent,
 `/register?invite=...`. It names the node and who runs it. The link registers
@@ -29,10 +30,10 @@ you only while the setting is `invite`, and only until it expires, is revoked,
 or runs out of uses. Opening `/register` with no link shows *"An invite is
 required"*. A link does not register you on a node set to `closed`.
 
-**Closed.** You see *"This node does not accept registrations"* instead of a
-form, including when the address still carries an old invite. Ask whoever runs
-the node for an account. A script still uses an API key they issue — see
-[Get a write key](get-a-write-key.md).
+**Closed.** You see *"Sign-ups are closed"* instead of a form, including when
+the address still carries an old invite. The page names who runs the node. They
+cannot make you an account by hand, but they can switch the node to `invite` and
+send you a link.
 
 ### The form
 
@@ -51,10 +52,13 @@ continuing. It is the way back in if you forget the password.
 Nothing asks for an email address, because the node does not want one. There is
 nothing to verify and nothing to leak.
 
-Signing in later is `/login`, with the same username and password.
+To sign in later, choose **Sign in** at the top of any page, or go to `/login`,
+and use the same username and password. If your session ends while you are
+working, the page says so and links to sign-in.
 
-A script still uses an API key. `ohm identity register` prints one, and a key
-you already have can be pasted under Settings. That pasted key stays on this
+A script still uses an API key. `ohm identity register` prints one. To use a key
+you already have in the browser, open **Sign in** and choose **Use an admin or
+script key**. That pasted key stays on this
 tab only. The website session does not.
 
 ## Your account

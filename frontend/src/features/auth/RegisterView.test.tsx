@@ -8,7 +8,7 @@ import {
   registrationFixture,
   securityPolicyFixture,
 } from "../../test/fixtures";
-import { setMockNavigation } from "../../test/nextNavigation";
+import { mockRouter, setMockNavigation } from "../../test/nextNavigation";
 import { AuthProvider } from "../../context/AuthContext";
 import { ToastProvider } from "../../components/ui/Toast";
 import { RegisterView } from "./RegisterView";
@@ -41,7 +41,7 @@ async function registerAs(
   await user.type(await screen.findByLabelText("Username"), "ada");
   await user.type(screen.getByLabelText("Password"), "correct horse");
   await user.type(screen.getByLabelText(/display name/i), name);
-  await user.click(screen.getByRole("button", { name: "Register" }));
+  await user.click(screen.getByRole("button", { name: "Create account" }));
 }
 
 describe("RegisterView", () => {
@@ -119,7 +119,7 @@ describe("RegisterView", () => {
 
     expect(
       await screen.findByText(
-        "This node only accepts a registration that carries an invite.",
+        /need an invite link.*the operator of this node/i,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/display name/i)).not.toBeInTheDocument();
@@ -139,11 +139,15 @@ describe("RegisterView", () => {
     renderView();
 
     expect(
-      await screen.findByText("This node does not accept registrations"),
+      await screen.findByText(
+        /closed to new sign-ups.*the operator of this node/i,
+      ),
     ).toBeInTheDocument();
+    // An operator cannot mint an account by hand, and a key is not a way in.
+    expect(screen.queryByText(/create an account for|key/i)).toBeNull();
     expect(screen.queryByLabelText(/display name/i)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Register" }),
+      screen.queryByRole("button", { name: "Create account" }),
     ).not.toBeInTheDocument();
   });
 
@@ -169,13 +173,28 @@ describe("RegisterView", () => {
 
 describe("RegisterView — session (#570)", () => {
   it("offers a way to sign in", async () => {
+    setMockNavigation({ pathname: "/register" });
     renderView();
     expect(
       await screen.findByRole("link", { name: "Sign in" }),
     ).toHaveAttribute("href", "/login");
   });
+
+  it("goes back to the page that asked for an account", async () => {
+    setMockNavigation({ pathname: "/register", search: "next=%2Fokh%2Fnew" });
+    const user = userEvent.setup();
+    renderView();
+    expect(
+      await screen.findByRole("link", { name: "Sign in" }),
+    ).toHaveAttribute("href", "/login?next=%2Fokh%2Fnew");
+
+    await registerAs(user, "Ada");
+    await user.click(await screen.findByRole("checkbox", { name: /saved/i }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(mockRouter.push).toHaveBeenCalledWith("/okh/new");
+  });
   // The registration route is unauthenticated, so the generic 401/403/409 copy
-  // ("needs an API key", "conflicts with something already saved") is wrong or
+  // ("sign in, then try again", "conflicts with something already saved") is wrong or
   // vague here. The server says exactly what was refused (#669).
   it.each([
     [409, "That username is already taken."],
@@ -192,7 +211,9 @@ describe("RegisterView — session (#570)", () => {
     await registerAs(user, "Ada");
 
     expect((await screen.findAllByText(detail)).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/needs an API key/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/You need an account for this/i),
+    ).not.toBeInTheDocument();
     expect(getToken()).toBeNull();
   });
 });

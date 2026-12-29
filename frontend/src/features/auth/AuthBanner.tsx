@@ -1,35 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../../context/AuthContext";
-import {
-  fetchSecurityPolicy,
-  registrationIsOpen,
-} from "../../api/ohm/identity";
+import { signupRefusal, useEntrance, useSecurityPolicy } from "./entrance";
 
 /**
  * Banner for 401/403 failures.
  *
- * It used to offer one way out — paste a key in Session — which assumed the
- * visitor already had one. Now that a node can mint identities, an anonymous
- * visitor's 401 is answerable on the spot, so registration leads when there is
- * no session at all. A signed-in visitor's 403 is not fixed by registering
- * again, so they keep the original pointer only.
+ * Signing in or signing up answers a visitor's 401, so both are offered when
+ * nobody is signed in. Neither fixes a signed-in visitor's 403, so they get
+ * the message alone. On the sign-in and sign-up pages the form is the answer.
  */
 export function AuthBanner() {
   const { authFailure, clearAuthFailure, signedIn } = useAuth();
-
-  const policy = useQuery({
-    queryKey: ["identity", "security-policy"],
-    queryFn: fetchSecurityPolicy,
-    staleTime: 5 * 60_000,
-    retry: false,
-    enabled: Boolean(authFailure) && !signedIn,
-  });
+  const { atEntrance, signIn, signUp } = useEntrance();
+  const offer = Boolean(authFailure) && !signedIn && !atEntrance;
+  const policy = useSecurityPolicy(offer);
 
   if (!authFailure) return null;
-  const canRegister = !signedIn && registrationIsOpen(policy.data);
 
   return (
     <div
@@ -39,17 +27,21 @@ export function AuthBanner() {
       <div className="mx-auto flex max-w-7xl items-start justify-between gap-4">
         <p>
           {authFailure}{" "}
-          {canRegister && (
+          {offer && (
             <>
-              <Link href="/register" className="font-medium underline">
-                Register
+              <Link href={signIn} className="font-medium underline">
+                Sign in
               </Link>
-              {" or "}
+              {policy.data && !signupRefusal(policy.data) && (
+                <>
+                  {" or "}
+                  <Link href={signUp} className="font-medium underline">
+                    create an account
+                  </Link>
+                </>
+              )}
             </>
           )}
-          <Link href="/settings/session" className="font-medium underline">
-            Open Session
-          </Link>
         </p>
         <button
           type="button"

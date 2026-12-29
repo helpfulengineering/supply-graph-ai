@@ -59,7 +59,7 @@ describe("FacilityForm", () => {
     authState.hasWrite = false;
     renderForm("create");
     expect(
-      await screen.findByText(/Connect a write-capable API key to save/i),
+      await screen.findByText(/need an account to save a facility/i),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /Create facility/i }),
@@ -173,7 +173,9 @@ describe("FacilityForm", () => {
         }),
       ),
       http.post("*/v1/api/okw/create", ({ request }) => {
-        organisations.push(new URL(request.url).searchParams.get("on_behalf_of"));
+        organisations.push(
+          new URL(request.url).searchParams.get("on_behalf_of"),
+        );
         if (organisations.length === 1) {
           return HttpResponse.json(
             {

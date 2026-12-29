@@ -102,11 +102,39 @@ describe("GenerateView — LLM generation without an account (#561)", () => {
     expect(alert).toHaveTextContent(/needs an account on this node/i);
     expect(alert).not.toHaveTextContent("Authorization");
     expect(
-      await within(alert).findByRole("button", { name: "Register" }),
+      await within(alert).findByRole("button", { name: "Create account" }),
     ).toBeInTheDocument();
     expect(
-      within(alert).getByRole("link", { name: "Sign in" }),
-    ).toHaveAttribute("href", "/settings/session");
+      within(alert).getByRole("button", { name: "Sign in" }),
+    ).toBeInTheDocument();
+  });
+
+  it("signing in from the message happens here and keeps the address", async () => {
+    refuseLlm([]);
+    server.use(
+      http.post("*/v1/api/identity/login", () =>
+        HttpResponse.json({ name: "mitra", permissions: ["read", "write"] }),
+      ),
+    );
+    renderView();
+    await generate();
+    await userEvent.click(
+      within(await screen.findByRole("alert")).getByRole("button", {
+        name: "Sign in",
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog", { name: /^Sign in to/ });
+    expect(within(dialog).queryByLabelText("Display name")).toBeNull();
+    await userEvent.type(within(dialog).getByLabelText("Username"), "mitra");
+    await userEvent.type(within(dialog).getByLabelText("Password"), "correct");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Sign in" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByLabelText(/Repository URL/i)).toHaveValue(
+      "https://github.com/mitra42/frugal-iot-hw-sensor",
+    );
   });
 
   it("reruns the same URL without the language model from the message", async () => {
@@ -134,7 +162,7 @@ describe("GenerateView — LLM generation without an account (#561)", () => {
     await generate();
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "Register" }),
+      await screen.findByRole("button", { name: "Create account" }),
     );
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("OHM Node");
@@ -205,7 +233,9 @@ describe("GenerateView — save for an organisation", () => {
         HttpResponse.json({ events: [] }),
       ),
       http.post("*/v1/api/okh/create", ({ request }) => {
-        organisations.push(new URL(request.url).searchParams.get("on_behalf_of"));
+        organisations.push(
+          new URL(request.url).searchParams.get("on_behalf_of"),
+        );
         return HttpResponse.json(
           { success: true, message: "created", okh: { id: "okh-1" } },
           { status: 201 },

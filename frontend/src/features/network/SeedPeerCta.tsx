@@ -6,6 +6,7 @@ import {
 } from "../../api/ohm/federation";
 import { Button } from "../../components/ui/button";
 import { useAuth } from "../../context/AuthContext";
+import { AccountPrompt } from "../auth/AccountPrompt";
 
 /**
  * Optional Network CTA: follow configured seed peer + OKW sync.
@@ -40,11 +41,10 @@ export function SeedPeerCta() {
         you can edit on this node. Edits stay local — peers keep their own
         copies.
       </p>
-      {!hasWrite && (
-        <p className="mt-2 text-xs text-warning">
-          Syncing requires a write-capable API key.
-        </p>
-      )}
+      <AccountPrompt
+        action="sync from a peer"
+        className="mt-2 text-xs text-warning"
+      />
       {seed.isError && (
         <p className="mt-2 text-xs text-destructive" role="alert">
           {seed.error instanceof Error

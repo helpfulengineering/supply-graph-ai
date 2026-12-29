@@ -16,7 +16,6 @@ import {
 } from "../../components/ui/states";
 import { Button } from "../../components/ui/button";
 import { Pagination } from "../../components/ui/Pagination";
-import { useAuth } from "../../context/AuthContext";
 import type { CatalogGroupBy, CatalogSort, CatalogView } from "./catalogBrowse";
 import type { OkhManifest } from "../../types/okh";
 import { CARD_TITLE } from "../../components/ui/typography";
@@ -149,7 +148,6 @@ export function OkhListView() {
   );
 
   const hasItems = pageGroups.some((g) => g.items.length > 0);
-  const { hasWrite } = useAuth();
   const router = useRouter();
 
   return (
@@ -193,18 +191,7 @@ export function OkhListView() {
           >
             Generate from URL
           </Button>
-          <Button
-            title={
-              hasWrite
-                ? undefined
-                : "Connect a write-capable API key first (opens Session)"
-            }
-            onClick={() =>
-              router.push(hasWrite ? "/okh/new" : "/settings/session")
-            }
-          >
-            New design
-          </Button>
+          <Button onClick={() => router.push("/okh/new")}>New design</Button>
         </div>
       </div>
 

@@ -6,6 +6,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { server } from "../../test/msw/server";
 import { AuthProvider } from "../../context/AuthContext";
 import { ToastProvider } from "../../components/ui/Toast";
+import { setMockNavigation } from "../../test/nextNavigation";
 import { AccountView } from "./AccountView";
 import { setToken } from "./tokenStorage";
 
@@ -51,14 +52,14 @@ beforeEach(() => {
 
 describe("AccountView", () => {
   it("points an anonymous visitor at registration", async () => {
+    setMockNavigation({ pathname: "/account" });
     renderView();
     expect(
       await screen.findByText("You are not signed in"),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Register" })).toHaveAttribute(
-      "href",
-      "/register",
-    );
+    expect(
+      screen.getByRole("link", { name: "Create account" }),
+    ).toHaveAttribute("href", "/register?next=%2Faccount");
   });
 
   it("lists every design you created, shared or not, with its visibility", async () => {

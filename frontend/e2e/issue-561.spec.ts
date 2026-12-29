@@ -120,8 +120,10 @@ test("LLM generation without an account says to register, in plain words", async
   const alert = page.getByRole("alert");
   await expect(alert).toContainText(/account/i);
   await expect(alert).not.toContainText("Authorization");
-  await expect(alert.getByRole("button", { name: /register/i })).toBeVisible();
-  await expect(alert.getByRole("link", { name: /sign in/i })).toBeVisible();
+  await expect(
+    alert.getByRole("button", { name: /create account/i }),
+  ).toBeVisible();
+  await expect(alert.getByRole("button", { name: /sign in/i })).toBeVisible();
   await expect(
     alert.getByRole("button", { name: /without the language model/i }),
   ).toBeVisible();
@@ -241,7 +243,11 @@ test("signing up leaves one thing to keep: a recovery code", async ({
 
 test("a member signs in with a username and password", async ({ page }) => {
   await page.goto("/register");
-  await (await present(page.getByRole("link", { name: /^sign in$/i }))).click();
+  await (
+    await present(
+      page.locator("main").getByRole("link", { name: /^sign in$/i }),
+    )
+  ).click();
   await expect(page.getByLabel("Username")).toBeVisible();
   await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
   await expect(page.getByLabel(/api key|token/i)).toHaveCount(0);

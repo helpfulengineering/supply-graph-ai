@@ -360,7 +360,7 @@ export function MatchingRulesPanel() {
  * key (401), a refusal (403) and a server error (500) each left the button
  * simply no longer spinning. The server's own message is the useful part, so it
  * is shown as given; a 401/403 is also reported to the auth context, which is
- * what puts "connect an API key" in front of the operator.
+ * what puts "sign in" in front of the operator.
  */
 function MutationError({ label, error }: { label: string; error: unknown }) {
   const message = error instanceof Error ? error.message : "unexpected error";

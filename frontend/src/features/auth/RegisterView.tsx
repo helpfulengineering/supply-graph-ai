@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import { PageHero } from "../../components/layout/PageHero";
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
@@ -15,11 +14,10 @@ import { SECTION_TITLE } from "../../components/ui/typography";
 import { useAuth } from "../../context/AuthContext";
 import { RecoveryKeep } from "./RecoveryKeep";
 import {
-  fetchSecurityPolicy,
   registerPerson,
-  registrationIsOpen,
   type RegistrationResponse,
 } from "../../api/ohm/identity";
+import { signupRefusal, useEntrance, useSecurityPolicy } from "./entrance";
 import { serverReason } from "./serverReason";
 
 /**
@@ -43,12 +41,8 @@ export function RegisterView() {
   );
   const inviteToken = useSearchParams().get("invite") ?? "";
 
-  const policy = useQuery({
-    queryKey: ["identity", "security-policy"],
-    queryFn: fetchSecurityPolicy,
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
+  const { signIn } = useEntrance();
+  const policy = useSecurityPolicy();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -82,36 +76,20 @@ export function RegisterView() {
 
   // A node that does not accept registrations shows no registration form —
   // not a form that fails on submit.
-  const registration = policy.data?.registration;
-  const carriedInvite = registration === "invite" && inviteToken.length > 0;
-  if (policy.data && !registrationIsOpen(policy.data) && !carriedInvite) {
-    const invite = registration === "invite";
+  const invite = policy.data?.registration === "invite";
+  const refusal = signupRefusal(policy.data);
+  if (refusal && !(invite && inviteToken)) {
     return (
       <>
-        <PageHero title="Register" />
+        <PageHero title="Create an account" />
         <EmptyState
           icon={UserPlus}
-          heading={
-            invite
-              ? "An invite is required"
-              : "This node does not accept registrations"
-          }
-          body={
-            invite
-              ? "This node only accepts a registration that carries an invite."
-              : registration === "closed"
-                ? "This node is not accepting registrations. Ask an operator to create an account."
-                : `Its security posture is "${policy.data.mode}". Ask an operator to create an account, then connect the key they give you.`
-          }
+          heading={invite ? "An invite is required" : "Sign-ups are closed"}
+          body={refusal}
           action={
-            <div className="flex gap-3">
-              <Link href="/login" className="text-sm underline">
-                Sign in
-              </Link>
-              <Link href="/settings/session" className="text-sm underline">
-                Connect a key
-              </Link>
-            </div>
+            <Link href={signIn} className="text-sm underline">
+              Sign in
+            </Link>
           }
         />
       </>
@@ -120,7 +98,7 @@ export function RegisterView() {
 
   return (
     <>
-      <PageHero title="Register" />
+      <PageHero title="Create an account" />
 
       {registered ? (
         <div className="space-y-4">
@@ -213,12 +191,12 @@ export function RegisterView() {
               }
               className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-primary disabled:opacity-50"
             >
-              {submitting ? "Registering…" : "Register"}
+              {submitting ? "Creating account…" : "Create account"}
             </button>
           </form>
           <p className="mt-4 text-sm text-muted-foreground">
-            Already registered?{" "}
-            <Link href="/login" className="underline">
+            Already have an account?{" "}
+            <Link href={signIn} className="underline">
               Sign in
             </Link>
           </p>

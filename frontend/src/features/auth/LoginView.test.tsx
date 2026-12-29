@@ -2,10 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "../../test/msw/server";
 import { AuthProvider } from "../../context/AuthContext";
 import { ToastProvider } from "../../components/ui/Toast";
+import { mockRouter, setMockNavigation } from "../../test/nextNavigation";
 import { LoginView } from "./LoginView";
 import { getToken } from "./tokenStorage";
 
@@ -48,7 +49,7 @@ beforeEach(() => {
 });
 
 describe("LoginView failures", () => {
-  // The login route is unauthenticated, so "this action needs an API key" (the
+  // The login route is unauthenticated, so "you need an account for this" (the
   // generic 401 copy) is wrong here and sent an operator looking for a key
   // problem that did not exist (#669).
   it("says the username or password is wrong, not that an API key is missing", async () => {
@@ -58,7 +59,9 @@ describe("LoginView failures", () => {
     expect(
       (await screen.findAllByText("Username or password is incorrect.")).length,
     ).toBeGreaterThan(0);
-    expect(screen.queryByText(/needs an API key/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/You need an account for this/i),
+    ).not.toBeInTheDocument();
     expect(getToken()).toBeNull();
   });
 
@@ -92,5 +95,45 @@ describe("LoginView failures", () => {
     expect(
       screen.queryByText(/does not carry permission/i),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("LoginView — where it leads", () => {
+  function loginWorks() {
+    server.use(
+      http.post("*/v1/api/identity/login", () =>
+        HttpResponse.json({ name: "operator", permissions: ["read", "write"] }),
+      ),
+    );
+  }
+
+  it("returns to the page that asked for an account", async () => {
+    setMockNavigation({
+      pathname: "/login",
+      search: "next=%2Ffacilities%2Fnew",
+    });
+    loginWorks();
+    await submit();
+    await vi.waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith("/facilities/new"),
+    );
+  });
+
+  it("stays here when the link points at another site", async () => {
+    setMockNavigation({
+      pathname: "/login",
+      search: "next=%2F%2Fevil.example",
+    });
+    loginWorks();
+    await submit();
+    expect(await screen.findByText("You are signed in")).toBeVisible();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("points someone holding a key to where keys go", async () => {
+    renderView();
+    expect(
+      screen.getByRole("link", { name: "Use an admin or script key" }),
+    ).toHaveAttribute("href", "/settings/session");
   });
 });

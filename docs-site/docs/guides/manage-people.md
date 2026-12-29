@@ -39,6 +39,14 @@ ohm identity registration --set invite
 | `invite` | Signup only with a valid invite link. |
 | `closed` | Every signup is refused, including one that carries an invite. |
 
+To admit particular people, use `invite`. `closed` means nobody new, and an
+invite does not get around it. An account made under **Settings** has no
+username or password, so nobody can sign in with it; it holds keys for scripts.
+
+People who find sign-ups closed, or need an invite, are told to contact the name
+in `OHM_NODE_OPERATOR`. Set it to something they can act on, such as
+`Mitra (mitra@example.org)`. Unset, it says only `the operator of this node`.
+
 ### Mint an invite
 
 When the setting is `invite`, mint a link from **People → Invites**, or:

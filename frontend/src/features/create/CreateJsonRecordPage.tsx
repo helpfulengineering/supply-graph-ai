@@ -6,7 +6,7 @@ import Link from "next/link";
 import { PageHero } from "../../components/layout/PageHero";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
-import { ApiError } from "../../api/ohm/client";
+import { AccountPrompt } from "../auth/AccountPrompt";
 import { Button } from "../../components/ui/button";
 import { AffiliationPicker } from "./AffiliationPicker";
 import { Badge } from "../../components/ui/Badge";
@@ -86,13 +86,6 @@ export function CreateJsonRecordPage({
   }
 
   async function publish(organisation: string | undefined) {
-    if (!hasWrite) {
-      setError(
-        "Creating requires a write-capable API key. Connect one in Settings.",
-      );
-      reportAuthFailure(new ApiError(401, "Authentication required"));
-      return;
-    }
     const content = parseContent();
     if (!content) return;
     setBusy("create");
@@ -148,12 +141,7 @@ export function CreateJsonRecordPage({
         description="Paste or upload JSON, optionally validate, then create. Visibility defaults to private on the server."
       />
 
-      {!hasWrite && (
-        <p className={`${FIELD} border-warning/30 bg-warning/10 text-warning`}>
-          You need a write-capable API key to create. Browse still works;
-          connect a key in Settings if you are an admin.
-        </p>
-      )}
+      <AccountPrompt action="save this record" />
 
       <form onSubmit={onCreate} className="space-y-4">
         <label className={LABEL}>
@@ -233,7 +221,10 @@ export function CreateJsonRecordPage({
           >
             {busy === "validate" ? "Validating…" : "Validate"}
           </Button>
-          <Button type="submit" disabled={busy !== null || !jsonText.trim()}>
+          <Button
+            type="submit"
+            disabled={!hasWrite || busy !== null || !jsonText.trim()}
+          >
             {busy === "create" ? "Creating…" : "Create"}
           </Button>
         </div>

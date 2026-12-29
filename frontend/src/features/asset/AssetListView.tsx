@@ -8,7 +8,6 @@ import { SectionHeading } from "@/components/ui/SectionHeading";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { FIELD_SM } from "@/components/ui/field";
 import { CAPTION } from "@/components/ui/typography";
-import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
 import { AssetListRow } from "./AssetListRow";
 import { ASSET_CRUMB } from "./crumbs";
@@ -61,7 +60,6 @@ function SelectControl<T extends string>({
 export function AssetListView() {
   const { state, setState, query } = useAssetList();
   const designTitles = useDesignTitles();
-  const { hasWrite } = useAuth();
   // The moment the data was current, not the moment of render: every "3 days
   // ago" on the page is then relative to the same fetch, and re-rendering for
   // an unrelated reason cannot make two rows disagree.
@@ -104,25 +102,12 @@ export function AssetListView() {
             >
               Find a part
             </Link>
-            {hasWrite ? (
-              <Link
-                href="/assets/new"
-                className={cn(buttonVariants({ size: "sm" }), "no-underline")}
-              >
-                Register asset
-              </Link>
-            ) : (
-              <Link
-                href="/settings/session"
-                title="Registering a unit needs write access"
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "sm" }),
-                  "no-underline",
-                )}
-              >
-                Sign in to register
-              </Link>
-            )}
+            <Link
+              href="/assets/new"
+              className={cn(buttonVariants({ size: "sm" }), "no-underline")}
+            >
+              Register asset
+            </Link>
           </>
         }
       />
@@ -223,14 +208,12 @@ export function AssetListView() {
             title="No assets registered"
             description="Register a unit to start tracking its condition, and to make its parts findable when another unit needs them."
             action={
-              hasWrite ? (
-                <Link
-                  href="/assets/new"
-                  className={cn(buttonVariants({ size: "sm" }), "no-underline")}
-                >
-                  Register asset
-                </Link>
-              ) : undefined
+              <Link
+                href="/assets/new"
+                className={cn(buttonVariants({ size: "sm" }), "no-underline")}
+              >
+                Register asset
+              </Link>
             }
           />
         )

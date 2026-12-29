@@ -19,6 +19,7 @@ import { fetchOkhTemplate } from "../../api/ohm/okh";
 import { PageHero } from "../../components/layout/PageHero";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
+import { AccountPrompt } from "../auth/AccountPrompt";
 import { ApiError } from "../../api/ohm/client";
 import { createOkh } from "../../api/ohm/okh";
 import { AffiliationPicker } from "../create/AffiliationPicker";
@@ -26,11 +27,7 @@ import { Button } from "../../components/ui/button";
 import { TieredEditor } from "../generate/TieredEditor";
 import { missingRequired } from "../generate/manifestTiers";
 import { downloadManifest } from "../generate/serialize";
-import {
-  PANEL,
-  PANEL_DANGER,
-  PANEL_WARNING,
-} from "../../components/ui/surface";
+import { PANEL, PANEL_DANGER } from "../../components/ui/surface";
 import { cn } from "@/lib/utils";
 
 type Manifest = Record<string, unknown>;
@@ -115,19 +112,9 @@ export function GuidedOkhCreate() {
         description="Describe the design field by field. Only the required fields are needed to save — everything else can be filled in later, and a thin record that exists is more useful than a perfect one that doesn't."
       />
 
-      {!hasWrite && (
-        <p className={cn(PANEL_WARNING, "text-sm text-warning-ink")}>
-          You need a write-capable API key to save a design.{" "}
-          <button
-            type="button"
-            onClick={() => router.push("/settings/session")}
-            className="underline"
-          >
-            Connect one
-          </button>
-          . You can still fill this in and download it.
-        </p>
-      )}
+      <AccountPrompt action="save a design">
+        You can still fill this in and download it.
+      </AccountPrompt>
 
       <div className={PANEL}>
         <TieredEditor manifest={manifest} onChange={setManifest} />
