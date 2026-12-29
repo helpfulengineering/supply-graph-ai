@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 /** Said on the toast rather than only in the panel, which the copy may scroll away from. */
 const TOKEN_HINT = "Store it now — this instance will not show it again.";
 const TOKEN_HINT_FAILED =
-  "The token is still on screen. Select it and copy it by hand before leaving this page.";
+  "It is still on screen. Select it and copy it by hand before leaving this page.";
 
 /**
  * The one-time display of a credential.
@@ -63,7 +63,7 @@ export function TokenOnce({
           className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-accent"
           onClick={() =>
             navigator.clipboard.writeText(token).then(
-              () => showSuccess("Token copied", { description: TOKEN_HINT }),
+              () => showSuccess("Copied", { description: TOKEN_HINT }),
               (err: unknown) =>
                 showError(err, { description: TOKEN_HINT_FAILED }),
             )

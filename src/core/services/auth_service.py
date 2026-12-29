@@ -1100,8 +1100,8 @@ class AuthenticationService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=(
-                    "Self-service recovery is disabled in "
-                    f"{policy.mode.value} mode; ask an operator to reissue a key"
+                    "Recovery codes are turned off on this node. To get back in, "
+                    f"contact {settings.OHM_NODE_OPERATOR}."
                 ),
             )
         if not self._account_storage or not self._auth_storage:

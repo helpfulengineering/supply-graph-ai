@@ -16,7 +16,7 @@ import { requireOperator } from "./world";
 test.describe("@membership part 1: who may register", () => {
   test.describe.configure({ mode: "serial" });
 
-  const FORM = "Create an identity on this node";
+  const FORM = "Choose how you will sign in";
   const CLOSED = "Sign-ups are closed";
 
   async function setRegistration(token: string, mode: "open" | "closed") {

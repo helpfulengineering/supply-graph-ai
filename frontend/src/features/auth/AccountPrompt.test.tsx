@@ -66,7 +66,7 @@ describe("AccountPrompt", () => {
     auth.value.sessionEnded = true;
     renderPrompt();
     expect(screen.getByText(/session has ended/i)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Sign in again" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Sign in again" })).toBeVisible();
     expect(
       screen.queryByRole("link", { name: "Create account" }),
     ).not.toBeInTheDocument();

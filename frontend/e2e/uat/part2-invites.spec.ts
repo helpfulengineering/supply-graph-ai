@@ -14,7 +14,7 @@ import { requireOperator, saveWorld, loadWorld, type Person } from "./world";
 test.describe("@membership part 2: invite links", () => {
   test.describe.configure({ mode: "serial" });
 
-  const FORM = "Create an identity on this node";
+  const FORM = "Choose how you will sign in";
   const INVITE_REQUIRED = "An invite is required";
   const CLOSED = "Sign-ups are closed";
 

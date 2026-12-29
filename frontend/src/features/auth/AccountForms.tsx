@@ -1,0 +1,340 @@
+"use client";
+
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type InputHTMLAttributes,
+} from "react";
+import Link from "next/link";
+import { FIELD, HINT, LABEL } from "../../components/ui/field";
+import { useAuth } from "../../context/AuthContext";
+import {
+  loginPerson,
+  redeemRecoveryCode,
+  registerPerson,
+  type RegistrationResponse,
+} from "../../api/ohm/identity";
+import {
+  PASSWORD_HINT,
+  USERNAME_HINT,
+  passwordProblem,
+  usernameProblem,
+} from "./accountRules";
+import { operatorName, useEntrance, useSecurityPolicy } from "./entrance";
+import { formRefusal, type AccountAction, type Problems } from "./formRefusal";
+
+/**
+ * The sign-up, sign-in and recovery forms.
+ *
+ * One of each, wherever it appears: the pages and the box that opens on top of
+ * a page share these, so their rules and messages cannot differ.
+ */
+
+function Field({
+  label,
+  hint,
+  problem,
+  onChange,
+  type,
+  ...input
+}: {
+  label: string;
+  hint?: string;
+  problem?: string;
+  value: string;
+  onChange: (value: string) => void;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "onChange" | "value">) {
+  const id = useId();
+  const [shown, setShown] = useState(false);
+  const secret = type === "password";
+  const described = [problem && `${id}-problem`, hint && `${id}-hint`];
+
+  return (
+    <div>
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+      {hint && (
+        <p id={`${id}-hint`} className={HINT}>
+          {hint}
+        </p>
+      )}
+      {problem && (
+        <p id={`${id}-problem`} className="mt-1 text-sm text-destructive">
+          {problem}
+        </p>
+      )}
+      <div className="mt-1 flex gap-2">
+        <input
+          {...input}
+          id={id}
+          type={secret && shown ? "text" : type}
+          onChange={(e) => onChange(e.target.value)}
+          aria-required
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={described.filter(Boolean).join(" ") || undefined}
+          autoCapitalize="none"
+          spellCheck={false}
+          className={`${FIELD} min-w-0`}
+        />
+        {secret && (
+          <button
+            type="button"
+            aria-controls={id}
+            onClick={() => setShown(!shown)}
+            className="shrink-0 rounded-md border border-input px-3 text-sm hover:bg-muted"
+          >
+            {shown ? "Hide " : "Show "}
+            <span className="sr-only">password</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Checks the fields, sends the form, and puts what went wrong where it belongs.
+ *
+ * Nothing typed is cleared on a refusal. Focus moves to the first field with a
+ * problem, which is how a screen reader hears it; a problem with the whole form
+ * is an alert above the button.
+ */
+function useAccountForm<T>(
+  action: AccountAction,
+  check: () => Problems,
+  send: () => Promise<T>,
+  onDone: (result: T) => void,
+) {
+  const { noteSession } = useAuth();
+  const policy = useSecurityPolicy().data;
+  const ref = useRef<HTMLFormElement>(null);
+  const [problems, setProblems] = useState<Problems>({});
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
+  }, [problems]);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    const found = check();
+    setProblems(found);
+    if (Object.values(found).some(Boolean)) return;
+    setSubmitting(true);
+    try {
+      const result = await send();
+      await noteSession();
+      onDone(result);
+    } catch (err) {
+      setProblems(formRefusal(action, err, operatorName(policy)));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return {
+    form: { ref, onSubmit, noValidate: true, className: "mt-4 space-y-4" },
+    problems,
+    submitting,
+  };
+}
+
+function Submit({
+  problem,
+  submitting,
+  busy,
+  children,
+}: {
+  problem?: string;
+  submitting: boolean;
+  busy: string;
+  children: string;
+}) {
+  return (
+    <>
+      {problem && (
+        <p role="alert" className="text-sm text-destructive">
+          {problem}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={submitting}
+        className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-primary disabled:opacity-50"
+      >
+        {submitting ? busy : children}
+      </button>
+    </>
+  );
+}
+
+export function SignUpForm({
+  invite,
+  onDone,
+}: {
+  invite?: string;
+  onDone: (account: RegistrationResponse) => void;
+}) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const { form, problems, submitting } = useAccountForm(
+    "signUp",
+    () => ({
+      username: usernameProblem(username),
+      password: passwordProblem(password),
+      displayName: displayName.trim() ? undefined : "Enter a display name.",
+    }),
+    () =>
+      registerPerson({
+        username: username.trim(),
+        password,
+        display_name: displayName.trim(),
+        ...(invite ? { invite } : {}),
+      }),
+    onDone,
+  );
+
+  return (
+    <form {...form}>
+      <Field
+        label="Username"
+        hint={USERNAME_HINT}
+        problem={problems.username}
+        value={username}
+        onChange={setUsername}
+        autoComplete="username"
+      />
+      <Field
+        label="Password"
+        type="password"
+        hint={PASSWORD_HINT}
+        problem={problems.password}
+        value={password}
+        onChange={setPassword}
+        autoComplete="new-password"
+      />
+      <Field
+        label="Display name"
+        hint="The name other people see on what you share. It does not have to be your real name."
+        problem={problems.displayName}
+        value={displayName}
+        onChange={setDisplayName}
+        maxLength={200}
+        autoComplete="name"
+      />
+      <Submit
+        problem={problems.form}
+        submitting={submitting}
+        busy="Creating account…"
+      >
+        Create account
+      </Submit>
+    </form>
+  );
+}
+
+export function SignInForm({
+  onDone,
+  recoverInNewTab = false,
+}: {
+  onDone: () => void;
+  /** Set where leaving would lose what is on the page behind. */
+  recoverInNewTab?: boolean;
+}) {
+  const { recover } = useEntrance();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const { form, problems, submitting } = useAccountForm(
+    "signIn",
+    () => ({
+      username: username.trim() ? undefined : "Enter your username.",
+      password: password ? undefined : "Enter your password.",
+    }),
+    () => loginPerson(username.trim(), password),
+    onDone,
+  );
+
+  return (
+    <form {...form}>
+      <Field
+        label="Username"
+        problem={problems.username}
+        value={username}
+        onChange={setUsername}
+        autoComplete="username"
+      />
+      <Field
+        label="Password"
+        type="password"
+        problem={problems.password}
+        value={password}
+        onChange={setPassword}
+        autoComplete="current-password"
+      />
+      <Submit
+        problem={problems.form}
+        submitting={submitting}
+        busy="Signing in…"
+      >
+        Sign in
+      </Submit>
+      <p className="text-sm">
+        <Link
+          href={recover}
+          target={recoverInNewTab ? "_blank" : undefined}
+          className="underline"
+        >
+          Forgot your password?
+        </Link>
+      </p>
+    </form>
+  );
+}
+
+export function RecoverForm({
+  onDone,
+}: {
+  onDone: (account: RegistrationResponse) => void;
+}) {
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const { form, problems, submitting } = useAccountForm(
+    "recover",
+    () => ({
+      code: code.trim() ? undefined : "Enter your recovery code.",
+      password: passwordProblem(password),
+    }),
+    () => redeemRecoveryCode(code.trim(), password),
+    onDone,
+  );
+
+  return (
+    <form {...form}>
+      <Field
+        label="Recovery code"
+        hint="You were shown this when you created your account. If you downloaded it, look for a file named ohm-recovery-code.txt."
+        problem={problems.code}
+        value={code}
+        onChange={setCode}
+        autoComplete="off"
+      />
+      <Field
+        label="New password"
+        type="password"
+        hint={PASSWORD_HINT}
+        problem={problems.password}
+        value={password}
+        onChange={setPassword}
+        autoComplete="new-password"
+      />
+      <Submit problem={problems.form} submitting={submitting} busy="Checking…">
+        Set new password
+      </Submit>
+    </form>
+  );
+}

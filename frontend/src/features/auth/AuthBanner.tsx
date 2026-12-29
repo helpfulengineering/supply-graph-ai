@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useAuth } from "../../context/AuthContext";
 import { signupRefusal, useEntrance, useSecurityPolicy } from "./entrance";
+import { SignInAgain } from "./SignInAgain";
 
 /**
  * Banner for 401/403 failures.
@@ -12,7 +13,7 @@ import { signupRefusal, useEntrance, useSecurityPolicy } from "./entrance";
  * the message alone. On the sign-in and sign-up pages the form is the answer.
  */
 export function AuthBanner() {
-  const { authFailure, clearAuthFailure, signedIn } = useAuth();
+  const { authFailure, clearAuthFailure, signedIn, sessionEnded } = useAuth();
   const { atEntrance, signIn, signUp } = useEntrance();
   const offer = Boolean(authFailure) && !signedIn && !atEntrance;
   const policy = useSecurityPolicy(offer);
@@ -26,8 +27,8 @@ export function AuthBanner() {
     >
       <div className="mx-auto flex max-w-7xl items-start justify-between gap-4">
         <p>
-          {authFailure}{" "}
-          {offer && (
+          {authFailure} {offer && sessionEnded && <SignInAgain />}
+          {offer && !sessionEnded && (
             <>
               <Link href={signIn} className="font-medium underline">
                 Sign in

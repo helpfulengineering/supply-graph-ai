@@ -547,7 +547,9 @@ async def test_an_index_pointer_alone_cannot_take_over_an_account(service):
 
 
 @pytest.mark.asyncio
-async def test_shielded_mode_refuses_recovery_and_names_the_mode(service, monkeypatch):
+async def test_shielded_mode_refuses_recovery_and_names_who_to_ask(
+    service, monkeypatch
+):
     registered = await service.register("Ada")
     monkeypatch.setattr(
         "src.core.services.auth_service.get_security_policy",
@@ -557,7 +559,9 @@ async def test_shielded_mode_refuses_recovery_and_names_the_mode(service, monkey
     with pytest.raises(HTTPException) as exc:
         await service.redeem_recovery_code(registered.recovery_code)
     assert exc.value.status_code == 403
-    assert "shielded" in str(exc.value.detail)
+    assert exc.value.detail == (
+        "Recovery codes are turned off on this node. To get back in, contact Mitra."
+    )
 
 
 @pytest.mark.asyncio

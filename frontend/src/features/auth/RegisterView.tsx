@@ -1,24 +1,29 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { PageHero } from "../../components/layout/PageHero";
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
 import { EmptyState } from "../../components/ui/EmptyState";
-import { useToast } from "../../components/ui/Toast";
-import { FIELD, LABEL } from "../../components/ui/field";
 import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
 import { useAuth } from "../../context/AuthContext";
-import { RecoveryKeep } from "./RecoveryKeep";
+import { SignUpForm } from "./AccountForms";
 import {
-  registerPerson,
-  type RegistrationResponse,
-} from "../../api/ohm/identity";
-import { signupRefusal, useEntrance, useSecurityPolicy } from "./entrance";
-import { serverReason } from "./serverReason";
+  operatorName,
+  signupRefusal,
+  useEntrance,
+  useSecurityPolicy,
+} from "./entrance";
+import { RecoveryKeep } from "./RecoveryKeep";
+
+const FIRST_STEPS = [
+  { href: "/okh/new", label: "Add a design" },
+  { href: "/facilities/new", label: "List a facility" },
+  { href: "/okh", label: "Browse designs" },
+];
 
 /**
  * Self-service registration.
@@ -30,40 +35,50 @@ import { serverReason } from "./serverReason";
  * one thing to keep.
  */
 export function RegisterView() {
-  const { noteSession, user } = useAuth();
-  const { showSuccess, showError } = useToast();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [registered, setRegistered] = useState<RegistrationResponse | null>(
-    null,
-  );
+  const { user } = useAuth();
+  const router = useRouter();
+  const { next, signIn } = useEntrance();
   const inviteToken = useSearchParams().get("invite") ?? "";
-
-  const { signIn } = useEntrance();
   const policy = useSecurityPolicy();
+  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
+  const [finished, setFinished] = useState(false);
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const name = displayName.trim();
-    if (!name || !username.trim() || !password) return;
-    setSubmitting(true);
-    try {
-      const result = await registerPerson({
-        username: username.trim(),
-        password,
-        display_name: name,
-        ...(inviteToken ? { invite: inviteToken } : {}),
-      });
-      setRegistered(result);
-      await noteSession();
-      showSuccess("Registered", { description: `Signed in as ${name}.` });
-    } catch (err) {
-      showError(err, serverReason(err));
-    } finally {
-      setSubmitting(false);
-    }
+  function proceed() {
+    // Someone who came from the home page was not on their way anywhere.
+    if (next && !/^\/([?#]|$)/.test(next)) router.push(next);
+    else setFinished(true);
+  }
+
+  if (finished) {
+    return (
+      <>
+        <PageHero title="Your account is ready" />
+        <section className={PANEL}>
+          <h2 className={SECTION_TITLE}>What would you like to do first?</h2>
+          <ul className="mt-3 space-y-2 text-sm">
+            {FIRST_STEPS.map(({ href, label }) => (
+              <li key={href}>
+                <Link href={href} className="underline">
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-sm text-muted-foreground">
+            What you add starts private. Only you can see it until you share it.
+          </p>
+        </section>
+      </>
+    );
+  }
+
+  if (recoveryCode) {
+    return (
+      <>
+        <PageHero title="Your account is ready" />
+        <RecoveryKeep code={recoveryCode} onContinue={proceed} />
+      </>
+    );
   }
 
   if (policy.isPending) {
@@ -99,109 +114,33 @@ export function RegisterView() {
   return (
     <>
       <PageHero title="Create an account" />
-
-      {registered ? (
-        <div className="space-y-4">
-          {registered.recovery_code && (
-            <RecoveryKeep
-              code={registered.recovery_code}
-              heading="Save your recovery code"
-              description="This is the way back in if you forget your password. Put it in a password manager — not in this browser."
-            />
-          )}
-
-          <section className={PANEL}>
-            <h2 className={SECTION_TITLE}>You are signed in</h2>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div>
-                <dt className="text-muted-foreground">Name</dt>
-                <dd className="text-foreground">{registered.display_name}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">DID</dt>
-                <dd className="break-all font-mono text-xs text-foreground">
-                  {registered.did}
-                </dd>
-              </div>
-            </dl>
-            <p className="mt-4 text-sm text-muted-foreground">
-              Anything you create starts private — only you can see it until you
-              share it.{" "}
-              <Link href="/account" className="underline">
-                Your records
-              </Link>
-            </p>
-          </section>
-        </div>
-      ) : (
-        <section className={PANEL}>
-          <h2 className={SECTION_TITLE}>Create an identity on this node</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Choose a username and a password. Nothing else is asked for, and no
-            email is involved. This account is on{" "}
-            <span>{policy.data?.node_name || "this node"}</span>, run by{" "}
-            <span>{policy.data?.operator_name || "its operator"}</span>.
+      <section className={PANEL}>
+        <h2 className={SECTION_TITLE}>Choose how you will sign in</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          This account works only on{" "}
+          <span>{policy.data?.node_name || "this node"}</span>, run by{" "}
+          <span>{operatorName(policy.data)}</span>. Other nodes need their own
+          account. You are not asked for an email address.
+        </p>
+        {user && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            You are already signed in as {user.name}. Creating another account
+            signs you in to that one instead.
           </p>
-          {user && (
-            <p className="mt-2 text-sm text-muted-foreground">
-              You are already signed in as {user.name}. Registering again
-              replaces this tab&apos;s session.
-            </p>
-          )}
-          <form onSubmit={onSubmit} className="mt-4 space-y-3">
-            <label className={LABEL}>
-              Username
-              <input
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-                required
-                className={`${FIELD} mt-1 w-full`}
-              />
-            </label>
-            <label className={LABEL}>
-              Password
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="new-password"
-                required
-                className={`${FIELD} mt-1 w-full`}
-              />
-            </label>
-            <label className={LABEL}>
-              Display name
-              <input
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Ada Lovelace"
-                autoComplete="name"
-                required
-                className={`${FIELD} mt-1 w-full`}
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={
-                submitting ||
-                !displayName.trim() ||
-                !username.trim() ||
-                !password
-              }
-              className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-accent hover:bg-primary disabled:opacity-50"
-            >
-              {submitting ? "Creating account…" : "Create account"}
-            </button>
-          </form>
-          <p className="mt-4 text-sm text-muted-foreground">
-            Already have an account?{" "}
-            <Link href={signIn} className="underline">
-              Sign in
-            </Link>
-          </p>
-        </section>
-      )}
+        )}
+        <SignUpForm
+          invite={inviteToken}
+          onDone={({ recovery_code }) =>
+            recovery_code ? setRecoveryCode(recovery_code) : proceed()
+          }
+        />
+        <p className="mt-4 text-sm text-muted-foreground">
+          Already have an account?{" "}
+          <Link href={signIn} className="underline">
+            Sign in
+          </Link>
+        </p>
+      </section>
     </>
   );
 }

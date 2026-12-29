@@ -21,7 +21,7 @@ test("a visitor registers and lands signed in", async ({ page }, testInfo) => {
   await page.goto("/register");
 
   await expect(
-    page.getByRole("heading", { name: "Create an identity on this node" }),
+    page.getByRole("heading", { name: "Choose how you will sign in" }),
   ).toBeVisible();
   await page.getByLabel("Username").fill("ada");
   await page.getByLabel("Password").fill("correct horse");
@@ -33,7 +33,7 @@ test("a visitor registers and lands signed in", async ({ page }, testInfo) => {
   await expect(page.getByText("ohm_recovery_once")).toBeVisible();
   await expect(page.getByText("ohm_registered_once")).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "You are signed in" }),
+    page.getByRole("heading", { name: "Your account is ready" }),
   ).toBeVisible();
   expect(
     await page.evaluate(() => localStorage.getItem("ohm_api_key")),

@@ -111,6 +111,21 @@ def test_coordinate_sends_the_subject_and_shows_expiry(monkeypatch):
     assert "2027-05-02T00:00:00Z" in result.output
 
 
+def test_recover_passes_on_why_the_node_refused(monkeypatch):
+    refusal = "Recovery codes are turned off on this node. To get back in, contact Ada."
+
+    async def fake(*args, **kwargs):
+        request = httpx.Request("POST", "http://node/v1/api/identity/recover")
+        response = httpx.Response(403, json={"detail": refusal}, request=request)
+        response.raise_for_status()
+
+    monkeypatch.setattr("src.cli.identity._request", fake)
+    result = CliRunner().invoke(
+        identity_group, ["recover", "--code", "x"], obj=CLIContext(CLIConfig())
+    )
+    assert refusal in result.output
+
+
 def test_identity_group_exposes_subcommands():
     runner = CliRunner()
     result = runner.invoke(identity_group, ["--help"])
