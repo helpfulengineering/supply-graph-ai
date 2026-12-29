@@ -6640,7 +6640,7 @@ export interface components {
         };
         /**
          * Identity
-         * @description The public record for a DID (private key lives in the node-local store).
+         * @description The public record for a DID (the private key is stored apart from it).
          */
         Identity: {
             /** Did */

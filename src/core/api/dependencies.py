@@ -297,7 +297,7 @@ def created_by_did(user: Optional[AuthenticatedUser]) -> Optional[str]:
 async def viewer_scope(user: Optional[AuthenticatedUser]) -> ViewerScope:
     """Which records ``user`` may see in a list (anonymous → shareable only)."""
     svc = await AuthenticationService.get_instance()
-    return svc.viewer_scope(user)
+    return await svc.viewer_scope(user)
 
 
 async def can_read(
@@ -447,7 +447,7 @@ async def resolve_provenance(
         affiliation=grant,
     )
     auth_service = await AuthenticationService.get_instance()
-    return auth_service.sign_provenance_if_possible(provenance)
+    return await auth_service.sign_provenance_if_possible(provenance)
 
 
 async def require_affiliation(subject: Optional[str], on_behalf_of: str):
@@ -506,4 +506,4 @@ async def attribute_existing(
         synced_at=existing.synced_at if existing else None,
     )
     auth_service = await AuthenticationService.get_instance()
-    return auth_service.sign_provenance_if_possible(provenance)
+    return await auth_service.sign_provenance_if_possible(provenance)

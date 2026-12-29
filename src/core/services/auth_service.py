@@ -97,7 +97,12 @@ from ..storage.attestation_store import AttestationStore
 from ..storage.auth_storage import AuthStorage
 from ..storage.binding_store import BindingStore, DirectoryStore
 from ..storage.grant_store import GrantStore
-from ..storage.identity_key_store import IdentityKeyStore
+from ..storage.identity_key_store import (
+    EncryptedIdentityStore,
+    IdentityKeyStore,
+    IdentityKeyUnreadable,
+    open_identity_store,
+)
 from ..storage.space_claim_store import SpaceClaimStore
 
 logger = logging.getLogger(__name__)
@@ -134,7 +139,7 @@ class AuthenticationService:
         self._has_legacy_keys: Optional[bool] = None
         self._auth_storage: Optional[AuthStorage] = None
         self._account_storage: Optional[AccountStorage] = None
-        self._identity_store: Optional[IdentityKeyStore] = None
+        self._identity_store: EncryptedIdentityStore | IdentityKeyStore | None = None
         self._grant_store: Optional[GrantStore] = None
         self._space_claim_store: Optional[SpaceClaimStore] = None
         self._attestation_store: Optional[AttestationStore] = None
@@ -165,8 +170,8 @@ class AuthenticationService:
             self._attestation_store = AttestationStore(storage_service)
             self._binding_store = BindingStore(storage_service)
             self._directory_store = DirectoryStore(storage_service)
-            self._identity_store = IdentityKeyStore(
-                Path(settings.OHM_FEDERATION_DATA_DIR)
+            self._identity_store = await open_identity_store(
+                storage_service, Path(settings.OHM_FEDERATION_DATA_DIR)
             )
             self._initialized = True
             logger.info("Authentication service initialized")
@@ -360,7 +365,7 @@ class AuthenticationService:
                                 name=key.name,
                                 permissions=key.permissions,
                                 account_id=account_id,
-                                subject_did=self._subject_did_for(account_id),
+                                subject_did=await self._subject_did_for(account_id),
                             )
                 except HTTPException:
                     raise
@@ -425,7 +430,7 @@ class AuthenticationService:
         if session_should_touch(key.last_used_at, now):
             key.last_used_at = now
             await self._auth_storage.save_key(key)
-        return self._user_for_key(key)
+        return await self._user_for_key(key)
 
     async def _is_disabled(self, account_id: UUID) -> bool:
         """The root account never is: ``disable_account`` refuses it."""
@@ -456,14 +461,14 @@ class AuthenticationService:
         key.revoked = True
         await self._auth_storage.save_key(key)
 
-    def _user_for_key(self, key: APIKey) -> AuthenticatedUser:
+    async def _user_for_key(self, key: APIKey) -> AuthenticatedUser:
         account_id = self._account_id_from_key(key)
         return AuthenticatedUser(
             key_id=key.key_id,
             name=key.name,
             permissions=key.permissions,
             account_id=account_id,
-            subject_did=self._subject_did_for(account_id),
+            subject_did=await self._subject_did_for(account_id),
         )
 
     @staticmethod
@@ -474,13 +479,13 @@ class AuthenticationService:
         except (ValueError, TypeError):
             return ROOT_ACCOUNT_ID
 
-    def _subject_did_for(self, account_id: UUID) -> Optional[str]:
+    async def _subject_did_for(self, account_id: UUID) -> Optional[str]:
         """The primary DID bound to ``account_id``, if this node holds one."""
         if self._identity_store:
-            return self._identity_store.find_primary_did(str(account_id))
+            return await self._identity_store.find_primary_did(str(account_id))
         return None
 
-    def viewer_scope(self, user: Optional[AuthenticatedUser]) -> ViewerScope:
+    async def viewer_scope(self, user: Optional[AuthenticatedUser]) -> ViewerScope:
         """Resolve which records ``user`` may see in a list.
 
         Walks the rotation chain: a rotated identity carries every DID it
@@ -505,7 +510,7 @@ class AuthenticationService:
         if user.subject_did:
             dids.add(user.subject_did)
             identity = (
-                self._identity_store.load_identity(user.subject_did)
+                await self._identity_store.load_identity(user.subject_did)
                 if self._identity_store
                 else None
             )
@@ -913,6 +918,7 @@ class AuthenticationService:
         Refused unless registration is open.
         """
         await refuse_uninvited(get_security_policy(), self._settings_manager())
+        self._identity_store.require_writable()
         account = await self.create_account(AccountCreate(display_name=display_name))
         identity = await self.create_identity(
             account.id,
@@ -981,6 +987,7 @@ class AuthenticationService:
             )
         if not self._account_storage:
             raise RuntimeError("Storage not available for account creation")
+        self._identity_store.require_writable()
         account = await self.create_account(AccountCreate(display_name=display_name))
         account.password_hash = hash_password(password)
         try:
@@ -1053,8 +1060,12 @@ class AuthenticationService:
                 detail=LOGIN_FAILURE,
             )
         clear_login_attempts(name)
+        try:
+            await self._ensure_identity(account)
+        except Exception as exc:  # noqa: BLE001 (they can still sign in and read)
+            logger.error("Could not give account %s an identity: %s", account.id, exc)
         token, csrf, session = await self._issue_session(account)
-        return self._user_for_key(session), token, csrf
+        return await self._user_for_key(session), token, csrf
 
     async def _issue_session(self, account: Account) -> tuple[str, str, APIKey]:
         """Mint a session. Returns the raw token, the raw CSRF token, the key."""
@@ -1144,17 +1155,25 @@ class AuthenticationService:
                 existing.revoked = True
                 await self._auth_storage.save_key(existing)
 
-    def _did_for_recovery(self, account: Account) -> str:
-        did = self._subject_did_for(account.id)
-        if not did:
-            # Recovery that cannot restore the identity binding is not recovery:
-            # the DID is what record ownership keys on, so returning a blank one
-            # would hand back a credential that owns nothing the account made.
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="This node no longer holds the identity for that account",
-            )
-        return did
+    async def _ensure_identity(self, account: Account) -> str:
+        """The DID ``account`` acts as, making a new one if this node lost it.
+
+        Only for someone who has just proved the account is theirs. A key that
+        is held but cannot be decrypted still has its DID, so it is never
+        replaced here.
+        """
+        did = await self._subject_did_for(account.id)
+        if did:
+            return did
+        identity = await self.create_identity(
+            account.id, IdentityKind.PERSON, account.display_name, operator_opened=True
+        )
+        logger.warning(
+            "Account %s had no identity on this node, so it was given a new one. "
+            "Roles it held under the old one must be granted again",
+            account.id,
+        )
+        return identity.did
 
     async def redeem_recovery_code(self, code: str) -> RegistrationResponse:
         """Trade a recovery code for a working key on the same account and DID.
@@ -1165,6 +1184,8 @@ class AuthenticationService:
         password instead and uses :meth:`recover_password`.
         """
         account = await self._account_for_recovery_code(code)
+        # Before anything is spent: a failure here must leave the code usable.
+        did = await self._ensure_identity(account)
         await self._revoke_account_keys(account)
         key = await self.create_api_key(
             APIKeyCreate(
@@ -1181,7 +1202,7 @@ class AuthenticationService:
         return RegistrationResponse(
             account_id=account.id,
             display_name=account.display_name,
-            did=self._did_for_recovery(account),
+            did=did,
             key=key,
             recovery_code=replacement,
         )
@@ -1205,6 +1226,8 @@ class AuthenticationService:
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=problem,
             )
+        # Before anything is spent: a failure here must leave the code usable.
+        did = await self._ensure_identity(account)
         await self._revoke_account_keys(account)
         account.password_hash = hash_password(password)
         await self._account_storage.save_account(account)
@@ -1214,22 +1237,46 @@ class AuthenticationService:
         body = RegistrationResponse(
             account_id=account.id,
             display_name=account.display_name,
-            did=self._did_for_recovery(account),
+            did=did,
             key=None,
             recovery_code=replacement,
         )
         return body, token, csrf
 
-    async def warn_of_lost_identities(self) -> int:
-        """Log an error when members have no identity here. Returns how many.
+    async def adopt_disk_identities(self) -> None:
+        """Copy identities an older version kept on this server's disk."""
+        if isinstance(self._identity_store, EncryptedIdentityStore):
+            folder = Path(settings.OHM_FEDERATION_DATA_DIR)
+            adopted = await self._identity_store.adopt(IdentityKeyStore(folder))
+            if adopted:
+                logger.info(
+                    "Copied %d identity key(s) into storage, encrypted. The "
+                    "originals are still in %s/identities",
+                    adopted,
+                    folder,
+                )
+        elif self._identity_store:
+            logger.warning(
+                "Members' identity keys are kept unencrypted in %s, and are lost "
+                "if this server is replaced without it. Set OHM_ENCRYPTION_SALT "
+                "and OHM_ENCRYPTION_PASSWORD to keep them encrypted in storage",
+                settings.OHM_FEDERATION_DATA_DIR,
+            )
 
-        Their signing keys are kept on this server and never in storage, so a
-        server replaced without its data directory still signs people in, and
-        they have silently lost what they published as.
-        """
+    async def warn_of_lost_identities(self) -> int:
+        """Log an error for each kind of trouble. Returns how many have none."""
         if not self._account_storage or not self._identity_store:
             return 0
-        held = {i.account_id for i in self._identity_store.list_identities()}
+        if isinstance(self._identity_store, EncryptedIdentityStore):
+            unreadable = await self._identity_store.count_unreadable()
+            if unreadable:
+                logger.error(
+                    "%d identity key(s) cannot be decrypted, so their owners cannot "
+                    "sign new work. Put back the OHM_ENCRYPTION_* values they were "
+                    "saved under",
+                    unreadable,
+                )
+        held = {i.account_id for i in await self._identity_store.list_identities()}
         lost = [
             account
             for account in await self.list_accounts()
@@ -1238,10 +1285,9 @@ class AuthenticationService:
         ]
         if lost:
             logger.error(
-                "%d member(s) have no identity on this server. Restore %s from a "
-                "backup, and keep it on lasting storage.",
+                "%d member(s) have no identity on this node. Each is given a new "
+                "one the next time they sign in or recover their account",
                 len(lost),
-                settings.OHM_FEDERATION_DATA_DIR,
             )
         return len(lost)
 
@@ -1302,7 +1348,7 @@ class AuthenticationService:
             admins.add(ROOT_ACCOUNT_ID)
         now = datetime.utcnow()
         for key in await self._auth_storage.list_keys() if self._auth_storage else []:
-            user = self._user_for_key(key)
+            user = await self._user_for_key(key)
             if (
                 user.account_id not in admins
                 and not key.revoked
@@ -1364,7 +1410,7 @@ class AuthenticationService:
             )
         return self._node_signing
 
-    def sign_provenance_if_possible(
+    async def sign_provenance_if_possible(
         self, provenance: RecordProvenance
     ) -> RecordProvenance:
         """Sign a provenance claim with the publisher's key, then an author's.
@@ -1380,7 +1426,11 @@ class AuthenticationService:
                 (c.subject_did for c in provenance.authored_by if c.subject_did), None
             )
         if signer:
-            key = self._signing_key_for(signer)
+            try:
+                key = await self._signing_key_for(signer)
+            except IdentityKeyUnreadable as exc:
+                logger.error("Saved without a signature: %s", exc)
+                key = None
             if key:
                 sign_provenance(provenance, key.private_key, signer)
         return provenance
@@ -1395,13 +1445,13 @@ class AuthenticationService:
         node = self._node_signing_identity()
         return Scope(kind="node", target=node.did) if node else None
 
-    def _signing_key_for(self, did: str) -> Optional[NodeIdentity]:
+    async def _signing_key_for(self, did: str) -> Optional[NodeIdentity]:
         """Return a held signing key for ``did`` (node identity or local identity)."""
         node = self._node_signing_identity()
         if node and node.did == did:
             return node
         if self._identity_store:
-            return self._identity_store.load_signing_key(did)
+            return await self._identity_store.load_signing_key(did)
         return None
 
     async def create_identity(
@@ -1436,25 +1486,25 @@ class AuthenticationService:
             account_id=str(account_id),
             custodial=True,
         )
-        self._identity_store.save(signing_key, identity)
+        await self._identity_store.save(signing_key, identity)
         if allows_full_metadata_logging():
             logger.info(f"Minted identity {identity.did} for account {account_id}")
         else:
             logger.debug("Minted custodial identity")
         return identity
 
-    def get_identity(self, did: str) -> Optional[Identity]:
+    async def get_identity(self, did: str) -> Optional[Identity]:
         """Return the public identity record for ``did``, if held locally."""
         if not self._identity_store:
             return None
-        return self._identity_store.load_identity(did)
+        return await self._identity_store.load_identity(did)
 
     async def rotate_identity(self, did: str) -> Identity:
         """Rotate ``did`` to a fresh keypair, linking old -> new (signed by old)."""
         if not self._identity_store:
             raise RuntimeError("Identity store not available")
-        old_key = self._identity_store.load_signing_key(did)
-        old_identity = self._identity_store.load_identity(did)
+        old_key = await self._identity_store.load_signing_key(did)
+        old_identity = await self._identity_store.load_identity(did)
         if not old_key or not old_identity:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Identity not found"
@@ -1478,7 +1528,7 @@ class AuthenticationService:
             custodial=old_identity.custodial,
             links_in=[*old_identity.links_in, link],
         )
-        self._identity_store.save(new_key, new_identity)
+        await self._identity_store.save(new_key, new_identity)
         logger.info(f"Rotated identity {did} -> {new_key.did}")
         return new_identity
 
@@ -1503,7 +1553,7 @@ class AuthenticationService:
         """
         if not self._grant_store:
             raise RuntimeError("Grant store not available")
-        signing_key = self._signing_key_for(issuer_did)
+        signing_key = await self._signing_key_for(issuer_did)
         if not signing_key:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -1661,13 +1711,13 @@ class AuthenticationService:
         if not self._space_claim_store or not self._identity_store:
             raise RuntimeError("Space claim store not available")
 
-        space = self._identity_store.load_identity(space_did)
+        space = await self._identity_store.load_identity(space_did)
         if not space or space.kind is not IdentityKind.SPACE:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="space_did must refer to a locally held SPACE identity",
             )
-        admin = self._identity_store.load_identity(admin_did)
+        admin = await self._identity_store.load_identity(admin_did)
         if not admin or admin.kind is not IdentityKind.PERSON:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -1681,7 +1731,7 @@ class AuthenticationService:
                 detail=f"Space already claimed by {existing.admin_did}",
             )
 
-        space_key = self._identity_store.load_signing_key(space_did)
+        space_key = await self._identity_store.load_signing_key(space_did)
         if not space_key:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -1799,7 +1849,7 @@ class AuthenticationService:
                 members.append(
                     {
                         "subject_did": grant.subject_did,
-                        "display_name": self._display_name(grant.subject_did),
+                        "display_name": await self._display_name(grant.subject_did),
                         "grant_id": grant.grant_id,
                         "expires_at": grant.expires_at,
                     }
@@ -1807,7 +1857,7 @@ class AuthenticationService:
             rows.append(
                 {
                     "space_did": claim.space_did,
-                    "display_name": self._display_name(claim.space_did),
+                    "display_name": await self._display_name(claim.space_did),
                     "members": members,
                 }
             )
@@ -1818,14 +1868,14 @@ class AuthenticationService:
         return [
             {
                 "space_did": grant.scope.target,
-                "display_name": self._display_name(grant.scope.target),
+                "display_name": await self._display_name(grant.scope.target),
                 "expires_at": grant.expires_at,
             }
             for grant in await self._current_publish_grants(subject_did)
         ]
 
-    def _display_name(self, did: str) -> str:
-        identity = self.get_identity(did)
+    async def _display_name(self, did: str) -> str:
+        identity = await self.get_identity(did)
         if identity and identity.display_name:
             return identity.display_name
         return did
@@ -1901,7 +1951,7 @@ class AuthenticationService:
                 )
             issuer_did = node.did
 
-        signing_key = self._signing_key_for(issuer_did)
+        signing_key = await self._signing_key_for(issuer_did)
         if not signing_key:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -1993,7 +2043,7 @@ class AuthenticationService:
         """
         if "admin" in user.permissions:
             return await self.list_attestations(subject_did, content_hash)
-        owned = self.viewer_scope(user).dids
+        owned = (await self.viewer_scope(user)).dids
         if not owned:
             return []
         if subject_did and subject_did not in owned:
@@ -2083,7 +2133,7 @@ class AuthenticationService:
         """
         if not self._binding_store:
             raise RuntimeError("Binding store not available")
-        signing_key = self._signing_key_for(subject_did)
+        signing_key = await self._signing_key_for(subject_did)
         if not signing_key:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -2163,7 +2213,7 @@ class AuthenticationService:
                 detail=str(exc),
             ) from exc
 
-        signing_key = self._signing_key_for(subject_did)
+        signing_key = await self._signing_key_for(subject_did)
         if not signing_key:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -2208,7 +2258,7 @@ class AuthenticationService:
         """
         if not self._binding_store:
             raise RuntimeError("Binding store not available")
-        signing_key = self._signing_key_for(subject_did)
+        signing_key = await self._signing_key_for(subject_did)
         if not signing_key:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -2286,7 +2336,7 @@ class AuthenticationService:
                 if ext.startswith("domain:"):
                     domain = ext.removeprefix("domain:")
                     break
-        identity = self.get_identity(did)
+        identity = await self.get_identity(did)
         entry = DirectoryEntry(
             did=did,
             display_name=display_name or (identity.display_name if identity else ""),

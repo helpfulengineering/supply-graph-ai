@@ -269,8 +269,9 @@ loads. A node without them refuses to start rather than silently falling back to
 default encryption keys.
 
 Generate them as long random strings, keep them out of version control, and do
-not change them once credentials are stored — the stored keys are encrypted with
-them and cannot be recovered otherwise.
+not change them once credentials are stored or members have joined. Stored LLM keys
+and [members' signing keys](upgrades-and-backups.md#members-signing-keys) are
+encrypted with them and cannot be recovered otherwise.
 
 `LLM_ENCRYPTION_SALT` and `LLM_ENCRYPTION_PASSWORD` are the former names and
 still work. They are deprecated because this encryption now protects more than

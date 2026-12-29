@@ -175,9 +175,9 @@ async def lifespan(app: FastAPI):
         logger.info("Initializing authentication service")
         await AuthenticationService.get_instance()
 
-        # Move settings an older version kept on this server's disk, and say so
-        # when members have lost the identities that were kept there. Neither is
-        # a reason to refuse to start.
+        # Move what an older version kept on this server's disk: the sign-up
+        # setting and members' identity keys. Say so when any are missing or
+        # unreadable. None of it is a reason to refuse to start.
         try:
             from .auth.registration import adopt_legacy_file
 
@@ -185,9 +185,11 @@ async def lifespan(app: FastAPI):
         except Exception as e:  # noqa: BLE001 (the file still counts until moved)
             logger.error("Could not move the sign-up setting into storage: %s", e)
         try:
-            await (await AuthenticationService.get_instance()).warn_of_lost_identities()
-        except Exception as e:  # noqa: BLE001 (a report, not a requirement)
-            logger.warning("Could not check that members have identities: %s", e)
+            auth = await AuthenticationService.get_instance()
+            await auth.adopt_disk_identities()
+            await auth.warn_of_lost_identities()
+        except Exception as e:  # noqa: BLE001 (the files on disk are left alone)
+            logger.error("Could not check members' identity keys: %s", e)
 
         # Activate any LLM credential that was saved through the API.
         #

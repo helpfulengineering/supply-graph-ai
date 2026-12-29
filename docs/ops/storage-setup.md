@@ -172,7 +172,7 @@ directory as a volume and configuration survives a container replacement.
 The file may sit inside the object root — the compose files do exactly that, with
 one volume for everything. It is still never an object: the local storage provider
 refuses any key that names it, and does not list it, so a migrate, a backup or a
-wipe cannot carry it (or the node's identity keys) anywhere. The same protection
+wipe cannot carry it (or the node's own identity) anywhere. The same protection
 covers a custom `OHM_FEDERATION_DATA_DIR` and any layout that puts either inside the
 object root; a layout that keeps them outside it has nothing to protect.
 
@@ -452,21 +452,20 @@ would fail — credential storage refuses to operate under the built-in default
 keys, so a node installed without one starts, looks healthy, and cannot be
 given storage credentials.
 
-The volume covers the object store, the configuration file, and the node's
-identity keys, which is why an upgrade keeps them:
+The volume covers the object store (members' signing keys included, encrypted), the
+configuration file, and the node's own identity, which is why an upgrade keeps them:
 
 ```
 <data dir>/objects     LOCAL_STORAGE_PATH        the object store
 <data dir>/config      OHM_STORAGE_CONFIG_PATH   the configuration written here
-<data dir>/federation  OHM_FEDERATION_DATA_DIR   the node's identity and its
-                                                 people's signing keys
+<data dir>/federation  OHM_FEDERATION_DATA_DIR   the node's own identity
 ```
 
 The config file sits beside the object store rather than inside it. Inside, it
 would be an object in the bucket it configures — listed, served, and erased by
 a storage wipe.
 
-The identity keys are on the volume for a different reason. Left at its default,
+The node's identity is on the volume for a different reason. Left at its default,
 `OHM_FEDERATION_DATA_DIR` resolves under the container user's home directory,
 which the image does not create, so minting an identity fails. Creating that
 directory by hand is worse than the failure: the keys then live inside the

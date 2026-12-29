@@ -7,6 +7,7 @@ readable by any local user or process on the host. Self-service registration
 multiplies how many of those accumulate, and each one is custodial.
 """
 
+import asyncio
 import os
 import stat
 from pathlib import Path
@@ -32,15 +33,10 @@ def _mode(path: Path) -> int:
 def _person(tmp_path: Path) -> Path:
     store = IdentityKeyStore(tmp_path)
     key = generate_identity("Ada")
-    store.save(
-        key,
-        Identity(
-            did=key.did,
-            kind=IdentityKind.PERSON,
-            display_name="Ada",
-            custodial=True,
-        ),
+    identity = Identity(
+        did=key.did, kind=IdentityKind.PERSON, display_name="Ada", custodial=True
     )
+    asyncio.run(store.save(key, identity))
     return next((tmp_path / "identities").iterdir())
 
 

@@ -608,7 +608,7 @@ async def show_identity(
     _admin: object = Depends(require_admin),
     svc: AuthenticationService = Depends(get_auth_service),
 ) -> Identity:
-    identity = svc.get_identity(did)
+    identity = await svc.get_identity(did)
     if not identity:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Identity not found"

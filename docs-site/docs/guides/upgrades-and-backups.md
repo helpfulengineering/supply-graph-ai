@@ -21,9 +21,9 @@ costs something different.
 
 | What | Installer node | Compose node |
 |---|---|---|
-| **Records**: designs, facilities, packages, and who may see them | `<data dir>/objects` | the `ohm-storage` volume, at `/app/storage` |
+| **Records**: designs, facilities, packages, who may see them, accounts, and members' signing keys (encrypted) | `<data dir>/objects` | the `ohm-storage` volume, at `/app/storage` |
 | **Saved storage settings** (which backend, and its credentials) | `<data dir>/config/storage-config.json` | the same volume, under `config/` |
-| **The node's identity and its people's signing keys** | `<data dir>/federation` | the same volume, under `federation/` |
+| **The node's own identity** and who it follows, once federation is on | `<data dir>/federation` | the same volume, under `federation/` |
 | **Secrets**: the admin key and the encryption pair | `~/.ohm/<name>-secrets.env` (`<name>` is `ohm` unless you set `OHM_NAME`), outside the data dir | your `.env` file |
 
 `<data dir>` is `~/.ohm/node` unless you set `OHM_DATA_DIR` when you installed.
@@ -37,15 +37,19 @@ Three things follow from that table.
   whole backup.** Records, settings and keys are all inside it.
 - **For a node on cloud storage, the records are in your bucket, not in the data
   directory.** Back the bucket up with your provider's own tools (versioning,
-  snapshots). You still need the data directory: the settings and the identity keys
-  are not in the bucket.
+  snapshots). You still need the data directory: the settings and the node's own
+  identity are not in the bucket.
 - **Compose's Redis holds queued work, not data.** You don't back it up. See
   [running imports](#running-imports).
 
 !!! warning "A backup of the data directory contains private signing keys"
 
-    The identity files under `federation/` hold plaintext private keys. Anyone who
-    can read your backup can sign as your node and as the people it holds keys for.
+    The node's own key under `federation/` is not encrypted, so anyone who can read
+    your backup can sign as your node. Members' keys are encrypted with the
+    [encryption pair](#the-secrets-and-why-they-matter-more-than-the-data), so keep
+    that somewhere else. A node set up before 0.18.2 also has unencrypted copies of
+    members' keys in `federation/identities/`
+    (see [members' signing keys](#members-signing-keys)).
     Keep backups somewhere only you can read, not in a bucket shared with other
     people or tools.
 
@@ -54,16 +58,16 @@ Three things follow from that table.
 The node needs two secrets that are not in the data directory:
 
 - **The admin key.** It is how you sign in as the node's administrator.
-- **The encryption pair**, `OHM_ENCRYPTION_SALT` and `OHM_ENCRYPTION_PASSWORD`. The
-  two things we found them protecting are the **LLM provider keys** you add in
-  Settings and the **credentials for cloud storage**. Change either value and the
-  node can no longer read those.
+- **The encryption pair**, `OHM_ENCRYPTION_SALT` and `OHM_ENCRYPTION_PASSWORD`. They
+  protect **members' signing keys**, the **LLM provider keys** you add in Settings,
+  and the **credentials for cloud storage**. Change either value and the node can no
+  longer read those.
 
 What happens when the encryption pair changes depends on what you had stored:
 
 | You had | After the pair changes |
 |---|---|
-| Local storage, no LLM key | Nothing. Neither is encrypted, so nothing is lost. |
+| Members | They can sign in and still own their records, but new work is saved unsigned, and nobody new can be given an identity that lasts. Put the old pair back. If it is gone, see [members' signing keys](#members-signing-keys). |
 | An LLM provider key | The node reports that stored credential as one it can't decrypt. Add the key again in Settings. |
 | **Cloud storage** | The node can't read the saved credentials, logs `Could not decrypt storage credentials … Falling back to the environment`, and **starts anyway on whatever storage its environment names**, which is local disk. `/health` reports `"status": "degraded"` with the reason in `storage.config_error`. Your data isn't gone. It is in the bucket, and the node isn't looking at it. |
 
@@ -96,6 +100,27 @@ docker inspect ohm-api --format '{{range .Config.Env}}{{println .}}{{end}}' \
 
 Treat that output like the admin key itself. If you named your node with
 `OHM_NAME`, replace `ohm-api` with `<name>-api`.
+
+### Members' signing keys
+
+The node holds a signing key for each member, and signs what they publish with it.
+Since 0.18.2 those keys are stored with the records, encrypted with the encryption
+pair, so they survive replacing the server.
+
+- **Upgrading from an older version.** The node copies the keys from
+  `federation/identities/` when it starts, and logs how many. The originals stay
+  there so you can still go back. Once you have a backup of the encryption pair and
+  don't plan to go back, you can delete that folder.
+- **A node with no encryption pair** keeps the keys unencrypted in that folder, and
+  logs a warning at each start. Set the pair and restart to move them.
+- **If the encryption pair is lost for good**, the keys can't be recovered. Give each
+  affected member a new identity with
+  `ohm identity identities create --account-id <id> --kind person --name "<name>"`.
+  They keep their account and records. Work they already signed still names the old
+  identity.
+
+A new identity doesn't carry roles over. Give coordinators their role again, and ask
+organisation admins to affiliate the member again.
 
 ## Back up
 
@@ -282,18 +307,21 @@ interrupted. The installer's node has no worker and no Redis.
 ## On a cloud deployment
 
 If you deployed with the Azure files in this repository, they keep the encryption
-pair as secrets rather than generating it per container, and they put the identity
-keys on a file share that outlives each revision. Storage settings saved in the app
+pair as secrets rather than generating it per container, and they put the node's own
+identity on a file share that outlives each revision. Storage settings saved in the app
 are still on the container's own disk, so set those through the environment, as the
 files do.
 
-A node deployed before the file share was added keeps its identity keys on the
-container's own disk, where the next revision loses them. Copy them out first: see
+A cloud node on a version before 0.18.2, with no lasting disk for `federation/`, keeps
+its members' keys on the container's own disk, and the upgrade itself replaces that
+container. Copy them out first: see
 [deploy a node on Azure](deploy-a-node-on-azure.md#identity-keys).
 
 However you deploy, the node logs an error for each of these:
 
 | The log says | It means | What to do |
 |---|---|---|
-| `… member(s) have no identity on this server. Restore …` | The node has its records but not `federation/` | Restore that directory from your backup and restart |
+| `… member(s) have no identity on this node …` | An older version kept their keys on a disk that is gone | If you have a backup of `federation/`, restore it and restart before they sign in. Otherwise nothing: each gets a new identity at their next sign-in or recovery, and [roles must be given again](#members-signing-keys) |
+| `… identity key(s) cannot be decrypted …` | The encryption pair is not the one they were saved under | Put the old pair back and restart. See [members' signing keys](#members-signing-keys) |
+| `Members' identity keys are kept unencrypted in …` | The node has no encryption pair | Set `OHM_ENCRYPTION_SALT` and `OHM_ENCRYPTION_PASSWORD`, and restart |
 | `Sign-ups refused: cannot read the sign-up setting` | The node lets nobody new in rather than guess. It logs this whenever someone tries, not only at the start | Fix storage, or [choose who may join](manage-people.md#who-may-join) again |

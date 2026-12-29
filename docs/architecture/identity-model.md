@@ -28,18 +28,25 @@ federation node uses). Identities are minted for an **account** (person or space
 and are **custodial** at first — the node holds the private key on the owner's
 behalf until they claim it.
 
-- Private keys live **node-local**, never in the object store and never federated
-  (`OHM_FEDERATION_DATA_DIR/identities/<did>.json`), and the storage layer enforces
-  it: when that directory lies inside a local object root (compose does this), the
-  local provider neither lists it nor accepts any key naming it
-  (`src/core/storage/node_local.py`, #530). Plaintext in peacetime;
-  encryption-at-rest is on the roadmap. The files are written `0600` inside a
-  `0700` directory, and files written by older versions are tightened on the
-  next write — plaintext means *not encrypted*, not *readable by anyone with a
-  shell on the host*.
+- A private key is **never in the object store unencrypted, and never federated**.
+  People's and organisations' keys are in the object store
+  (`identity/keys/<did>.json`), encrypted with the node's `OHM_ENCRYPTION_*`
+  secret; `identity/by-account/<account>.json` names the identity an account acts
+  as. They were files on the server's disk until 0.18.2, which every replaced
+  server lost without saying so. A key that is held but cannot be decrypted is
+  never replaced automatically, because putting the secret back restores it.
+- A node with no secret of its own keeps those keys as plaintext files under
+  `OHM_FEDERATION_DATA_DIR/identities/`, and the node's own federation identity is
+  always a file there. When that directory lies inside a local object root (compose
+  does this), the local provider neither lists it nor accepts any key naming it
+  (`src/core/storage/node_local.py`, #530). The files are written `0600` inside a
+  `0700` directory: *not encrypted*, but not readable by anyone with a shell on the
+  host.
 - **Rotation** mints a fresh keypair and records a signed `IdentityLink`
   (`from_did → to_did`, signed by the *old* key) so reputation follows the chain
-  rather than a single key.
+  rather than a single key. The account acts as the new identity from then on.
+  Records stay theirs, but grants, affiliations and organisation claims name a DID
+  exactly, so those made to the old one must be made again.
 
 ```bash
 ohm identity identities create --account-id <uuid> --kind person --name "Ada"

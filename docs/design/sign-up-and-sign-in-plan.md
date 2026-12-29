@@ -155,7 +155,8 @@ Settings that last:
   Do not fall back to open.
 - Identity keys stay out of the data store on purpose (#530). Give the Azure
   setup lasting storage for them, and warn at startup when a node has members but
-  their identities are missing.
+  their identities are missing. **Replaced in 0.18.2:** production had no lasting
+  storage and lost them, so members' keys are now in the data store, encrypted.
 
 **Docs:** `configure-an-llm.md` leads with the setting and lists the reasons a
 run had no model. Update `import-from-a-url.md`, `roles-and-permissions.md`,
@@ -243,9 +244,10 @@ key page, makes the pull request fail.
    two people on different networks. If they match, visitors share those limits:
    fix that before slice 1.
 2. **Lasting storage.** Check whether the API's `OHM_FEDERATION_DATA_DIR` folder
-   is on mounted storage. The Azure setup in this repo does not mount any. If
-   production has none, avoid relying on a `closed` or `invite` setting until
-   slice 3 ships, and check the setting after every deploy.
+   is on mounted storage. **Checked 2026-12-29: it is not.** Since slice 3 the
+   sign-up setting no longer depends on it, and since 0.18.2 neither do members'
+   identity keys. The node's own federation identity still does, so give it lasting
+   storage before turning federation on in production.
 
 ## Not in this plan
 
