@@ -101,6 +101,8 @@ test.describe("drawing a box on the map (mocked)", () => {
     await expect(page.locator(".network-area")).toHaveCount(1);
     // The map stayed where it was: the drag was a drawing, not a pan.
     expect(await mapPaneTransform(page)).toBe(before);
+    // Nor did the page scroll, though the drag ran past the window's edge.
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     // One box, one gesture: the mode switches itself off.
     await expect(
       page.getByRole("button", { name: "Select area" }),

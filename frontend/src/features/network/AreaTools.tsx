@@ -88,11 +88,17 @@ export function AreaTools({
       if (e.key === "Escape") setDrawing(false);
     };
 
+    // Otherwise the browser takes the drag for a text selection, and scrolls the
+    // page away once it nears the edge of the window.
+    const keepStill = (e: MouseEvent) => e.preventDefault();
+
+    el.addEventListener("mousedown", keepStill);
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     document.addEventListener("keydown", escape);
     return () => {
+      el.removeEventListener("mousedown", keepStill);
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
