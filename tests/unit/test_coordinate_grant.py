@@ -131,6 +131,24 @@ async def test_a_coordinator_can_mint_an_invite_and_a_member_cannot(
 
 
 @pytest.mark.asyncio
+async def test_a_coordinator_can_read_the_signup_counts(service, monkeypatch):
+    _ada, ada_key = await _coordinator(service, "Ada")
+    _grace, grace_key = await _member_key(service, "Grace")
+
+    async with _client(service, monkeypatch) as client:
+        read, refused = [
+            await client.get(
+                "/v1/api/identity/signup-stats",
+                headers={"Authorization": f"Bearer {key.token}"},
+            )
+            for key in (ada_key, grace_key)
+        ]
+
+    assert read.status_code == 200, read.text
+    assert refused.status_code == 403
+
+
+@pytest.mark.asyncio
 async def test_a_coordinator_can_list_and_revoke_an_invite(service, monkeypatch):
     _ada, ada_key = await _coordinator(service, "Ada")
     _grace, grace_key = await _member_key(service, "Grace")

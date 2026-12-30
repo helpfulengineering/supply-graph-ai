@@ -18,7 +18,11 @@ from src.core.api.error_handlers import (
     http_exception_handler,
     validation_exception_handler,
 )
-from src.core.api.account_attempts import invalid_request_handler, refusal_handler
+from src.core.api.account_attempts import (
+    finish_saving,
+    invalid_request_handler,
+    refusal_handler,
+)
 from src.core.api.middleware import setup_api_middleware
 from src.core.auth.refusals import Refusal
 from src.core.api.routes.convert import router as convert_router
@@ -297,6 +301,7 @@ async def lifespan(app: FastAPI):
         logger.info("Shutting down application")
         # Cleanup resources
         # Uvicorn will wait for in-flight requests to complete before calling this
+        await finish_saving()
         await cleanup_resources()
         logger.info("Application shutdown complete")
 

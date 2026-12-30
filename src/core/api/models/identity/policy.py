@@ -10,8 +10,8 @@ the exact failure a response model introduces. The golden in
 which is what makes this a coupling with a gate rather than a comment.
 """
 
-from datetime import datetime
-from typing import List, Literal, Optional
+from datetime import date, datetime
+from typing import Dict, List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -127,3 +127,33 @@ class MemberInventoryRow(BaseModel):
     username: Optional[str] = None
     display_name: str
     facilities: List[MemberFacilitySummary]
+
+
+AccountAction = Literal["sign_up", "sign_in", "recovery"]
+
+
+class FormOpened(BaseModel):
+    """The web app saying that someone was shown one of the three forms."""
+
+    form: AccountAction
+
+
+class AttemptTally(BaseModel):
+    """How one kind of attempt went on one day. Counts, never who."""
+
+    opened: int = Field(0, description="Times the form was shown")
+    succeeded: int = 0
+    refused: int = Field(0, description="The node said no")
+    failed: int = Field(0, description="The node broke")
+    reasons: Dict[str, int] = Field(description="Refused and failed, by reason")
+
+
+class SignupDay(BaseModel):
+    """One day (UTC) of sign-ups, sign-ins and recoveries."""
+
+    date: date
+    sign_up: AttemptTally
+    sign_in: AttemptTally
+    recovery: AttemptTally
+    nobody_joined: bool = Field(description="People tried to join and none could")
+    server_fault: bool = Field(description="An attempt failed because the node broke")

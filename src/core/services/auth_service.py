@@ -28,6 +28,7 @@ from src.config.security_policy import (
 
 from ..auth.origin import assert_password_channel
 from ..auth import invites
+from ..auth.attempt_counts import AttemptCounts
 from ..auth.registration import (
     Registration,
     effective as effective_registration,
@@ -128,6 +129,27 @@ def self_service_expiry() -> datetime:
 #: One message for a wrong password, an unknown username, and a username that
 #: is not a username. Anything more specific is an oracle.
 LOGIN_FAILURE = "Username or password is incorrect."
+
+
+def _signup_day(day: str, counts: Dict[str, int]) -> Dict[str, Any]:
+    """One day's counts, sorted by what was attempted."""
+    row: Dict[str, Any] = {
+        action: {"reasons": {}} for action in ("sign_up", "sign_in", "recovery")
+    }
+    for name, count in counts.items():
+        action, outcome, *reason = name.split("/")
+        tally = row[action]
+        tally[outcome] = tally.get(outcome, 0) + count
+        if reason:
+            tally["reasons"][reason[0]] = tally["reasons"].get(reason[0], 0) + count
+    sign_up = row["sign_up"]
+    return {
+        **row,
+        "date": day,
+        "nobody_joined": not sign_up.get("succeeded")
+        and bool(sign_up.get("refused") or sign_up.get("failed")),
+        "server_fault": any(tally.get("failed") for tally in row.values()),
+    }
 
 
 class AuthenticationService:
@@ -840,6 +862,15 @@ class AuthenticationService:
             ) from exc
         await save_registration(self._settings_manager(), chosen)
         return chosen.value
+
+    async def save_attempt_counts(self, counts: AttemptCounts) -> None:
+        """Store what this process has counted (sign-ups, sign-ins, recoveries)."""
+        await counts.save(self._settings_manager())
+
+    async def signup_stats(self, counts: AttemptCounts) -> List[Dict[str, Any]]:
+        """Each of the last 30 days with an attempt, newest first."""
+        days = await counts.read(self._settings_manager())
+        return [_signup_day(day, days[day]) for day in sorted(days, reverse=True)]
 
     async def mint_invite(
         self, ttl_days: int, use_limit: Optional[int] = None

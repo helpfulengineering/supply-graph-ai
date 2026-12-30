@@ -1453,7 +1453,51 @@ export const storageConfigureFixture = {
   metadata: {},
 };
 
+const noAttempts = {
+  opened: 0,
+  succeeded: 0,
+  refused: 0,
+  failed: 0,
+  reasons: {},
+};
+
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+export const signupStatsFixture = [
+  {
+    date: daysAgo(0),
+    sign_up: {
+      opened: 6,
+      succeeded: 3,
+      refused: 1,
+      failed: 0,
+      reasons: { username_taken: 1 },
+    },
+    sign_in: { ...noAttempts, opened: 5, succeeded: 5 },
+    recovery: noAttempts,
+    nobody_joined: false,
+    server_fault: false,
+  },
+  {
+    date: daysAgo(2),
+    sign_up: {
+      opened: 4,
+      succeeded: 0,
+      refused: 2,
+      failed: 0,
+      reasons: { invite_expired: 2 },
+    },
+    sign_in: noAttempts,
+    recovery: noAttempts,
+    nobody_joined: true,
+    server_fault: false,
+  },
+];
+
 export const fixturesByPath: Record<string, unknown> = {
+  "/v1/api/identity/signup-stats": signupStatsFixture,
   "/v1/api/identity/affiliations/administered": [
     {
       space_did: "did:key:z6Mkfablab",

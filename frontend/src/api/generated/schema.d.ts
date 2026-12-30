@@ -4035,6 +4035,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/form-opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a sign-up, sign-in or recovery form being shown
+         * @description Someone was shown a form. Counts one, and keeps nothing else.
+         *
+         *     Deliberately unauthenticated: they are not signed in yet. Without it, a form
+         *     that nobody manages to send looks the same as a form nobody opened.
+         */
+        post: operations["form_opened_api_identity_form_opened_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/signup-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sign-ups, sign-ins and recoveries per day
+         * @description The last 30 days with any activity, newest first. Counts only.
+         */
+        get: operations["show_signup_stats_api_identity_signup_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/logout": {
         parameters: {
             query?: never;
@@ -4740,6 +4783,42 @@ export interface components {
              * @description Free-text notes from most recent triage
              */
             triage_notes?: string | null;
+        };
+        /**
+         * AttemptTally
+         * @description How one kind of attempt went on one day. Counts, never who.
+         */
+        AttemptTally: {
+            /**
+             * Opened
+             * @description Times the form was shown
+             * @default 0
+             */
+            opened: number;
+            /**
+             * Succeeded
+             * @default 0
+             */
+            succeeded: number;
+            /**
+             * Refused
+             * @description The node said no
+             * @default 0
+             */
+            refused: number;
+            /**
+             * Failed
+             * @description The node broke
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Reasons
+             * @description Refused and failed, by reason
+             */
+            reasons: {
+                [key: string]: number;
+            };
         };
         /**
          * Attestation
@@ -6566,6 +6645,17 @@ export interface components {
             did: string;
             /** Followed */
             followed: boolean;
+        };
+        /**
+         * FormOpened
+         * @description The web app saying that someone was shown one of the three forms.
+         */
+        FormOpened: {
+            /**
+             * Form
+             * @enum {string}
+             */
+            form: "sign_up" | "sign_in" | "recovery";
         };
         /**
          * GenerationProvenanceRecord
@@ -11733,6 +11823,30 @@ export interface components {
             };
             /** Manifest Signature */
             manifest_signature: string;
+        };
+        /**
+         * SignupDay
+         * @description One day (UTC) of sign-ups, sign-ins and recoveries.
+         */
+        SignupDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            sign_up: components["schemas"]["AttemptTally"];
+            sign_in: components["schemas"]["AttemptTally"];
+            recovery: components["schemas"]["AttemptTally"];
+            /**
+             * Nobody Joined
+             * @description People tried to join and none could
+             */
+            nobody_joined: boolean;
+            /**
+             * Server Fault
+             * @description An attempt failed because the node broke
+             */
+            server_fault: boolean;
         };
         /**
          * SimulateRequest
@@ -22310,6 +22424,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    form_opened_api_identity_form_opened_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormOpened"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_signup_stats_api_identity_signup_stats_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupDay"][];
                 };
             };
         };

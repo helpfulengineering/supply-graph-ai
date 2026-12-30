@@ -1,11 +1,12 @@
-"""One log line for every sign-up, sign-in and recovery attempt.
+"""One log line, and one count, for every sign-up, sign-in and recovery attempt.
 
-The request middleware marks the request and writes the line. Whatever refuses
-the attempt in between notes its reason on the request.
+The request middleware records the attempt once it is over. Whatever refuses it
+in between notes its reason on the request.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Optional
 
@@ -15,6 +16,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
+from ..auth.attempt_counts import AttemptCounts
 from ..auth.refusals import Refusal, RefusalReason
 
 logger = logging.getLogger(__name__)
@@ -24,6 +26,10 @@ _ACTIONS = {
     "/v1/api/identity/login": "sign_in",
     "/v1/api/identity/recover": "recovery",
 }
+
+
+COUNTS = AttemptCounts()
+_saves: set[asyncio.Task] = set()
 
 
 def account_action(request: Request) -> Optional[str]:
@@ -37,8 +43,32 @@ def note_reason(request: Request, reason: RefusalReason) -> str:
     return reason.value
 
 
-def log_attempt(request: Request, status_code: int) -> None:
-    """Write the line, when the request was an attempt."""
+def count(action: str, outcome: str, reason: Optional[str] = None) -> None:
+    """Add one to today's numbers. Saved in the background: nobody waits for it."""
+    COUNTS.add(action, outcome, reason)
+    save = asyncio.create_task(save_counts())
+    _saves.add(save)
+    save.add_done_callback(_saves.discard)
+
+
+async def save_counts() -> None:
+    """Store the counts. Never raises: a count is not worth failing a sign-in."""
+    from ..services.auth_service import AuthenticationService
+
+    try:
+        await (await AuthenticationService.get_instance()).save_attempt_counts(COUNTS)
+    except Exception as exc:  # noqa: BLE001 (kept in memory until the next attempt)
+        logger.error("Could not save the sign-up and sign-in counts: %s", exc)
+
+
+async def finish_saving() -> None:
+    """Before the process ends: what is only in memory would be lost."""
+    await asyncio.gather(*_saves)
+    await save_counts()
+
+
+def record_attempt(request: Request, status_code: int) -> None:
+    """Write the line and count it, when the request was an attempt."""
     action = account_action(request)
     if action is None:
         return
@@ -60,6 +90,7 @@ def log_attempt(request: Request, status_code: int) -> None:
             "status_code": status_code,
         },
     )
+    count(action, outcome, reason)
 
 
 async def refusal_handler(request: Request, exc: Refusal) -> JSONResponse:

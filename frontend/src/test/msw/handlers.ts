@@ -14,6 +14,7 @@ import {
   validationResultFixture,
   whoamiAdminFixture,
   securityPolicyFixture,
+  signupStatsFixture,
   apiKeysFixture,
   accountsFixture,
   identityFixture,
@@ -297,6 +298,13 @@ export const handlers = [
   ),
   http.post("*/v1/api/identity/recover", () =>
     HttpResponse.json(recoveredFixture),
+  ),
+  http.post(
+    "*/v1/api/identity/form-opened",
+    () => new HttpResponse(null, { status: 204 }),
+  ),
+  http.get("*/v1/api/identity/signup-stats", () =>
+    HttpResponse.json(signupStatsFixture),
   ),
   http.get("*/v1/api/identity/keys", () => HttpResponse.json(apiKeysFixture)),
   http.get("*/v1/api/identity/accounts", () =>

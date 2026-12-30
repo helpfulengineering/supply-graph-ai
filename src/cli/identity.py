@@ -310,6 +310,63 @@ async def invite_revoke(
     cli_ctx.log(f"Revoked {invite_id}", "success")
 
 
+@identity_group.command(name="signup-stats")
+@standard_cli_command(
+    help_text="Show how many people signed up, signed in and recovered each day.",
+    async_cmd=True,
+)
+@click.pass_context
+async def signup_stats(
+    ctx: click.Context,
+    verbose: bool,
+    output_format: str,
+    use_llm: bool,
+    llm_provider: str,
+    llm_model: Optional[str],
+    quality_level: str,
+    strict_mode: bool,
+) -> None:
+    """The last 30 days, newest first, with why attempts did not work.
+
+    Needs an admin key, or a coordinator's. Counts only: never who. Days are UTC.
+    """
+    cli_ctx: CLIContext = ctx.obj
+    cli_ctx.verbose = verbose
+    try:
+        days = await _request(cli_ctx, "GET", "/signup-stats")
+    except httpx.HTTPStatusError as e:
+        if _handle_auth_error(cli_ctx, e):
+            return
+        raise
+
+    if output_format == "json":
+        click.echo(format_llm_output(days, cli_ctx))
+        return
+    if not days:
+        click.echo("Nobody has tried to sign up or sign in during the last 30 days.")
+    for day in days:
+        warnings = [
+            text
+            for flag, text in (
+                ("nobody_joined", "people tried to join and none could"),
+                ("server_fault", "the node broke"),
+            )
+            if day[flag]
+        ]
+        click.echo(day["date"] + (f"  ! {', and '.join(warnings)}" if warnings else ""))
+        for action in ("sign_up", "sign_in", "recovery"):
+            tally = day[action]
+            counts = [
+                f"{tally[name]} {name}"
+                for name in ("opened", "succeeded", "refused", "failed")
+                if tally[name]
+            ]
+            if counts:
+                click.echo(f"  {action.replace('_', '-')}: {', '.join(counts)}")
+            for reason, n in sorted(tally["reasons"].items(), key=lambda r: -r[1]):
+                click.echo(f"    {n} {reason}")
+
+
 @identity_group.command(name="coordinate")
 @click.argument("subject_did")
 @standard_cli_command(

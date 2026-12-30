@@ -102,6 +102,37 @@ your registration setting. On an open node, treat it accordingly; invite or
 closed registration is the usual pairing. Details:
 [Who can see your data](who-can-see-your-data.md).
 
+## Is anyone failing to join?
+
+**People → Members** starts with **Joining and signing in**: how many people tried
+to sign up, sign in or recover an account, how many got through, and what stopped
+the rest. Admins and coordinators see it, or:
+
+```bash
+ohm identity signup-stats
+```
+
+The first sentence covers the last 7 days. **Days to look into** lists the days when
+people tried to join and nobody could, or when the node itself broke. **Every day**
+has the last 30. Days are in UTC.
+
+| What you see | What it means | What to do |
+|---|---|---|
+| Many **opened**, few attempts | People looked at the form and left, or the form told them what to change before sending. Those are not counted as attempts. If sign-ups are closed or need an invite, they were told so instead. | Open `/register` yourself in a private window. |
+| **invite expired**, **revoked** or **used up** | A link you shared no longer works | [Mint a new one](#mint-an-invite) and share it where the old one was. |
+| **invite not recognised** | The link was cut short, or is for another node | Send it again, whole. |
+| **no invite**, **sign-ups closed** | They tried without a way in | [Check who may join](#who-may-join). |
+| **username taken**, **username not allowed**, or a password reason | The page told them, and they can choose again | Nothing, unless nobody got through that day. |
+| **wrong username or password**, **recovery code not valid** | Mostly typing mistakes | Nothing for a few. Many in one day can be someone guessing passwords. |
+| **fault on this node** | The node broke. Nothing the person did | Look now: [Troubleshooting](troubleshooting.md#start-with-three-checks). |
+
+[Troubleshooting](troubleshooting.md) lists every reason, and how to find the log
+line for one attempt.
+
+The numbers are attempts, not people: someone who tries three times counts three
+times. They cannot tell you who it was. What is counted and what is not is in
+[Who can see your data](who-can-see-your-data.md#what-is-counted-when-you-sign-in).
+
 ## Disable an account
 
 ```bash

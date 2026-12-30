@@ -6,13 +6,16 @@
  * Every page that needs an account uses these, so there is one answer to
  * "where does this link lead" and one description of a node's sign-up setting.
  */
+import { useEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   fetchSecurityPolicy,
   registrationIsOpen,
+  reportFormOpened,
   type SecurityPolicyPublic,
 } from "../../api/ohm/identity";
+import type { AccountAction } from "./formRefusal";
 
 type Policy = Pick<
   SecurityPolicyPublic,
@@ -84,6 +87,18 @@ export function useSecurityPolicy(enabled = true) {
     retry: false,
     enabled,
   });
+}
+
+/**
+ * Counts that someone came for a form, once each time `shown` becomes true.
+ *
+ * Without it, a form nobody manages to send looks the same to the operator as a
+ * form nobody opened.
+ */
+export function useCountOpened(form: AccountAction, shown = true) {
+  useEffect(() => {
+    if (shown) reportFormOpened(form);
+  }, [form, shown]);
 }
 
 export function operatorName(policy: Policy | undefined): string {

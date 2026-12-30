@@ -6,7 +6,12 @@ import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
 import { useDialogFocus } from "../../lib/useDialogFocus";
 import { SignInForm, SignUpForm } from "./AccountForms";
-import { operatorName, signupRefusal, useSecurityPolicy } from "./entrance";
+import {
+  operatorName,
+  signupRefusal,
+  useCountOpened,
+  useSecurityPolicy,
+} from "./entrance";
 import { RecoveryKeep } from "./RecoveryKeep";
 
 export type Entrance = "signup" | "signin";
@@ -35,6 +40,7 @@ export function InlineEntrance({
   const policy = useSecurityPolicy().data;
   const nodeName = policy?.node_name || "this node";
   const refusal = signingUp ? signupRefusal(policy) : null;
+  useCountOpened("sign_up", refusal !== null);
 
   // The code is shown once, so only Continue closes the box while it is up.
   const dismiss = () => {

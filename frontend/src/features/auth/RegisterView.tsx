@@ -14,6 +14,7 @@ import { SignUpForm } from "./AccountForms";
 import {
   operatorName,
   signupRefusal,
+  useCountOpened,
   useEntrance,
   useSecurityPolicy,
 } from "./entrance";
@@ -42,6 +43,12 @@ export function RegisterView() {
   const policy = useSecurityPolicy();
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [finished, setFinished] = useState(false);
+
+  // A node that does not accept registrations shows no registration form —
+  // not a form that fails on submit.
+  const invite = policy.data?.registration === "invite";
+  const refusal = invite && inviteToken ? null : signupRefusal(policy.data);
+  useCountOpened("sign_up", refusal !== null);
 
   function proceed() {
     // Someone who came from the home page was not on their way anywhere.
@@ -89,11 +96,7 @@ export function RegisterView() {
     );
   }
 
-  // A node that does not accept registrations shows no registration form —
-  // not a form that fails on submit.
-  const invite = policy.data?.registration === "invite";
-  const refusal = signupRefusal(policy.data);
-  if (refusal && !(invite && inviteToken)) {
+  if (refusal) {
     return (
       <>
         <PageHero title="Create an account" />

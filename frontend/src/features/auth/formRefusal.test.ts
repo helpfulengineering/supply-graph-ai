@@ -19,139 +19,139 @@ const REFUSALS: [
   RegExp,
 ][] = [
   [
-    "signUp",
+    "sign_up",
     "username_taken",
     "That username is already taken.",
     "username",
     /Choose another/,
   ],
   [
-    "signUp",
+    "sign_up",
     "username_invalid",
     "A username is 3-32 characters: letters, digits, dots, underscores and hyphens.",
     "username",
     /3-32 characters/,
   ],
   [
-    "signUp",
+    "sign_up",
     "password_too_short",
     "A password is between 10 and 256 characters.",
     "password",
     /between 10 and 256/,
   ],
   [
-    "signUp",
+    "sign_up",
     "password_is_a_name",
     "Choose a password that is not your username or display name.",
     "password",
     /Choose a password/,
   ],
   [
-    "signUp",
+    "sign_up",
     "registration_closed",
     "This node is closed to new sign-ups. To ask about joining, contact Mitra.",
     "form",
     /contact Mitra\.$/,
   ],
   [
-    "signUp",
+    "sign_up",
     "invite_required",
     "New accounts here need an invite link. To get one, contact Mitra.",
     "form",
     /contact Mitra\.$/,
   ],
   [
-    "signUp",
+    "sign_up",
     "invite_unknown",
     "That invite is not valid.",
     "form",
     /new link, contact Mitra/,
   ],
   [
-    "signUp",
+    "sign_up",
     "invite_revoked",
     "That invite has been revoked.",
     "form",
     /new link, contact Mitra/,
   ],
   [
-    "signUp",
+    "sign_up",
     "invite_expired",
     "That invite has expired.",
     "form",
     /expired\. .*new link, contact Mitra/,
   ],
   [
-    "signUp",
+    "sign_up",
     "invite_used_up",
     "That invite has no uses left.",
     "form",
     /new link, contact Mitra/,
   ],
   [
-    "signIn",
+    "sign_in",
     "wrong_credentials",
     "Username or password is incorrect.",
     "form",
     /Check both, or set a new password with your recovery code/,
   ],
   [
-    "signIn",
+    "sign_in",
     "rate_limited",
     "Too many attempts. Wait a minute and try again.",
     "form",
     /Wait one minute/,
   ],
   [
-    "signIn",
+    "sign_in",
     "account_disabled",
     "That account is disabled",
     "form",
     /disabled\. .*contact Mitra/,
   ],
   [
-    "recover",
+    "recovery",
     "recovery_code_unknown",
     "That recovery code is not valid",
     "code",
     /newest one you saved/,
   ],
   [
-    "recover",
+    "recovery",
     "password_too_short",
     "A password is between 10 and 256 characters.",
     "password",
     /between 10 and 256/,
   ],
   [
-    "recover",
+    "recovery",
     "recovery_off",
     "Recovery codes are turned off on this node. To get back in, contact Mitra.",
     "form",
     /contact Mitra\.$/,
   ],
   [
-    "recover",
+    "recovery",
     "account_disabled",
     "That account is disabled",
     "form",
     /contact Mitra/,
   ],
   [
-    "recover",
+    "recovery",
     "server_fault",
     "This node no longer holds the identity for that account",
     "form",
     /new password may already work.*contact Mitra/,
   ],
   [
-    "signUp",
+    "sign_up",
     "password_too_long",
     "A password is between 10 and 256 characters.",
     "password",
     /between 10 and 256/,
   ],
-  ...(["signUp", "signIn", "recover"] as const).flatMap(
+  ...(["sign_up", "sign_in", "recovery"] as const).flatMap(
     (action): (typeof REFUSALS)[number][] => [
       [
         action,
@@ -203,20 +203,20 @@ describe("formRefusal", () => {
 
   it("does not blame the person when the node cannot be reached", () => {
     expect(
-      formRefusal("signIn", new TypeError("Failed to fetch"), "Mitra").form,
+      formRefusal("sign_in", new TypeError("Failed to fetch"), "Mitra").form,
     ).toMatch(/could not be reached\. Check your connection/);
   });
 
   it("does not repeat an answer that came from something else", () => {
     const err = new ApiError(502, "<html>Bad gateway</html>");
-    expect(formRefusal("signIn", err, "Mitra").form).toMatch(
+    expect(formRefusal("sign_in", err, "Mitra").form).toMatch(
       /^Something went wrong on this node/,
     );
   });
 
   it("gives a reference to quote when the node sent one", () => {
     expect(
-      formRefusal("signUp", new ApiError(500, "boom", "req-7"), "Mitra").form,
+      formRefusal("sign_up", new ApiError(500, "boom", "req-7"), "Mitra").form,
     ).toMatch(/quote req-7/);
   });
 });

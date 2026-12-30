@@ -61,6 +61,7 @@ from ...services.auth_service import (
     AuthenticationService,
     self_service_expiry,
 )
+from ..account_attempts import COUNTS, count
 from ..dependencies import (
     get_current_user,
     require_admin,
@@ -73,6 +74,7 @@ from ..models.identity.policy import (
     AffiliationCreate,
     AffiliationSummary,
     CoordinateGrant,
+    FormOpened,
     InviteMint,
     InviteSummary,
     MemberInventoryRow,
@@ -80,6 +82,7 @@ from ..models.identity.policy import (
     RegistrationState,
     RegistrationUpdate,
     SecurityPolicyResponse,
+    SignupDay,
 )
 
 router = APIRouter()
@@ -544,6 +547,34 @@ async def login(
     )
     _set_session(request, response, token, csrf)
     return user
+
+
+@router.post(
+    "/form-opened",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Count a sign-up, sign-in or recovery form being shown",
+)
+async def form_opened(payload: FormOpened, request: Request) -> None:
+    """Someone was shown a form. Counts one, and keeps nothing else.
+
+    Deliberately unauthenticated: they are not signed in yet. Without it, a form
+    that nobody manages to send looks the same as a form nobody opened.
+    """
+    assert_allowed_origin(request)
+    count(payload.form, "opened")
+
+
+@router.get(
+    "/signup-stats",
+    response_model=List[SignupDay],
+    summary="Sign-ups, sign-ins and recoveries per day",
+)
+async def show_signup_stats(
+    _caller: AuthenticatedUser = Depends(require_coordinate),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> List[Dict[str, Any]]:
+    """The last 30 days with any activity, newest first. Counts only."""
+    return await svc.signup_stats(COUNTS)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, summary="Sign out")

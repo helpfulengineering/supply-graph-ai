@@ -2,7 +2,7 @@ import type { components } from "../../api/generated/schema";
 import { ApiError } from "../../api/ohm/client";
 
 export type RefusalReason = components["schemas"]["RefusalReason"];
-export type AccountAction = "signUp" | "signIn" | "recover";
+export type AccountAction = components["schemas"]["FormOpened"]["form"];
 export type Problems = Partial<
   Record<"username" | "password" | "displayName" | "code" | "form", string>
 >;
@@ -80,7 +80,7 @@ export function formRefusal(
   // A fault on the node, or an answer from something in front of it.
   return {
     form:
-      (action === "recover"
+      (action === "recovery"
         ? "Something went wrong on this node. Your new password may already work, so try signing in with it first."
         : "Something went wrong on this node. Try again in a minute.") +
       ` If that does not help, contact ${operator}` +
