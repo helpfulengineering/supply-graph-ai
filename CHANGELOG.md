@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-30
+
+### Fixed
+
+- People using a website that reaches its API over the internet, as on the hosted node,
+  no longer share sign-in, sign-up and recovery limits with each other (#746).
+  **Operators of such a node:** set the same `OHM_PROXY_SECRET` on the website and the
+  API to turn this on. Without it, limits work as before. Installer and Compose nodes
+  need no change. See the Security modes guide.
+
 ## [0.19.1] - 2026-12-29
 
 ### Fixed
