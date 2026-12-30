@@ -110,6 +110,7 @@ export function SignupStatsPanel() {
   const stats = useQuery({
     queryKey: ["identity", "signup-stats"],
     queryFn: fetchSignupStats,
+    staleTime: 0, // Not the hour other lists get: someone is waiting to join
   });
   const flagged = stats.data?.filter((d) => d.nobody_joined || d.server_fault);
 

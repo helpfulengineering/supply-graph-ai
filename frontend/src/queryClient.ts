@@ -14,6 +14,7 @@ import {
   removeOldestQuery,
   type PersistQueryClientOptions,
 } from "@tanstack/react-query-persist-client";
+import { getSessionOrigin } from "./features/auth/tokenStorage";
 
 const ONE_HOUR = 60 * 60 * 1000;
 
@@ -38,7 +39,7 @@ export const queryClient = new QueryClient({
  * Cache buster. Bump when the persisted query shapes change (e.g. after an API
  * schema change) so stale localStorage payloads are discarded on next load.
  */
-const CACHE_BUSTER = "ohm-cache-v1";
+const CACHE_BUSTER = "ohm-cache-v2";
 
 /**
  * Where the dehydrated cache lives, exported so the demo-mode switch can drop
@@ -63,9 +64,17 @@ export const persistOptions: Omit<PersistQueryClientOptions, "queryClient"> = {
     // Only persist successful queries — never cache errors or pending states.
     // `llm` is what the LLM service is doing right now, not a dataset: kept in
     // an hour-long persisted cache it outlived a reload and showed an operator
-    // the failure they had just fixed (#670).
+    // the failure they had just fixed (#670). `identity` is the same (who may
+    // sign up, who is a member), and its whoami key contains the API key.
+    // A pasted key is promised to last only as long as its tab, so nothing read
+    // with one is persisted either.
     shouldDehydrateQuery: (query) =>
-      query.state.status === "success" && query.queryKey[0] !== "llm",
+      query.state.status === "success" &&
+      query.queryKey[0] !== "llm" &&
+      query.queryKey[0] !== "identity" &&
+      getSessionOrigin() !== "pasted",
+    // By default, one made while offline is written out with what was typed.
+    shouldDehydrateMutation: () => false,
   },
 };
 

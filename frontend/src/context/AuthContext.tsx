@@ -107,6 +107,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRefusal(reason);
   }, [whoami.error, sessionHint]);
 
+  // Records are cached as the last person was allowed to see them, so they go
+  // whenever that person changes. Not the ones on screen: someone signing in
+  // again over a half-filled form would lose what they typed.
+  const forgetRecords = useCallback(
+    () => queryClient.removeQueries({ type: "inactive" }),
+    [queryClient],
+  );
+
   const setToken = useCallback(
     async (next: string, origin: SessionOrigin = "pasted") => {
       setSessionEnded(false);
@@ -115,9 +123,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionOrigin(getSessionOrigin());
       setAuthFailure(null);
       setRefusal(null);
+      forgetRecords();
       await queryClient.invalidateQueries({ queryKey: ["identity", "whoami"] });
     },
-    [queryClient],
+    [queryClient, forgetRecords],
   );
 
   const noteSession = useCallback(async () => {
@@ -131,11 +140,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionEnded(false);
     setAuthFailure(null);
     setRefusal(null);
+    forgetRecords();
     await settled;
-  }, [queryClient]);
+  }, [queryClient, forgetRecords]);
 
   const clear = useCallback(() => {
-    if (hasSessionHint()) void logoutSession();
+    const ended = hasSessionHint() ? logoutSession() : Promise.resolve();
     clearSessionHint();
     setSessionHint(false);
     setSessionEnded(false);
@@ -145,7 +155,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthFailure(null);
     setRefusal(null);
     queryClient.removeQueries({ queryKey: ["identity", "whoami"] });
-  }, [queryClient]);
+    forgetRecords();
+    // What is on screen goes too, but only once the session is over: asked for
+    // again any sooner, the node would answer as if they were still here.
+    void ended.catch(() => undefined).then(() => queryClient.resetQueries());
+  }, [queryClient, forgetRecords]);
 
   const reportAuthFailure = useCallback(
     (err: unknown) => {
