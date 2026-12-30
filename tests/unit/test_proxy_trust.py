@@ -37,7 +37,17 @@ def test_a_public_peer_is_not_believed(trusted, peer):
 
 
 @pytest.mark.parametrize(
-    "peer", ["127.0.0.1", "::1", "10.0.0.5", "172.16.4.4", "192.168.1.9"]
+    "peer",
+    [
+        "127.0.0.1",
+        "::1",
+        "10.0.0.5",
+        "172.16.4.4",
+        "192.168.1.9",
+        # Azure Container Apps' ingress. Left out, every visitor to production
+        # was logged, and limited, as this one address.
+        "100.100.0.5",
+    ],
 )
 def test_the_platform_ingress_is_believed(trusted, peer):
     """Loopback and the private ranges — the container is only reachable
@@ -65,6 +75,12 @@ def test_two_clients_behind_one_proxy_resolve_separately(trusted):
     first, _ = trusted.get_trusted_client_address("203.0.113.1")
     second, _ = trusted.get_trusted_client_address("203.0.113.2")
     assert first != second
+
+
+def test_a_visitor_keeps_their_address_through_the_website(trusted):
+    """The website passes requests on to the API, which adds a second hop."""
+    host, _ = trusted.get_trusted_client_address("203.0.113.1, 100.100.0.9")
+    assert host == "203.0.113.1"
 
 
 def test_star_remains_available_but_has_to_be_asked_for(monkeypatch):

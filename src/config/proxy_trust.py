@@ -16,7 +16,12 @@ exhausted by naming them.
 Starlette builds ``http://`` redirects behind a TLS-terminating ingress — so the
 fix is not to stop trusting proxies but to name which ones.
 
-The default trusts loopback and the private ranges. The container is reachable
+The default trusts loopback, the private ranges, and 100.64.0.0/10, the shared
+range that Azure Container Apps' ingress connects from. Without the last one,
+production read no forwarded header at all: every visitor had the ingress's
+address, and five sign-ins a minute was the limit for all of them together.
+
+The container is reachable
 only through its platform ingress, which connects from inside the environment's
 private network, so this keeps the proto fix working while making a forged
 header from the public internet inert: an untrusted peer's forwarded headers are
@@ -28,8 +33,10 @@ from __future__ import annotations
 
 import os
 
-#: Loopback plus RFC1918. Not "every peer" — see the module docstring.
-DEFAULT_FORWARDED_ALLOW_IPS = "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+#: Loopback, RFC1918 and RFC6598. Not "every peer" — see the module docstring.
+DEFAULT_FORWARDED_ALLOW_IPS = (
+    "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10"
+)
 
 
 def forwarded_allow_ips() -> str:

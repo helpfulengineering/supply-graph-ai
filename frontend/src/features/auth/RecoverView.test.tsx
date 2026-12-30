@@ -31,6 +31,24 @@ beforeEach(() => {
 });
 
 describe("RecoverView", () => {
+  it("shows the form, and does not keep asking, when the node does not answer", async () => {
+    let asked = 0;
+    server.use(
+      http.get("*/v1/api/identity/security-policy", () => {
+        asked += 1;
+        return HttpResponse.json({ detail: "Too many" }, { status: 429 });
+      }),
+    );
+    renderView();
+
+    const field = await screen.findByLabelText("Recovery code");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    // The same field, so what someone has typed is still there.
+    expect(field).toBeInTheDocument();
+    expect(asked).toBeLessThanOrEqual(2);
+  });
+
   it("signs the visitor back in and issues a replacement code", async () => {
     const user = userEvent.setup();
     renderView();

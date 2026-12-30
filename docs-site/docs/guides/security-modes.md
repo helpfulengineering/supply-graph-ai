@@ -132,7 +132,7 @@ key.
 | `AUTH_MODE` | Where keys are looked up: `env`, `storage` or `hybrid`. Defaults to `hybrid` |
 | `OHM_ENCRYPTION_SALT` and `OHM_ENCRYPTION_PASSWORD`, or `OHM_ENCRYPTION_KEY` | Encrypt stored credentials and members' signing keys. Back them up. A production node needs them. See [below](#startup-errors) |
 | `CORS_ORIGINS` | Which web origins may call the API from a browser. Unset in production means none, with a warning. **Compose sets it to `*` unless you override it** |
-| `FORWARDED_ALLOW_IPS` | Which proxies the API trusts for the client address. Defaults to private and loopback addresses |
+| `FORWARDED_ALLOW_IPS` | Which proxies the API trusts for the client address. Defaults to loopback, private and shared (`100.64.0.0/10`) addresses. If the log shows the same `client_ip` for everyone, add your proxy here: until you do, all visitors share one request limit. Your value replaces the default, so list every proxy |
 
 The older `LLM_ENCRYPTION_*` names still work and log a deprecation warning.
 

@@ -312,8 +312,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 #: CSPRNG output, so a rate limit is not what stands between an attacker and a
 #: correct guess, and saying otherwise would be security theatre. What this
 #: bounds is the cost of someone hammering the endpoint, and it makes a
-#: sustained attempt visible in the logs instead of lost inside a 100/min
-#: allowance shared with page loads.
+#: sustained attempt visible in the logs instead of lost inside the
+#: general allowance shared with page loads.
 SENSITIVE_PATH_LIMITS = {
     "/v1/api/identity/recover": 5,
     "/v1/api/identity/register": 10,
@@ -481,7 +481,9 @@ def setup_api_middleware(app, metrics_tracker=None):
     from src.config.settings import ENVIRONMENT
 
     if is_production_like(ENVIRONMENT):
-        app.add_middleware(RateLimitingMiddleware, requests_per_minute=100)
+        # One page makes up to ten requests, and people in one building can share
+        # an address. At 100, two people signing up together ran out.
+        app.add_middleware(RateLimitingMiddleware, requests_per_minute=300)
     else:
         logger.info("Rate limiting disabled outside production-like environments")
 

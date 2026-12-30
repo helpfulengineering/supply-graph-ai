@@ -88,7 +88,9 @@ export function RegisterView() {
     );
   }
 
-  if (policy.isPending) {
+  // Not `isPending`: that turns true again when the form asks after a failure,
+  // which removed the form, which asked again when it came back, without end.
+  if (!policy.isFetched) {
     return (
       <div className="flex justify-center py-16">
         <LoadingSpinner />

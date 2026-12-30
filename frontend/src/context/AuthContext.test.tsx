@@ -68,6 +68,33 @@ describe("a session that ends", () => {
   });
 });
 
+describe("a key pasted while signed in", () => {
+  beforeEach(() => {
+    server.use(
+      http.get("*/v1/api/identity/whoami", ({ request }) =>
+        HttpResponse.json({
+          name: request.headers.get("Authorization") ?? "Ada",
+          permissions: ["read"],
+        }),
+      ),
+    );
+  });
+
+  it("is used, until the person signs in again", async () => {
+    const auth = renderAuth();
+    await waitFor(() => expect(auth.current.user?.name).toBe("Ada"));
+
+    await act(() => auth.current.setToken("script-key"));
+    await waitFor(() =>
+      expect(auth.current.user?.name).toBe("Bearer script-key"),
+    );
+
+    await act(() => auth.current.noteSession());
+    await waitFor(() => expect(auth.current.user?.name).toBe("Ada"));
+    expect(auth.current.token).toBeNull();
+  });
+});
+
 describe("records on screen when who is signed in changes", () => {
   let live: boolean;
 
