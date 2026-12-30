@@ -18,6 +18,7 @@ import {
   ApiError,
   apiBaseUrl,
   errorMessage,
+  reasonFromError,
   requestIdFromError,
 } from "./client";
 import { hasSessionHint, readCsrfToken } from "../../features/auth/sessionHint";
@@ -306,6 +307,7 @@ export async function registerPerson(input: {
       response.status,
       errorMessage(error, "Registration failed"),
       requestIdFromError(error, response),
+      reasonFromError(error),
     );
   }
   return data;
@@ -327,6 +329,7 @@ export async function loginPerson(
       response.status,
       errorMessage(error, "Sign-in failed"),
       requestIdFromError(error, response),
+      reasonFromError(error),
     );
   }
   return data;
@@ -364,6 +367,7 @@ export async function redeemRecoveryCode(
       response.status,
       errorMessage(error, "That recovery code is not valid"),
       requestIdFromError(error, response),
+      reasonFromError(error),
     );
   }
   return data;

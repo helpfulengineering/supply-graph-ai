@@ -69,7 +69,10 @@ describe("RecoverView", () => {
     server.use(
       http.post("*/v1/api/identity/recover", () =>
         HttpResponse.json(
-          { detail: "That recovery code is not valid" },
+          {
+            detail: "That recovery code is not valid",
+            reason: "recovery_code_unknown",
+          },
           { status: 401 },
         ),
       ),

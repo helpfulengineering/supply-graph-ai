@@ -136,7 +136,9 @@ instead of one is the difference between a limit and a suggestion.
   `mdns_advertise` (so shielded never LAN-announces).
 - **Directory** — under `ca_pinned`, `list_directory` only returns entries with a verified
   domain binding.
-- **Metadata logging** — under `minimal`, identity-mint info logs drop DID/account detail.
+- **Metadata logging** — under `minimal`, identity-mint info logs drop DID/account detail,
+  and the API's request and access lines drop the client address. A proxy in front of the
+  node keeps its own log.
 - **`anonymous_submission_allowed`** — reserved for moderated upstream push (Slice M.2).
 
 See `notes/federated-identity-adr.md` for the design rationale.

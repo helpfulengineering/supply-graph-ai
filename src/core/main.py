@@ -18,7 +18,9 @@ from src.core.api.error_handlers import (
     http_exception_handler,
     validation_exception_handler,
 )
+from src.core.api.account_attempts import invalid_request_handler, refusal_handler
 from src.core.api.middleware import setup_api_middleware
+from src.core.auth.refusals import Refusal
 from src.core.api.routes.convert import router as convert_router
 from src.core.api.routes.federation import router as federation_router
 from src.core.api.routes.identity import router as identity_router
@@ -493,10 +495,13 @@ api_v1 = FastAPI(
 # A mounted sub-app has its own outermost error middleware, so the handlers
 # registered on `app` above never see an exception raised under /v1: the client
 # got a bare text/plain "Internal Server Error" and the parent's handler logged
-# a response it could no longer send. Only the catch-all is registered here.
+# a response it could no longer send. The catch-all is registered here too.
 # HTTPException and validation errors deliberately keep FastAPI's {"detail": ...}
-# body under /v1 — the CLI reads that key, and the envelope has no `detail`.
+# body under /v1 — the CLI reads that key, and the envelope has no `detail`. The
+# two handlers below keep it too, and add a `reason` beside it.
 api_v1.add_exception_handler(Exception, general_exception_handler)
+api_v1.add_exception_handler(Refusal, refusal_handler)
+api_v1.add_exception_handler(RequestValidationError, invalid_request_handler)
 
 # Include routers - those with prefixes don't need additional prefixes
 api_v1.include_router(match_router, prefix="/api/match", tags=["match"])

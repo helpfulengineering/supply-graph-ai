@@ -85,14 +85,20 @@ class AccountStorage:
         same shape as API key lookup (#409), and for the same reason: an
         unknown code must not cost work proportional to the user count.
         """
+        account_id = await self._pointer(self._recovery_index_key(digest))
+        return await self.load_account(account_id) if account_id else None
+
+    async def _pointer(self, key: str) -> Optional[UUID]:
+        """The account an index entry names, or None when there is no entry.
+
+        Any other failure raises. Answering None would tell someone that their
+        password or code is wrong when it is the storage that is down.
+        """
         try:
-            data = await self.storage_service.manager.get_object(
-                self._recovery_index_key(digest)
-            )
-            account_id = json.loads(data.decode("utf-8"))["account_id"]
-        except Exception:
+            data = await self.storage_service.manager.get_object(key)
+        except FileNotFoundError:
             return None
-        return await self.load_account(UUID(account_id))
+        return UUID(json.loads(data.decode("utf-8"))["account_id"])
 
     @staticmethod
     def _username_index_key(username: str) -> str:
@@ -100,39 +106,53 @@ class AccountStorage:
 
     async def find_by_username(self, username: str) -> Optional[Account]:
         """Resolve a username to its account, or None."""
-        try:
-            data = await self.storage_service.manager.get_object(
-                self._username_index_key(username)
-            )
-            account_id = json.loads(data.decode("utf-8"))["account_id"]
-        except Exception:
-            return None
-        return await self.load_account(UUID(account_id))
+        account_id = await self._pointer(self._username_index_key(username))
+        return await self.load_account(account_id) if account_id else None
 
     async def claim_username(self, account: Account, username: str) -> None:
         """Point ``username`` at ``account``.
 
-        Read, write, read back. A lost race leaves the other account's pointer
-        in place and raises :class:`UsernameTaken`.
+        Read, write, read back. Nothing is saved when the name is taken. A lost
+        race leaves the other account's pointer in place, removes ``account``
+        and raises :class:`UsernameTaken`.
         """
         async with await _username_lock(username):
             existing = await self.find_by_username(username)
             if existing is not None and existing.id != account.id:
                 raise UsernameTaken(username)
             account.username = username
-            await self.save_account(account)
-            await self.storage_service.manager.put_object(
-                key=self._username_index_key(username),
-                data=json.dumps({"account_id": str(account.id)}).encode("utf-8"),
-                content_type="application/json",
-                metadata={
-                    "type": STORAGE_OBJECT_TYPE_ACCOUNT,
-                    "id": str(account.id),
-                },
+            try:
+                await self.save_account(account)
+                await self.storage_service.manager.put_object(
+                    key=self._username_index_key(username),
+                    data=json.dumps({"account_id": str(account.id)}).encode("utf-8"),
+                    content_type="application/json",
+                    metadata={
+                        "type": STORAGE_OBJECT_TYPE_ACCOUNT,
+                        "id": str(account.id),
+                    },
+                )
+                again = await self.find_by_username(username)
+                if again is None or again.id != account.id:
+                    raise UsernameTaken(username)
+            except Exception:
+                await self.discard(account)
+                raise
+
+    async def discard(self, account: Account) -> None:
+        """Delete an unfinished sign-up's account and what points at it."""
+        manager = self.storage_service.manager
+        # First: a name that points at no account is free again.
+        await manager.delete_object(self._get_storage_key(account.id))
+        if account.username:
+            index_key = self._username_index_key(account.username)
+            # Someone else may have won the name.
+            if await self._pointer(index_key) == account.id:
+                await manager.delete_object(index_key)
+        if account.recovery_digest:
+            await manager.delete_object(
+                self._recovery_index_key(account.recovery_digest)
             )
-            again = await self.find_by_username(username)
-            if again is None or again.id != account.id:
-                raise UsernameTaken(username)
 
     async def is_disabled(self, account_id: UUID) -> bool:
         """Whether the account is disabled. Raises if that cannot be read."""
@@ -172,15 +192,14 @@ class AccountStorage:
         )
 
     async def load_account(self, account_id: UUID) -> Optional[Account]:
-        """Load a single account, or ``None`` if absent/unreadable."""
+        """Load a single account, or ``None`` when there is none."""
         try:
             data = await self.storage_service.manager.get_object(
                 self._get_storage_key(account_id)
             )
-            return self._deserialize(json.loads(data.decode("utf-8")))
-        except Exception as e:
-            logger.debug(f"Failed to load account {account_id}: {e}")
+        except FileNotFoundError:
             return None
+        return self._deserialize(json.loads(data.decode("utf-8")))
 
     async def list_accounts(self) -> List[Account]:
         """List all accounts."""

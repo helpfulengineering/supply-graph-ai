@@ -1,158 +1,189 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../api/ohm/client";
-import { formRefusal, type AccountAction, type Problems } from "./formRefusal";
+import {
+  formRefusal,
+  type AccountAction,
+  type Problems,
+  type RefusalReason,
+} from "./formRefusal";
 
 /**
  * Every refusal the node can give on these forms, in its own words, with where
  * it is shown and what it tells the person to do.
  */
-const REFUSALS: [AccountAction, number, string, keyof Problems, RegExp][] = [
+const REFUSALS: [
+  AccountAction,
+  RefusalReason,
+  string,
+  keyof Problems,
+  RegExp,
+][] = [
   [
     "signUp",
-    409,
+    "username_taken",
     "That username is already taken.",
     "username",
     /Choose another/,
   ],
   [
     "signUp",
-    422,
+    "username_invalid",
     "A username is 3-32 characters: letters, digits, dots, underscores and hyphens.",
     "username",
     /3-32 characters/,
   ],
   [
     "signUp",
-    422,
+    "password_too_short",
     "A password is between 10 and 256 characters.",
     "password",
     /between 10 and 256/,
   ],
   [
     "signUp",
-    422,
+    "password_is_a_name",
     "Choose a password that is not your username or display name.",
     "password",
     /Choose a password/,
   ],
   [
     "signUp",
-    403,
+    "registration_closed",
     "This node is closed to new sign-ups. To ask about joining, contact Mitra.",
     "form",
     /contact Mitra\.$/,
   ],
   [
     "signUp",
-    403,
+    "invite_required",
     "New accounts here need an invite link. To get one, contact Mitra.",
     "form",
     /contact Mitra\.$/,
   ],
   [
     "signUp",
-    403,
+    "invite_unknown",
     "That invite is not valid.",
     "form",
     /new link, contact Mitra/,
   ],
   [
     "signUp",
-    403,
+    "invite_revoked",
     "That invite has been revoked.",
     "form",
     /new link, contact Mitra/,
   ],
   [
     "signUp",
-    403,
+    "invite_expired",
     "That invite has expired.",
     "form",
     /expired\. .*new link, contact Mitra/,
   ],
   [
     "signUp",
-    403,
+    "invite_used_up",
     "That invite has no uses left.",
     "form",
     /new link, contact Mitra/,
   ],
   [
     "signIn",
-    401,
+    "wrong_credentials",
     "Username or password is incorrect.",
     "form",
     /Check both, or set a new password with your recovery code/,
   ],
   [
     "signIn",
-    429,
+    "rate_limited",
     "Too many attempts. Wait a minute and try again.",
     "form",
     /Wait one minute/,
   ],
   [
     "signIn",
-    403,
+    "account_disabled",
     "That account is disabled",
     "form",
     /disabled\. .*contact Mitra/,
   ],
   [
     "recover",
-    401,
+    "recovery_code_unknown",
     "That recovery code is not valid",
     "code",
     /newest one you saved/,
   ],
   [
     "recover",
-    422,
+    "password_too_short",
     "A password is between 10 and 256 characters.",
     "password",
     /between 10 and 256/,
   ],
   [
     "recover",
-    403,
+    "recovery_off",
     "Recovery codes are turned off on this node. To get back in, contact Mitra.",
     "form",
     /contact Mitra\.$/,
   ],
-  ["recover", 403, "That account is disabled", "form", /contact Mitra/],
   [
     "recover",
-    500,
+    "account_disabled",
+    "That account is disabled",
+    "form",
+    /contact Mitra/,
+  ],
+  [
+    "recover",
+    "server_fault",
     "This node no longer holds the identity for that account",
     "form",
     /new password may already work.*contact Mitra/,
+  ],
+  [
+    "signUp",
+    "password_too_long",
+    "A password is between 10 and 256 characters.",
+    "password",
+    /between 10 and 256/,
   ],
   ...(["signUp", "signIn", "recover"] as const).flatMap(
     (action): (typeof REFUSALS)[number][] => [
       [
         action,
-        429,
+        "rate_limited",
         "Rate limit exceeded. Please try again later.",
         "form",
         /Wait one minute/,
       ],
       [
         action,
-        403,
+        "https_required",
         "Password sign-in requires HTTPS while this node is shielded.",
         "form",
         /https:\/\/ address/,
       ],
       [
         action,
-        403,
+        "origin_not_allowed",
         "This request's origin is not allowed.",
         "form",
         /contact Mitra/,
       ],
       [
         action,
-        500,
+        "invalid_request",
+        "username: String should have at most 64 characters",
+        "form",
+        /Check each field.*contact Mitra/,
+      ],
+      [
+        action,
+        "server_fault",
         "boom",
         "form",
         /Something went wrong on this node.*contact Mitra/,
@@ -162,8 +193,9 @@ const REFUSALS: [AccountAction, number, string, keyof Problems, RegExp][] = [
 ];
 
 describe("formRefusal", () => {
-  it.each(REFUSALS)("%s %i %s", (action, status, said, field, next) => {
-    const problems = formRefusal(action, new ApiError(status, said), "Mitra");
+  it.each(REFUSALS)("%s %s %s", (action, reason, said, field, next) => {
+    const err = new ApiError(400, said, undefined, reason);
+    const problems = formRefusal(action, err, "Mitra");
     expect(Object.keys(problems)).toEqual([field]);
     expect(problems[field]).toMatch(next);
     expect(problems[field]).not.toMatch(/API key|identity|DID|token/);
@@ -173,6 +205,13 @@ describe("formRefusal", () => {
     expect(
       formRefusal("signIn", new TypeError("Failed to fetch"), "Mitra").form,
     ).toMatch(/could not be reached\. Check your connection/);
+  });
+
+  it("does not repeat an answer that came from something else", () => {
+    const err = new ApiError(502, "<html>Bad gateway</html>");
+    expect(formRefusal("signIn", err, "Mitra").form).toMatch(
+      /^Something went wrong on this node/,
+    );
   });
 
   it("gives a reference to quote when the node sent one", () => {

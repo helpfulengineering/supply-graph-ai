@@ -117,6 +117,19 @@ stay on the node.
 There is no command to enable an account again. OHM refuses to disable the root account,
 or the only account with admin access.
 
+## Accounts left over from failed sign-ups
+
+Before 0.19.0, each sign-up refused because the username was taken left an empty
+account behind. They do no harm: nobody can sign in to one or act as it. To see them:
+
+```bash
+ohm identity accounts list --unused
+```
+
+This lists accounts with no username, recovery code, key or identity. An account an
+admin made and has not used yet looks exactly the same, so OHM deletes none of them.
+Disable any you do not recognise.
+
 ## Where this sits next to Settings
 
 | Task | Where |

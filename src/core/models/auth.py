@@ -103,8 +103,10 @@ class RegistrationCreate(BaseModel):
     """
 
     display_name: str = Field(..., min_length=1, max_length=200)
-    username: Optional[str] = Field(default=None, max_length=64)
-    password: Optional[str] = Field(default=None, max_length=256)
+    # Bounded well above the node's own rules (auth/usernames.py, passwords.py),
+    # so that a value which breaks one is refused with the rule it broke.
+    username: Optional[str] = Field(default=None, max_length=1024)
+    password: Optional[str] = Field(default=None, max_length=1024)
     # Presented by someone who followed an invite link. Ignored when the node
     # is open. Required when the node is invite-only.
     invite: Optional[str] = Field(default=None, max_length=128)
@@ -145,4 +147,5 @@ class RecoveryRedeem(BaseModel):
     """
 
     code: str = Field(..., min_length=1, max_length=512)
-    password: Optional[str] = Field(default=None, max_length=256)
+    # Bounded as in RegistrationCreate
+    password: Optional[str] = Field(default=None, max_length=1024)

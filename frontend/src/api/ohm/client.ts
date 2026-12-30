@@ -66,6 +66,8 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly requestId?: string,
+    /** Why, when the node says so in a fixed word (sign-up, sign-in, recovery). */
+    public readonly reason?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -84,6 +86,12 @@ export function requestIdFromError(
     if (typeof id === "string" && id.trim()) return id;
   }
   return undefined;
+}
+
+/** The fixed word a refused sign-up, sign-in or recovery carries. */
+export function reasonFromError(body: unknown): string | undefined {
+  const reason = (body as { reason?: unknown } | undefined)?.reason;
+  return typeof reason === "string" ? reason : undefined;
 }
 
 /** Best-effort human message from a JSON error body ({message} or {detail}). */

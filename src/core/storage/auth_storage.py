@@ -215,15 +215,12 @@ class AuthStorage:
 
         return keys
 
-    async def delete_key(self, key_id: UUID) -> None:
-        """
-        Delete API key from storage.
-
-        Args:
-            key_id: UUID of the key to delete
-        """
-        storage_key = self._get_storage_key(key_id)
-        await self.storage_service.manager.delete_object(storage_key)
+    async def delete_key(self, key: APIKey) -> None:
+        """Delete a key and the pointer that finds it."""
+        manager = self.storage_service.manager
+        if key.token_digest:
+            await manager.delete_object(self._get_index_key(key.token_digest))
+        await manager.delete_object(self._get_storage_key(key.key_id))
 
     async def _is_revoked(self, key_id: UUID) -> bool:
         try:

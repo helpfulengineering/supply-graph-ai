@@ -219,6 +219,22 @@ def test_accounts_subgroup_commands():
         assert cmd in result.output
 
 
+def test_accounts_list_can_show_only_the_unused_ones(monkeypatch):
+    asked = []
+
+    async def fake(cli_ctx, method, path, json=None):
+        asked.append(path)
+        return []
+
+    monkeypatch.setattr("src.cli.identity._request", fake)
+    for args in (["accounts", "list"], ["accounts", "list", "--unused"]):
+        result = CliRunner().invoke(
+            identity_group, args, obj=CLIContext(CLIConfig()), catch_exceptions=False
+        )
+        assert result.exit_code == 0
+    assert asked == ["/accounts", "/accounts?unused=true"]
+
+
 def test_a_refused_disable_says_why(monkeypatch):
     def refuse(request):
         return httpx.Response(

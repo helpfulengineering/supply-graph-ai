@@ -91,7 +91,7 @@ async def list_all(manager) -> list[Invite]:
 async def load(manager, invite_id: UUID) -> Optional[Invite]:
     try:
         return _load(await manager.get_object(_record_key(invite_id)))
-    except Exception:
+    except FileNotFoundError:
         return None
 
 
@@ -100,5 +100,5 @@ async def find(manager, digest: str) -> Optional[Invite]:
         pointer = await manager.get_object(_index_key(digest))
         invite_id = UUID(json.loads(pointer.decode("utf-8"))["invite_id"])
         return _load(await manager.get_object(_record_key(invite_id)))
-    except Exception:
+    except FileNotFoundError:
         return None

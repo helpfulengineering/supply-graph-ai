@@ -9,9 +9,10 @@ import hashlib
 import json
 import logging
 import secrets
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional, Set, Tuple
 from uuid import UUID, uuid4
 
 import bcrypt
@@ -45,6 +46,7 @@ from ..auth.passwords import (
     password_problem,
     verify_password,
 )
+from ..auth.refusals import Refusal, RefusalReason
 from ..auth.sessions import (
     ABSOLUTE_DAYS,
     UNSAFE_METHODS,
@@ -889,26 +891,63 @@ class AuthenticationService:
         digest = self._token_digest(token)
         found = await invites.find(self._auth_storage.storage_service.manager, digest)
         if found is None or not secrets.compare_digest(digest, found.token_digest):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="That invite is not valid.",
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.INVITE_UNKNOWN,
+                "That invite is not valid.",
             )
         if found.revoked:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="That invite has been revoked.",
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.INVITE_REVOKED,
+                "That invite has been revoked.",
             )
         if found.expires_at <= datetime.utcnow():
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="That invite has expired.",
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.INVITE_EXPIRED,
+                "That invite has expired.",
             )
         if found.use_limit is not None and found.uses >= found.use_limit:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="That invite has no uses left.",
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.INVITE_USED_UP,
+                "That invite has no uses left.",
             )
         return found
+
+    @asynccontextmanager
+    async def _all_or_nothing(self, account: Account) -> AsyncIterator[None]:
+        """Remove everything a sign-up saved when one of its steps fails.
+
+        Otherwise the name stays taken by an account nobody was given the
+        recovery code for.
+        """
+        try:
+            yield
+        except Exception:
+            # Each on its own: one that fails must not keep the others, and the
+            # username above all, from being given back.
+            for discard in (
+                self._account_storage.discard(account),
+                self._identity_store.discard(str(account.id)),
+                self._delete_account_keys(account),
+            ):
+                try:
+                    await discard
+                except Exception as exc:  # noqa: BLE001 (the first failure is raised)
+                    logger.error(
+                        "A sign-up failed, and part of account %s could not be "
+                        "removed: %s",
+                        account.id,
+                        exc,
+                    )
+            raise
+
+    async def _delete_account_keys(self, account: Account) -> None:
+        for key in await self._auth_storage.list_keys():
+            if self._owns(key, account.id):
+                await self._auth_storage.delete_key(key)
 
     async def register(self, display_name: str) -> RegistrationResponse:
         """Self-service onboarding: account + person DID + first key, in one call.
@@ -918,26 +957,30 @@ class AuthenticationService:
         Refused unless registration is open.
         """
         await refuse_uninvited(get_security_policy(), self._settings_manager())
+        if not self._account_storage:
+            raise RuntimeError("Storage not available for account creation")
         self._identity_store.require_writable()
-        account = await self.create_account(AccountCreate(display_name=display_name))
-        identity = await self.create_identity(
-            account.id,
-            IdentityKind.PERSON,
-            display_name,
-            # Sign-ups were open, and on a shielded node only an operator opens them.
-            operator_opened=True,
-        )
-        key = await self.create_api_key(
-            APIKeyCreate(
-                name=f"{display_name} (first key)",
-                description="Issued by self-service registration",
-                permissions=list(SELF_SERVICE_PERMISSIONS),
-                account_id=account.id,
-                # Bounded, so an abandoned key stops working on its own.
-                expires_at=self_service_expiry(),
+        account = Account(display_name=display_name)
+        async with self._all_or_nothing(account):
+            await self._account_storage.save_account(account)
+            identity = await self.create_identity(
+                account.id,
+                IdentityKind.PERSON,
+                display_name,
+                # Sign-ups were open, and on a shielded node only an operator opens them.
+                operator_opened=True,
             )
-        )
-        recovery_code = await self._issue_recovery_code(account)
+            key = await self.create_api_key(
+                APIKeyCreate(
+                    name=f"{display_name} (first key)",
+                    description="Issued by self-service registration",
+                    permissions=list(SELF_SERVICE_PERMISSIONS),
+                    account_id=account.id,
+                    # Bounded, so an abandoned key stops working on its own.
+                    expires_at=self_service_expiry(),
+                )
+            )
+            recovery_code = await self._issue_recovery_code(account)
         logger.info(f"Registered account {account.id} with identity {identity.did}")
         return RegistrationResponse(
             account_id=account.id,
@@ -975,41 +1018,42 @@ class AuthenticationService:
         try:
             username = validate_username(username)
         except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=str(exc),
+            raise Refusal(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                RefusalReason.USERNAME_INVALID,
+                str(exc),
             ) from exc
         problem = password_problem(password, username, display_name)
         if problem:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=problem,
-            )
+            raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
         if not self._account_storage:
             raise RuntimeError("Storage not available for account creation")
         self._identity_store.require_writable()
-        account = await self.create_account(AccountCreate(display_name=display_name))
-        account.password_hash = hash_password(password)
+        account = Account(
+            display_name=display_name, password_hash=hash_password(password)
+        )
         try:
             await self._account_storage.claim_username(account, username)
         except UsernameTaken:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="That username is already taken.",
+            raise Refusal(
+                status.HTTP_409_CONFLICT,
+                RefusalReason.USERNAME_TAKEN,
+                "That username is already taken.",
             ) from None
-        identity = await self.create_identity(
-            account.id,
-            IdentityKind.PERSON,
-            display_name,
-            # Sign-ups were open, and on a shielded node only an operator opens them.
-            operator_opened=True,
-        )
-        recovery_code = await self._issue_recovery_code(account)
-        token, csrf, _session = await self._issue_session(account)
-        if accepted is not None:
-            accepted.uses += 1
-            await invites.save(self._auth_storage.storage_service.manager, accepted)
-        logger.info(f"Registered member {account.id} as {username}")
+        async with self._all_or_nothing(account):
+            identity = await self.create_identity(
+                account.id,
+                IdentityKind.PERSON,
+                display_name,
+                # Sign-ups were open, and on a shielded node only an operator opens them.
+                operator_opened=True,
+            )
+            recovery_code = await self._issue_recovery_code(account)
+            token, csrf, _session = await self._issue_session(account)
+            if accepted is not None:
+                accepted.uses += 1
+                await invites.save(manager, accepted)
+        logger.info(f"Registered member {account.id}")
         body = RegistrationResponse(
             account_id=account.id,
             display_name=account.display_name,
@@ -1029,16 +1073,19 @@ class AuthenticationService:
         assert_password_channel(https)
         name = normalize_username(username)
         if login_blocked(name):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many attempts. Wait a minute and try again.",
+            raise Refusal(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                RefusalReason.RATE_LIMITED,
+                "Too many attempts. Wait a minute and try again.",
             )
         account: Optional[Account] = None
         try:
             stored = validate_username(username)
         except ValueError:
             stored = None
-        if stored and self._account_storage:
+        if not self._account_storage:
+            raise RuntimeError("Storage not available for sign-in")
+        if stored:
             account = await self._account_storage.find_by_username(stored)
         if account is not None and account.password_hash:
             ok = verify_password(password, account.password_hash)
@@ -1049,15 +1096,17 @@ class AuthenticationService:
             verify_password(password, DUMMY_PASSWORD_HASH)
             ok = False
         if account is not None and account.disabled and ok:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="That account is disabled",
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.ACCOUNT_DISABLED,
+                "That account is disabled",
             )
         if not ok or account is None:
             note_login_failure(name)
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=LOGIN_FAILURE,
+            raise Refusal(
+                status.HTTP_401_UNAUTHORIZED,
+                RefusalReason.WRONG_CREDENTIALS,
+                LOGIN_FAILURE,
             )
         clear_login_attempts(name)
         try:
@@ -1116,12 +1165,11 @@ class AuthenticationService:
         """The account this code opens. Does not consume the code."""
         policy = get_security_policy()
         if not policy.open_registration:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=(
-                    "Recovery codes are turned off on this node. To get back in, "
-                    f"contact {settings.OHM_NODE_OPERATOR}."
-                ),
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.RECOVERY_OFF,
+                "Recovery codes are turned off on this node. To get back in, "
+                f"contact {settings.OHM_NODE_OPERATOR}.",
             )
         if not self._account_storage or not self._auth_storage:
             raise RuntimeError("Storage not available for recovery")
@@ -1136,15 +1184,16 @@ class AuthenticationService:
             or not account.recovery_digest
             or not secrets.compare_digest(digest, account.recovery_digest)
         ):
-            logger.warning("Recovery attempted with an unrecognised code")
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="That recovery code is not valid",
+            raise Refusal(
+                status.HTTP_401_UNAUTHORIZED,
+                RefusalReason.RECOVERY_CODE_UNKNOWN,
+                "That recovery code is not valid",
             )
         if account.disabled:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="That account is disabled",
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.ACCOUNT_DISABLED,
+                "That account is disabled",
             )
         return account
 
@@ -1222,10 +1271,7 @@ class AuthenticationService:
             password, account.username or "", account.display_name
         )
         if problem:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=problem,
-            )
+            raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
         # Before anything is spent: a failure here must leave the code usable.
         did = await self._ensure_identity(account)
         await self._revoke_account_keys(account)
@@ -1296,6 +1342,26 @@ class AuthenticationService:
         if not self._account_storage:
             return []
         return await self._account_storage.list_accounts()
+
+    async def list_unused_accounts(self) -> List[Account]:
+        """Accounts nobody can sign in to or act as.
+
+        Before 0.19.0 each sign-up refused for a taken username left one. An
+        account an admin made and has not used yet looks the same.
+        """
+        in_use = {str(ROOT_ACCOUNT_ID)}
+        if self._auth_storage:
+            in_use |= {str(k.created_by) for k in await self._auth_storage.list_keys()}
+        if self._identity_store:
+            identities = await self._identity_store.list_identities()
+            in_use |= {str(i.account_id) for i in identities}
+        return [
+            account
+            for account in await self.list_accounts()
+            if str(account.id) not in in_use
+            and account.kind == AccountKind.PERSON
+            and not (account.disabled or account.username or account.recovery_digest)
+        ]
 
     async def member_account_ids(self) -> Set[str]:
         """Ids of this node's members: its enabled person accounts.

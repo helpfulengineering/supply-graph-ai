@@ -25,10 +25,10 @@ function renderView() {
   );
 }
 
-function loginFails(status: number, detail: string) {
+function loginFails(status: number, detail: string, reason: string) {
   server.use(
     http.post("*/v1/api/identity/login", () =>
-      HttpResponse.json({ detail }, { status }),
+      HttpResponse.json({ detail, reason }, { status }),
     ),
   );
 }
@@ -51,7 +51,7 @@ describe("LoginView failures", () => {
   // generic 401 copy) is wrong here and sent an operator looking for a key
   // problem that did not exist (#669).
   it("says the two do not match and names the way back in", async () => {
-    loginFails(401, "Username or password is incorrect.");
+    loginFails(401, "Username or password is incorrect.", "wrong_credentials");
     await submit();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -64,7 +64,11 @@ describe("LoginView failures", () => {
   });
 
   it("says how long to wait when sign-in is rate limited", async () => {
-    loginFails(429, "Too many attempts. Wait a minute and try again.");
+    loginFails(
+      429,
+      "Too many attempts. Wait a minute and try again.",
+      "rate_limited",
+    );
     await submit();
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Too many attempts. Wait one minute, then try again.",
@@ -75,6 +79,7 @@ describe("LoginView failures", () => {
     loginFails(
       403,
       "Password sign-in requires HTTPS while this node is shielded.",
+      "https_required",
     );
     await submit();
     expect(await screen.findByRole("alert")).toHaveTextContent(

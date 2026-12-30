@@ -1,9 +1,37 @@
 import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
+
+from src.config.security_policy import allows_full_metadata_logging
+
+#: What a log call may attach to a line with ``extra=``. Anything else is left
+#: out, so that a new field is added here on purpose: a log outlives the request
+#: and is read by people who were not party to it.
+ALLOWED_FIELDS = (
+    "request_id",
+    "user_id",
+    "trace_id",
+    "endpoint",
+    "method",
+    "path",
+    "status_code",
+    "processing_time",
+    "client_ip",
+    "limit",
+    "error_type",
+    # Sign-up, sign-in and recovery attempts (api/account_attempts.py)
+    "action",
+    "outcome",
+    "reason",
+)
+
+#: A username is part of the name its record is stored under, so a storage error
+#: quotes it. The prefix is ``AUTH_USERNAME_INDEX_PREFIX``.
+_USERNAME_RECORD = re.compile(r"(auth(?:/|%2F)usernames(?:/|%2F))[a-z0-9._-]+", re.I)
 
 
 def _is_container_environment() -> bool:
@@ -69,28 +97,13 @@ class StructuredLogFormatter(logging.Formatter):
         if trace_id:
             log_data["trace"] = trace_id
 
-        # Add request context if present
-        if hasattr(record, "request_id"):
-            log_data["request_id"] = record.request_id
-        if hasattr(record, "user_id"):
-            log_data["user_id"] = record.user_id
-
-        # Add extra fields if present
-        if hasattr(record, "extra") and record.extra:
-            log_data.update(record.extra)
-        # Also check for any custom attributes added to the record
-        for key in [
-            "request_id",
-            "user_id",
-            "trace_id",
-            "endpoint",
-            "method",
-            "status_code",
-        ]:
-            if hasattr(record, key):
-                value = getattr(record, key)
-                if value is not None:
-                    log_data[key] = value
+        for key in ALLOWED_FIELDS:
+            value = getattr(record, key, None)
+            if value is None:
+                continue
+            if key == "client_ip" and not allows_full_metadata_logging():
+                continue
+            log_data[key] = value
 
         # Add exception info if present
         if record.exc_info:
@@ -100,11 +113,14 @@ class StructuredLogFormatter(logging.Formatter):
                 "traceback": self.formatException(record.exc_info),
             }
 
-        # Add HTTP request info if present (for access logs)
-        if hasattr(record, "http_request"):
-            log_data["httpRequest"] = record.http_request
+        return _USERNAME_RECORD.sub(r"\1[username]", json.dumps(log_data, default=str))
 
-        return json.dumps(log_data)
+
+def _hide_client_address(record: logging.LogRecord) -> bool:
+    """Take the caller's address out of the web server's own access line."""
+    if isinstance(record.args, tuple) and not allows_full_metadata_logging():
+        record.args = ("-", *record.args[1:])
+    return True
 
 
 def setup_logging(level: int = logging.INFO, log_file: str = None) -> None:
@@ -140,6 +156,7 @@ def setup_logging(level: int = logging.INFO, log_file: str = None) -> None:
 
     # Set level filter for console handler
     console_handler.setLevel(level)
+    console_handler.addFilter(lambda record: record.levelno < logging.ERROR)
 
     # Route ERROR and CRITICAL to stderr, everything else to stdout
     error_handler = logging.StreamHandler(sys.stderr)
@@ -148,6 +165,7 @@ def setup_logging(level: int = logging.INFO, log_file: str = None) -> None:
 
     root_logger.addHandler(console_handler)
     root_logger.addHandler(error_handler)
+    logging.getLogger("uvicorn.access").addFilter(_hide_client_address)
 
     # Ensure logs are flushed immediately (important for Cloud Run)
     # Set unbuffered mode for stdout/stderr in container environments

@@ -208,12 +208,22 @@ describe("RegisterView — session (#570)", () => {
   // ("sign in, then try again", "conflicts with something already saved") is wrong or
   // vague here. The server says exactly what was refused (#669).
   it.each([
-    [409, "That username is already taken.", /taken\. Choose another one/],
-    [403, "That invite has expired.", /expired\. To get a new link, contact/],
-  ])("says what a %i means and what to do", async (status, detail, shown) => {
+    [
+      409,
+      "username_taken",
+      "That username is already taken.",
+      /taken\. Choose another one/,
+    ],
+    [
+      403,
+      "invite_expired",
+      "That invite has expired.",
+      /expired\. To get a new link, contact/,
+    ],
+  ])("%i %s says what to do", async (status, reason, detail, shown) => {
     server.use(
       http.post("*/v1/api/identity/register", () =>
-        HttpResponse.json({ detail }, { status }),
+        HttpResponse.json({ detail, reason }, { status }),
       ),
     );
     const user = userEvent.setup();
