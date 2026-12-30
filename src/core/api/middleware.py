@@ -5,6 +5,7 @@ This module provides middleware components for consistent request handling,
 logging, and performance monitoring across all API endpoints.
 """
 
+import hmac
 import os
 import time
 import uuid
@@ -12,11 +13,20 @@ import uuid
 from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.types import ASGIApp, Receive, Scope, Send
+from uvicorn.middleware.proxy_headers import _TrustedHosts
+
+from src.config.proxy_trust import forwarded_allow_ips, website_proxy_secret
 
 from ..auth.refusals import RefusalReason
 from ..utils.logging import get_logger
 from .account_attempts import note_reason, record_attempt
-from .constants.headers import HEADER_PROCESSING_TIME, HEADER_REQUEST_ID
+from .constants.headers import (
+    HEADER_PROCESSING_TIME,
+    HEADER_REQUEST_ID,
+    HEADER_WEBSITE_FORWARDED_FOR,
+    HEADER_WEBSITE_SECRET,
+)
 
 # Set up logging
 logger = get_logger(__name__)
@@ -32,6 +42,55 @@ def _route_of(request: Request) -> str:
     if route is None:
         return "(no route)"
     return f"{request.scope.get('root_path', '')}{route.path}"
+
+
+class WebsiteVisitorMiddleware:
+    """Give a request that came through the website its visitor's address (#746).
+
+    The website passes on the ``X-Forwarded-For`` it received, with the secret
+    that only it and this API hold. The visitor is then found by the same rules
+    as for any other proxy (src/config/proxy_trust.py).
+    """
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+        self.secret = website_proxy_secret().encode()
+        self.trusted_hosts = _TrustedHosts(forwarded_allow_ips())
+        self.warned = False
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            self._identify_visitor(scope)
+        await self.app(scope, receive, send)
+
+    def _identify_visitor(self, scope: Scope) -> None:
+        headers = dict(scope["headers"])
+        sent_secret = headers.pop(HEADER_WEBSITE_SECRET.lower().encode(), None)
+        if sent_secret is None:
+            return
+        # Taken out so that nothing further in can log it.
+        scope["headers"] = [
+            (name, value)
+            for name, value in scope["headers"]
+            if name != HEADER_WEBSITE_SECRET.lower().encode()
+        ]
+
+        if not self.secret or not hmac.compare_digest(sent_secret, self.secret):
+            if not self.warned:
+                self.warned = True
+                logger.warning(
+                    "A request carried a website secret that does not match this "
+                    "node's OHM_PROXY_SECRET. If it came from your website, set the "
+                    "same value on both: until then its visitors share request "
+                    "limits. Logged once per process."
+                )
+            return
+
+        forwarded_for = headers.get(HEADER_WEBSITE_FORWARDED_FOR.lower().encode())
+        if forwarded_for:
+            scope["client"] = self.trusted_hosts.get_trusted_client_address(
+                forwarded_for.decode("latin1")
+            )
 
 
 class RequestTrackingMiddleware(BaseHTTPMiddleware):
@@ -497,5 +556,8 @@ def setup_api_middleware(app, metrics_tracker=None):
 
     # Request tracking (last to execute, first to be added)
     app.add_middleware(RequestTrackingMiddleware, metrics_tracker=metrics_tracker)
+
+    # Outside the rest: they all log or count by the client address it corrects.
+    app.add_middleware(WebsiteVisitorMiddleware)
 
     logger.info("API middleware setup completed")

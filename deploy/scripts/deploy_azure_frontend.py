@@ -4,7 +4,8 @@
 Updates the frontend container app's image and applies its non-secret
 per-environment config (``API_UPSTREAM_URL``, ``PORT``) from the
 ``[frontend]`` table of ``config/environments/<environment>.toml`` via
-``--set-env-vars`` (additive). The frontend has no secrets.
+``--set-env-vars`` (additive). Its one secret, ``OHM_PROXY_SECRET``, is set on the
+app by hand and left untouched here.
 
 The container app itself (ingress, target port 8080) is provisioned once
 out-of-band; this script only updates an existing app, mirroring
@@ -90,8 +91,8 @@ def main():
         print("❌ Error: --subscription-id is required or set AZURE_SUBSCRIPTION_ID")
         return 1
 
-    # Non-secret frontend config from the centralized config surface. The
-    # frontend has no secrets; API_UPSTREAM_URL / PORT are the whole surface.
+    # Non-secret frontend config from the centralized config surface.
+    # OHM_PROXY_SECRET is a secretRef on the app, which this update leaves alone.
     environment_vars = frontend_deploy_env_vars(args.environment)
     if not environment_vars.get("API_UPSTREAM_URL"):
         print(

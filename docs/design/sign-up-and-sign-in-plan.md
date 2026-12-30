@@ -242,10 +242,12 @@ key page, makes the pull request fail.
 1. **Shared limits.** Sign-in allows 5 attempts a minute per network address, and
    sign-up allows 10. **Checked 2026-12-29, after 0.19.0: visitors shared them.** The
    API logged Azure's own ingress address for everyone, whether they came through
-   the website or straight to the API. The fix trusts that range. **Check again
-   after the next deploy:** the website adds a second hop, and if that one has a
-   public address, people using the website still share a limit until
-   `FORWARDED_ALLOW_IPS` names it.
+   the website or straight to the API. The fix trusts that range. **Checked
+   again after 0.19.1:** fixed for callers who reach the API directly, but the
+   website calls it from changing public addresses, so its visitors still shared.
+   0.19.2 has the website prove itself with `OHM_PROXY_SECRET`
+   ([#746](https://github.com/helpfulengineering/supply-graph-ai/issues/746)).
+   **Check again** once the secret is set on both production apps.
 2. **Lasting storage.** Check whether the API's `OHM_FEDERATION_DATA_DIR` folder
    is on mounted storage. **Checked 2026-12-29: it is not.** Since slice 3 the
    sign-up setting no longer depends on it, and since 0.18.2 neither do members'

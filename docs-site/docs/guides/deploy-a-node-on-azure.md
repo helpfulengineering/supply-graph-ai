@@ -71,6 +71,10 @@ The module outputs the API hostname (`fqdn`) and a sensitive admin API key.
 Point a reverse proxy — or the frontend image's `API_UPSTREAM_URL` — at that
 HTTPS origin.
 
+If you run the website too, set the same `OHM_PROXY_SECRET` on it and on the API, so
+that its visitors don't share one sign-in limit. See
+[Security modes](security-modes.md#when-the-website-reaches-the-api-over-the-internet).
+
 ### What `enable_jobs` and `environment` do
 
 | Setting | Effect |

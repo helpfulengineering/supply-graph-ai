@@ -106,6 +106,21 @@ proxy's address or CIDR. The value replaces the default, so list every proxy.
 The sign that it is needed: the log shows one `client_ip` for everybody. Widening it back to `*` is supported but means any peer
 can claim to be any client.
 
+**The website is a proxy that no address list can name.** On Azure Container Apps
+its `/v1` proxy reaches the API from public addresses that change and that other
+customers share. It proves itself with a secret instead: with `OHM_PROXY_SECRET`
+set on both, the website sends the `X-Forwarded-For` it received as
+`X-OHM-Forwarded-For`, next to `X-OHM-Proxy-Secret`. `WebsiteVisitorMiddleware`
+believes the list only if the secret matches, then picks the visitor by the
+`FORWARDED_ALLOW_IPS` rules above. It removes the secret from the request before
+anything can log it.
+
+- With no secret, or the wrong one, the caller keeps the address it connected from.
+- The website drops a visitor's own copies of both headers. It cannot tell a forged
+  `X-Forwarded-For` from a real one, so its ingress must append to that header.
+- Calling the API by its internal app name was ruled out: Azure would report that
+  hop as plain HTTP, and session cookies would lose `Secure`.
+
 **The limiter counts per process.** With N workers the effective budget is
 N x the configured rate: loose but bounded, and adequate for a coarse abuse
 brake. It is not adequate for anything that must count exactly — an attempt
