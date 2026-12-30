@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-29
+
+### Added
+
+- Every sign-up, sign-in and recovery attempt now writes one log line saying what was tried, how it ended and why, and never who tried. The API returns the same fixed `reason` beside its message. [Troubleshooting](https://github.com/helpfulengineering/supply-graph-ai/blob/main/docs-site/docs/guides/troubleshooting.md) lists each reason and what to do about it.
+- `ohm identity accounts list --unused` (`GET /v1/api/identity/accounts?unused=true`) lists accounts nobody can sign in to or act as, which is what older versions left behind when a username was taken.
+- **People → Members** now shows how many people tried to sign up, sign in or recover an account over the last 30 days, and what stopped those who could not. Days when nobody could join, or when the node broke, are listed first. Admins and coordinators see it there, with `ohm identity signup-stats`, or from `GET /v1/api/identity/signup-stats`. These are daily counts and never say who. See [Is anyone failing to join?](https://github.com/helpfulengineering/supply-graph-ai/blob/main/docs-site/docs/guides/manage-people.md#is-anyone-failing-to-join).
+
+### Changed
+
+- `GET /v1/api/utility/metrics` groups requests by route, such as `/v1/api/okh/{id}`. It used to list each address asked for, which exposed account and job IDs and grew with every one. Addresses that match no route are counted together as `(no route)`.
+
+### Fixed
+
+- The API's log now includes the status code, path, duration and client address of each request, which were dropped, and writes each error once instead of twice. Only a fixed list of fields can reach the log.
+- A sign-up refused for a taken username no longer leaves an empty account behind, and one that fails part way is undone, so the person can try again under the same name.
+- When storage cannot be reached, sign-in and recovery now report a fault on the node. They used to say that the password or recovery code was wrong.
+- Opening or closing sign-ups now shows as soon as someone reloads the page. The browser kept the old answer for up to five minutes, so a person told that sign-ups were closed was still turned away after they had been opened. The sign-up counts and member list under **People → Members** are now up to date each time you open them. They could be an hour old.
+
+### Security
+
+- Usernames are no longer written to the log, including inside storage errors, and a `shielded` node leaves client addresses out of its own log.
+- The web app no longer leaves an API key or a person's records behind in the browser. A key pasted into **Settings → Session** was also written to the browser's lasting storage, where it stayed after the tab was closed, and records only you could see stayed readable there after you signed out. Upgrading erases what was saved the next time the site is opened in that browser. **If you have pasted an admin or script key on a computer other people use, revoke it and make a new one.** For the operator's key, change `API_KEYS` and restart the node.
+
 ## [0.18.2] - 2026-12-29
 
 ### Fixed
