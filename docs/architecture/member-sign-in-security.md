@@ -27,8 +27,8 @@ reviewed and approved" criterion refers to.
 - Recovery codes use the same generator and digest scheme. Redeeming one
   revokes every key on the account and issues a new code.
 - Rate limits are in-process and keyed by client IP. `register` allows 10 per
-  minute and `recover` 5 per minute. Client IP is trusted only from loopback
-  and private-range proxies (`FORWARDED_ALLOW_IPS`).
+  minute and `recover` 5 per minute. Client IP is trusted only from loopback,
+  private-range and Azure ingress proxies (`FORWARDED_ALLOW_IPS`).
 - The UI reaches the API on its own origin through the Next.js `/v1` proxy.
   Default installs serve plain HTTP on a LAN address. TLS, where present, ends
   at a platform ingress.

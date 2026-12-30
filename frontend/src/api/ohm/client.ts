@@ -12,7 +12,7 @@
  */
 import createClient from "openapi-fetch";
 import type { paths } from "../generated/schema";
-import { hasSessionHint, readCsrfToken } from "../../features/auth/sessionHint";
+import { readCsrfToken, usesSession } from "../../features/auth/sessionHint";
 import { authHeader } from "../../features/auth/tokenStorage";
 
 // Absolute base so requests work identically in the browser (real origin +
@@ -39,9 +39,8 @@ export const apiClient = createClient<paths>({
 
 apiClient.use({
   async onRequest({ request }) {
-    // A session cookie wins over a pasted key. The key stays in storage; it
-    // is simply not sent while the session hint is set (#570).
-    if (hasSessionHint()) {
+    // The node reads the key and ignores the cookie when it gets both.
+    if (usesSession()) {
       request.headers.delete("Authorization");
     } else {
       const auth = authHeader();

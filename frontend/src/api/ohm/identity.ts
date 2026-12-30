@@ -21,7 +21,7 @@ import {
   reasonFromError,
   requestIdFromError,
 } from "./client";
-import { hasSessionHint, readCsrfToken } from "../../features/auth/sessionHint";
+import { readCsrfToken, usesSession } from "../../features/auth/sessionHint";
 import { authHeader } from "../../features/auth/tokenStorage";
 import type { components } from "../generated/schema";
 
@@ -78,7 +78,7 @@ async function identityFetch<T>(path: string, init?: RequestInit): Promise<T> {
     headers: {
       Accept: "application/json",
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
-      ...(hasSessionHint() ? {} : authHeader()),
+      ...(usesSession() ? {} : authHeader()),
       ...(csrf && method !== "GET" && method !== "HEAD" && method !== "OPTIONS"
         ? { "X-OHM-CSRF": csrf }
         : {}),

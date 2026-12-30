@@ -80,9 +80,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const [sessionEnded, setSessionEnded] = useState(false);
+  // The same rule as `usesSession`, from state so that a change is rendered.
+  const viaSession = sessionHint && sessionOrigin !== "pasted";
 
   const whoami = useQuery({
-    queryKey: ["identity", "whoami", sessionHint ? "session" : token],
+    queryKey: ["identity", "whoami", viaSession ? "session" : token],
     queryFn: fetchWhoami,
     enabled: sessionHint || Boolean(token),
     retry: false,
@@ -93,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!(whoami.error instanceof ApiError) || whoami.error.status !== 401) {
       return;
     }
-    if (sessionHint) {
+    if (viaSession) {
       clearSessionHint();
       setSessionHint(false);
       setSessionEnded(true);
@@ -105,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionOrigin(null);
     setAuthFailure(reason);
     setRefusal(reason);
-  }, [whoami.error, sessionHint]);
+  }, [whoami.error, viaSession]);
 
   // Records are cached as the last person was allowed to see them, so they go
   // whenever that person changes. Not the ones on screen: someone signing in
@@ -135,6 +137,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const settled = queryClient.resetQueries({
       queryKey: ["identity", "whoami"],
     });
+    clearToken();
+    setTokenState(null);
+    setSessionOrigin(null);
     markSessionHint();
     setSessionHint(true);
     setSessionEnded(false);

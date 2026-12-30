@@ -3,9 +3,10 @@
  *
  * The cookie itself is HttpOnly, so script cannot see it. The hint is not a
  * credential. It lives in localStorage so a new tab still knows to send the
- * cookie. It tells the client to send the cookie and the CSRF header, and to
- * leave any pasted API key out of the request while the session lasts.
+ * cookie. It tells the client to send the cookie and the CSRF header, unless
+ * this tab has a pasted key.
  */
+import { getSessionOrigin } from "./tokenStorage";
 
 const HINT_KEY = "ohm_session_hint";
 
@@ -24,6 +25,17 @@ export function hasSessionHint(): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether this tab acts through the session.
+ *
+ * A key pasted into the tab comes first: someone signed in to their own account
+ * pastes one to act as someone else. Signing in drops the key, so the last thing
+ * a person did is what counts.
+ */
+export function usesSession(): boolean {
+  return hasSessionHint() && getSessionOrigin() !== "pasted";
 }
 
 export function markSessionHint(): void {

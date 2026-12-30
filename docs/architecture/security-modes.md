@@ -90,7 +90,7 @@ entirely when it is not. `FORWARDED_ALLOW_IPS` names those peers.
 
 | Value | Effect |
 |---|---|
-| default (loopback + RFC1918) | Platform ingress is believed; a direct public caller's forwarded headers are ignored |
+| default (loopback + RFC1918 + `100.64.0.0/10`, where Azure Container Apps' ingress connects from) | Platform ingress is believed; a direct public caller's forwarded headers are ignored |
 | `*` | **Every** peer is believed, and uvicorn then takes the *leftmost* `X-Forwarded-For` entry — the part the caller writes |
 
 It was `*`. That is why the per-client rate limit could be evaded by sending a
@@ -101,8 +101,9 @@ behind a TLS-terminating ingress — so the fix was to name the proxies, not to
 stop trusting them. See `src/config/proxy_trust.py`.
 
 **If your topology differs** — a reverse proxy on a public address, a service
-mesh, an ingress outside the private ranges — set `FORWARDED_ALLOW_IPS` to that
-proxy's address or CIDR. Widening it back to `*` is supported but means any peer
+mesh, an ingress outside those ranges — set `FORWARDED_ALLOW_IPS` to that
+proxy's address or CIDR. The value replaces the default, so list every proxy.
+The sign that it is needed: the log shows one `client_ip` for everybody. Widening it back to `*` is supported but means any peer
 can claim to be any client.
 
 **The limiter counts per process.** With N workers the effective budget is

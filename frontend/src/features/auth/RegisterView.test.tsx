@@ -45,6 +45,24 @@ async function registerAs(
 }
 
 describe("RegisterView", () => {
+  it("shows the form, and does not keep asking, when the node does not answer", async () => {
+    let asked = 0;
+    server.use(
+      http.get("*/v1/api/identity/security-policy", () => {
+        asked += 1;
+        return HttpResponse.json({ detail: "Too many" }, { status: 429 });
+      }),
+    );
+    renderView();
+
+    const field = await screen.findByLabelText("Username");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    // The same field, so what someone has typed is still there.
+    expect(field).toBeInTheDocument();
+    expect(asked).toBeLessThanOrEqual(2);
+  });
+
   it("signs the visitor in without handing them a token", async () => {
     const user = userEvent.setup();
     renderView();
