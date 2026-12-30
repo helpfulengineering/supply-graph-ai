@@ -407,6 +407,9 @@ export function resolveDemoRoute(method: string, pathname: string): DemoRoute {
   if (verb === "POST" && pathname === "/v1/api/identity/register") {
     return json(registrationFixture);
   }
+  if (verb === "POST" && pathname === "/v1/api/identity/form-opened") {
+    return json(null);
+  }
   if (verb === "POST" && pathname === "/v1/api/identity/login") {
     return json(whoamiAdminFixture);
   }

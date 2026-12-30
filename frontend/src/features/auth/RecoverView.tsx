@@ -10,7 +10,12 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
 import { RecoverForm } from "./AccountForms";
-import { operatorName, useEntrance, useSecurityPolicy } from "./entrance";
+import {
+  operatorName,
+  useCountOpened,
+  useEntrance,
+  useSecurityPolicy,
+} from "./entrance";
 import { RecoveryKeep } from "./RecoveryKeep";
 
 /**
@@ -25,6 +30,8 @@ export function RecoverView() {
   const policy = useSecurityPolicy();
   const [newCode, setNewCode] = useState<string | null>(null);
   const proceed = () => router.push(next ?? "/account");
+  const off = policy.data?.open_registration === false;
+  useCountOpened("recovery", off);
 
   if (newCode) {
     return (
@@ -43,7 +50,7 @@ export function RecoverView() {
     );
   }
 
-  if (policy.data && !policy.data.open_registration) {
+  if (off) {
     return (
       <>
         <PageHero title="Set a new password" />

@@ -637,32 +637,21 @@ class MetricsTracker:
         # Thread safety
         self._lock = threading.Lock()
 
-    def start_request(self, request_id: str, method: str, path: str) -> None:
+    def start_request(self, request_id: str, method: str) -> None:
         """
         Track HTTP request start.
 
         Args:
             request_id: Unique request identifier
             method: HTTP method (GET, POST, etc.)
-            path: Request path
         """
         try:
             with self._lock:
-                request_metrics = RequestMetrics(
+                self._active_requests[request_id] = RequestMetrics(
                     request_id=request_id,
                     method=method,
-                    path=path,
+                    path="",  # The route is known once the request is over
                     start_time=datetime.now(),
-                )
-                self._active_requests[request_id] = request_metrics
-
-                # Record in performance metrics
-                self.performance_metrics.record_operation(
-                    operation=f"{method} {path}",
-                    duration_ms=0.0,  # Will be updated on end
-                    component="api",
-                    success=True,
-                    metadata={"request_id": request_id},
                 )
         except Exception as e:
             # Don't fail requests if metrics collection fails
@@ -671,6 +660,7 @@ class MetricsTracker:
     def end_request(
         self,
         request_id: str,
+        path: str,
         success: bool,
         status_code: int,
         processing_time: float,
@@ -681,6 +671,7 @@ class MetricsTracker:
 
         Args:
             request_id: Unique request identifier
+            path: The route that answered, not the address asked for
             success: Whether request succeeded
             status_code: HTTP status code
             processing_time: Request processing time in seconds
@@ -696,6 +687,7 @@ class MetricsTracker:
                     return
 
                 # Update request metrics
+                request_metrics.path = path
                 request_metrics.end_time = datetime.now()
                 request_metrics.status_code = status_code
                 request_metrics.processing_time = processing_time

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { InvitesPanel } from "../features/settings/InvitesPanel";
 import { MembersPanel } from "../features/settings/MembersPanel";
 import { OrganisationsPanel } from "../features/settings/OrganisationsPanel";
+import { SignupStatsPanel } from "../features/settings/SignupStatsPanel";
 import { useAuth } from "../context/AuthContext";
 
 const peopleTabs = [
@@ -16,7 +17,13 @@ const peopleTabs = [
 
 function panelFor(pathname: string) {
   if (pathname.includes("/invites")) return <InvitesPanel />;
-  if (pathname.includes("/members")) return <MembersPanel />;
+  if (pathname.includes("/members"))
+    return (
+      <>
+        <SignupStatsPanel />
+        <MembersPanel />
+      </>
+    );
   return <OrganisationsPanel />;
 }
 

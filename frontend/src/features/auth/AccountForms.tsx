@@ -23,7 +23,12 @@ import {
   passwordProblem,
   usernameProblem,
 } from "./accountRules";
-import { operatorName, useEntrance, useSecurityPolicy } from "./entrance";
+import {
+  operatorName,
+  useCountOpened,
+  useEntrance,
+  useSecurityPolicy,
+} from "./entrance";
 import { formRefusal, type AccountAction, type Problems } from "./formRefusal";
 
 /**
@@ -114,6 +119,7 @@ function useAccountForm<T>(
   const ref = useRef<HTMLFormElement>(null);
   const [problems, setProblems] = useState<Problems>({});
   const [submitting, setSubmitting] = useState(false);
+  useCountOpened(action);
 
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>("[aria-invalid]")?.focus();
@@ -183,7 +189,7 @@ export function SignUpForm({
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const { form, problems, submitting } = useAccountForm(
-    "signUp",
+    "sign_up",
     () => ({
       username: usernameProblem(username),
       password: passwordProblem(password),
@@ -250,7 +256,7 @@ export function SignInForm({
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const { form, problems, submitting } = useAccountForm(
-    "signIn",
+    "sign_in",
     () => ({
       username: username.trim() ? undefined : "Enter your username.",
       password: password ? undefined : "Enter your password.",
@@ -304,7 +310,7 @@ export function RecoverForm({
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const { form, problems, submitting } = useAccountForm(
-    "recover",
+    "recovery",
     () => ({
       code: code.trim() ? undefined : "Enter your recovery code.",
       password: passwordProblem(password),

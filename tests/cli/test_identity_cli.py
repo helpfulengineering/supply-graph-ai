@@ -235,6 +235,45 @@ def test_accounts_list_can_show_only_the_unused_ones(monkeypatch):
     assert asked == ["/accounts", "/accounts?unused=true"]
 
 
+def test_signup_stats_shows_the_bad_days_and_why(monkeypatch):
+    nothing = {"opened": 0, "succeeded": 0, "refused": 0, "failed": 0, "reasons": {}}
+    reasons = {"server_fault": 1, "invite_expired": 3}
+    bad = {**nothing, "opened": 7, "refused": 3, "failed": 1, "reasons": reasons}
+    days = [
+        {
+            "date": "2027-03-31",
+            "sign_up": bad,
+            "sign_in": nothing,
+            "recovery": nothing,
+            "nobody_joined": True,
+            "server_fault": True,
+        }
+    ]
+
+    async def fake(cli_ctx, method, path, json=None):
+        assert (method, path) == ("GET", "/signup-stats")
+        return days
+
+    monkeypatch.setattr("src.cli.identity._request", fake)
+
+    def run():
+        return CliRunner().invoke(
+            identity_group,
+            ["signup-stats"],
+            obj=CLIContext(CLIConfig()),
+            catch_exceptions=False,
+        )
+
+    assert run().output.splitlines()[-4:] == [
+        "2027-03-31  ! people tried to join and none could, and the node broke",
+        "  sign-up: 7 opened, 3 refused, 1 failed",
+        "    3 invite_expired",
+        "    1 server_fault",
+    ]
+    days.clear()
+    assert "Nobody has tried" in run().output
+
+
 def test_a_refused_disable_says_why(monkeypatch):
     def refuse(request):
         return httpx.Response(

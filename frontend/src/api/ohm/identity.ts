@@ -53,6 +53,7 @@ export type SecurityPolicyPublic =
 export type InviteSummary = components["schemas"]["InviteSummary"];
 export type MintedInvite = components["schemas"]["MintedInviteResponse"];
 export type MemberInventoryRow = components["schemas"]["MemberInventoryRow"];
+export type SignupDay = components["schemas"]["SignupDay"];
 
 /** A stranger can register here without an invite. */
 export function registrationIsOpen(
@@ -250,6 +251,29 @@ export async function listMembers(): Promise<MemberInventoryRow[]> {
     );
   }
   return data;
+}
+
+export async function fetchSignupStats(): Promise<SignupDay[]> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/identity/signup-stats",
+  );
+  if (error || !response.ok || !data) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "Failed to load sign-up counts"),
+      requestIdFromError(error, response),
+    );
+  }
+  return data;
+}
+
+/** Sent and forgotten: a lost count must not get in anyone's way. */
+export function reportFormOpened(
+  form: components["schemas"]["FormOpened"]["form"],
+): void {
+  apiClient
+    .POST("/api/identity/form-opened", { body: { form } })
+    .catch(() => undefined);
 }
 
 export async function revokeInvite(inviteId: string): Promise<InviteSummary> {

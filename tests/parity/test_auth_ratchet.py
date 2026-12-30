@@ -89,6 +89,9 @@ ANONYMOUS_BY_DESIGN: dict[tuple[str, str], str] = {
     # "Trade a recovery code for a working key — deliberately unauthenticated.
     # The credential this returns is the one the caller lost" — routes/identity.py.
     ("POST", "/v1/api/identity/recover"): "credential recovery",
+    # "Someone was shown a form. Counts one, and keeps nothing else.
+    # Deliberately unauthenticated: they are not signed in yet" — routes/identity.py.
+    ("POST", "/v1/api/identity/form-opened"): "counts a form being shown",
 }
 
 #: Reads that happen to use a mutating method, because the query needs a body.

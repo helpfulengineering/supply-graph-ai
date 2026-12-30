@@ -174,6 +174,21 @@ a facility without either of you needing an account here. Treat the link the
 way you'd treat any unlisted URL: anyone you send it to can open it, and so can
 anyone they send it to.
 
+## What is counted when you sign in
+
+This instance counts how many times a day someone opened the sign-up, sign-in or
+recovery form, how many attempts worked, and why the others did not. Its admins and
+coordinators see those totals, so they notice when people cannot get in.
+
+It is only a number for each day. The counts hold no username, network address,
+browser details or time of day, and nothing connects one attempt to another. They
+are shown for 30 days, deleted the next time anyone uses one of the forms after that,
+and never sent to other instances.
+
+The instance's log is separate. It has a line for each attempt, without the username
+you typed. Unless the instance is `shielded`, the log also has the network address
+each request came from.
+
 ## What this doesn't cover
 
 **Anyone who has already received a record has it.** Federation is

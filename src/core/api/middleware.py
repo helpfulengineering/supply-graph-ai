@@ -15,11 +15,23 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 
 from ..auth.refusals import RefusalReason
 from ..utils.logging import get_logger
-from .account_attempts import log_attempt, note_reason
+from .account_attempts import note_reason, record_attempt
 from .constants.headers import HEADER_PROCESSING_TIME, HEADER_REQUEST_ID
 
 # Set up logging
 logger = get_logger(__name__)
+
+
+def _route_of(request: Request) -> str:
+    """The route that answered, such as ``/v1/api/okh/{id}``.
+
+    Not the address asked for: the metrics would then list every account and job
+    ID, and a scanner could fill them with addresses that do not exist.
+    """
+    route = request.scope.get("route")
+    if route is None:
+        return "(no route)"
+    return f"{request.scope.get('root_path', '')}{route.path}"
 
 
 class RequestTrackingMiddleware(BaseHTTPMiddleware):
@@ -57,9 +69,7 @@ class RequestTrackingMiddleware(BaseHTTPMiddleware):
 
         # Track request start in metrics
         if self.metrics_tracker:
-            self.metrics_tracker.start_request(
-                request_id, request.method, str(request.url.path)
-            )
+            self.metrics_tracker.start_request(request_id, request.method)
 
         try:
             # Process request
@@ -81,12 +91,13 @@ class RequestTrackingMiddleware(BaseHTTPMiddleware):
                 },
             )
 
-            log_attempt(request, response.status_code)
+            record_attempt(request, response.status_code)
 
             # Track successful request in metrics
             if self.metrics_tracker:
                 self.metrics_tracker.end_request(
                     request_id,
+                    _route_of(request),
                     success=True,
                     status_code=response.status_code,
                     processing_time=processing_time,
@@ -116,12 +127,13 @@ class RequestTrackingMiddleware(BaseHTTPMiddleware):
                 exc_info=True,
             )
 
-            log_attempt(request, status.HTTP_500_INTERNAL_SERVER_ERROR)
+            record_attempt(request, status.HTTP_500_INTERNAL_SERVER_ERROR)
 
             # Track failed request in metrics
             if self.metrics_tracker:
                 self.metrics_tracker.end_request(
                     request_id,
+                    _route_of(request),
                     success=False,
                     status_code=500,
                     processing_time=processing_time,

@@ -19,6 +19,9 @@ AUTH_ACCOUNTS_PREFIX = "auth/accounts"
 # migrate, copy, or wipe of auth/ moves these too.
 AUTH_INVITES_PREFIX = "auth/invites"
 AUTH_INVITE_INDEX_PREFIX = "auth/invite-index"
+# How many sign-up, sign-in and recovery attempts a day, one object per server
+# process (see auth/attempt_counts.py). Numbers only.
+ATTEMPT_COUNTS_PREFIX = "auth/attempt-counts"
 IDENTITY_GRANTS_PREFIX = "identity/grants"
 # Members' identities; the private key inside each is encrypted
 IDENTITY_KEYS_PREFIX = "identity/keys"
