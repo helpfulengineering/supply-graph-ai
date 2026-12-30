@@ -12,6 +12,7 @@ export function MembersPanel() {
   const members = useQuery({
     queryKey: ["identity", "members"],
     queryFn: listMembers,
+    staleTime: 0, // Not the hour other lists get: someone is waiting to join
   });
 
   if (members.isPending) {

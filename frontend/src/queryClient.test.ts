@@ -70,4 +70,14 @@ describe("persisted cache", () => {
     expect(shouldPersist(["llm", "health"])).toBe(false);
     expect(shouldPersist(["llm", "providers"])).toBe(false);
   });
+
+  it("does not persist who is signed in, or the key they pasted", () => {
+    expect(shouldPersist(["identity", "whoami", "a-pasted-key"])).toBe(false);
+    expect(shouldPersist(["identity", "security-policy"])).toBe(false);
+  });
+
+  it("persists nothing that was read with a pasted key", () => {
+    sessionStorage.setItem("ohm_api_key", "a-pasted-key");
+    expect(shouldPersist(["okh-list"])).toBe(false);
+  });
 });
