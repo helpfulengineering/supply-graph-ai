@@ -28,7 +28,13 @@ Runs in order, stops at the first failure:
   HTTP against the two-node stack and needs no page. Not in the gate and not
   part of `e2e` or `e2e:real`. Run weekly by
   [`.github/workflows/uat-e2e.yml`](../../.github/workflows/uat-e2e.yml), only
-  when code has changed since the last run. See the rules below.
+  when code has changed since the last run. `@new-visitor` joins, signs in and
+  recovers as a stranger would, and runs on every pull request (the `new-visitor`
+  job in `ci-cd.yml`), with `@membership` beside it when sign-in, accounts or
+  their pages change. See the rules below.
+- **live** (`npm run check:live`, its own config and folder): opens the public
+  site after a deploy and looks for the sign-up, sign-in and recovery forms. It
+  fills in nothing, so it is the one lane that may point at production.
 
 ### The `uat` lane: throwaway nodes only
 

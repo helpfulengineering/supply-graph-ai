@@ -920,6 +920,13 @@ SITE_DOCS: tuple[SiteDoc, ...] = (
     ),
     SiteDoc(
         "identity",
+        "Signing in, accounts and keys: which one you need",
+        "deployed",
+        path="guides/signing-in-accounts-and-keys.md",
+        requires_fe_call="/api/identity/login",
+    ),
+    SiteDoc(
+        "identity",
         "Join a node: register, recover, manage your keys",
         "deployed",
         path="guides/join-a-node.md",

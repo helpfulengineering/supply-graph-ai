@@ -93,6 +93,9 @@ export default defineConfig({
       outputDir: "./artifacts/uat-results",
       use: {
         ...devices["Desktop Chrome"],
+        // The four minutes are for `ohm`. A link or field that has gone missing
+        // should say so in seconds.
+        actionTimeout: 15_000,
         trace: "retain-on-failure",
         video: "retain-on-failure",
       },

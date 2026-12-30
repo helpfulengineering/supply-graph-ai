@@ -52,6 +52,11 @@ the product's intended use cases change, this suite has to change with them —
 otherwise it either blocks a deliberate UX shift or silently certifies an
 outdated path.
 
+`@new-visitor` is the short one: it opens the home page and only clicks until it
+has joined, signed in and recovered. It runs on every pull request. If it fails
+because a link moved, make sure a stranger can still find the way before you
+change the test, and never replace a click with a typed address.
+
 Treat updates with nuance:
 
 - **Same change when the story moves.** If you change a flow the UAT names —
