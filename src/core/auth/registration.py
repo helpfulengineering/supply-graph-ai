@@ -12,12 +12,14 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from fastapi import HTTPException, status
+from fastapi import status
 
 from src.config import settings
 from src.config.security_policy import SecurityPolicy
 from src.core.storage import node_settings
 from src.core.storage.node_settings import SettingUnreadable
+
+from .refusals import Refusal, RefusalReason
 
 logger = logging.getLogger(__name__)
 
@@ -105,13 +107,15 @@ async def refuse_uninvited(policy: SecurityPolicy, manager: Any) -> None:
     if registration is Registration.OPEN:
         return
     if registration is Registration.CLOSED:
+        reason = RefusalReason.REGISTRATION_CLOSED
         detail = (
             "This node is closed to new sign-ups. "
             f"To ask about joining, contact {settings.OHM_NODE_OPERATOR}."
         )
     else:
+        reason = RefusalReason.INVITE_REQUIRED
         detail = (
             "New accounts here need an invite link. "
             f"To get one, contact {settings.OHM_NODE_OPERATOR}."
         )
-    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+    raise Refusal(status.HTTP_403_FORBIDDEN, reason, detail)

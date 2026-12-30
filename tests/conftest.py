@@ -31,6 +31,14 @@ os.environ["STORAGE_PROVIDER"] = "local"
 os.environ["LOCAL_STORAGE_PATH"] = tempfile.mkdtemp(prefix="ohm-tests-")
 atexit.register(shutil.rmtree, os.environ["LOCAL_STORAGE_PATH"], ignore_errors=True)
 
+# The same for the node's own folder, which defaults to `~/.ohm/federation`. The
+# suite left thousands of identities in it, and the app copies every one it finds
+# there into storage at startup, so each run also paid for all the runs before.
+os.environ["OHM_FEDERATION_DATA_DIR"] = tempfile.mkdtemp(prefix="ohm-tests-node-")
+atexit.register(
+    shutil.rmtree, os.environ["OHM_FEDERATION_DATA_DIR"], ignore_errors=True
+)
+
 # Same race, same reason, for the environment name. An unset or unrecognised
 # ENVIRONMENT is production-like on purpose (src/config/schema.py fails closed),
 # and `load_dotenv()` fills it from the project `.env` — which on a machine that

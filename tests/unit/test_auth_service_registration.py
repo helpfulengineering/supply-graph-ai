@@ -6,6 +6,8 @@ what would make one node structurally special rather than merely well-known
 floor, the mode gate, and that one call produces all three planes.
 """
 
+import asyncio
+import json
 from uuid import uuid4
 
 import pytest
@@ -14,6 +16,7 @@ from fastapi import HTTPException
 from src.config.llm_config import CredentialManager
 from src.config.security_policy import SecurityMode, get_security_policy
 from src.core.federation.identity import generate_identity
+from src.core.models.account import AccountCreate
 from src.core.models.provenance import RecordProvenance
 from src.core.services.auth_service import AuthenticationService
 from src.core.storage.account_storage import AccountStorage
@@ -730,3 +733,65 @@ async def test_new_work_is_saved_unsigned_while_a_key_cannot_be_read(
     )
     assert not unsigned.signature
     assert "Saved without a signature" in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("encrypted", [True, False], ids=["storage", "disk"])
+async def test_a_failed_sign_up_removes_its_identity(service, monkeypatch, encrypted):
+    """Wherever the node keeps identities, one nobody was given does not stay."""
+    storage = service._account_storage.storage_service
+    if encrypted:
+        monkeypatch.setenv("OHM_ENCRYPTION_SALT", "salt")
+        monkeypatch.setenv("OHM_ENCRYPTION_PASSWORD", "password")
+        service._identity_store = EncryptedIdentityStore(storage, CredentialManager())
+    kept = await service.register("Ada")
+    before = dict(storage.manager._objects)
+
+    async def fail(_account):
+        raise OSError("storage is down")
+
+    monkeypatch.setattr(service, "_issue_session", fail)
+    with pytest.raises(OSError):
+        await service.register_member("grace", "correct horse", "Grace", https=False)
+
+    assert storage.manager._objects == before
+    held = await service._identity_store.list_identities()
+    assert [i.did for i in held] == [kept.did]
+
+
+@pytest.mark.asyncio
+async def test_two_people_claiming_one_name_at_once_give_one_winner(service):
+    results = await asyncio.gather(
+        *(
+            service.register_member("ada", "correct horse", f"Ada {n}", https=False)
+            for n in range(5)
+        ),
+        return_exceptions=True,
+    )
+    won = [r for r in results if not isinstance(r, Exception)]
+    assert len(won) == 1
+    assert {r.reason.value for r in results if isinstance(r, Exception)} == {
+        "username_taken"
+    }
+    assert [a.id for a in await service.list_accounts()] == [won[0][0].account_id]
+
+
+@pytest.mark.asyncio
+async def test_losing_a_name_to_another_server_leaves_the_winner_alone(service):
+    """Two processes share no lock, so the loser finds out by reading back."""
+    winner = await service.create_account(AccountCreate(display_name="Winner"))
+    manager = service._account_storage.storage_service.manager
+    put = manager.put_object
+
+    async def overtaken(key, data, *args, **kwargs):
+        await put(key, data, *args, **kwargs)
+        if key == "auth/usernames/ada.json":
+            await put(key, json.dumps({"account_id": str(winner.id)}).encode())
+
+    manager.put_object = overtaken
+    with pytest.raises(HTTPException) as exc:
+        await service.register_member("ada", "correct horse", "Ada", https=False)
+
+    assert exc.value.status_code == 409
+    assert [a.id for a in await service.list_accounts()] == [winner.id]
+    assert (await service._account_storage.find_by_username("ada")).id == winner.id

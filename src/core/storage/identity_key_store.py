@@ -20,10 +20,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, List, Optional
 
-from fastapi import HTTPException, status
+from fastapi import status
 
 from src.config.llm_config import CredentialManager
 
+from ..auth.refusals import Refusal, RefusalReason
 from ..federation.identity import (
     NodeIdentity,
     public_key_to_did,
@@ -38,7 +39,7 @@ logger = logging.getLogger(__name__)
 _READS_AT_ONCE = 16
 
 
-class IdentityKeyUnreadable(HTTPException):
+class IdentityKeyUnreadable(Refusal):
     """The node holds this key but cannot use it. A 503 wherever nobody catches it.
 
     Distinct from not holding it, which is ``None``. A caller must never answer
@@ -46,7 +47,9 @@ class IdentityKeyUnreadable(HTTPException):
     """
 
     def __init__(self, detail: str) -> None:
-        super().__init__(status.HTTP_503_SERVICE_UNAVAILABLE, detail)
+        super().__init__(
+            status.HTTP_503_SERVICE_UNAVAILABLE, RefusalReason.SERVER_FAULT, detail
+        )
 
 
 def primary_identity(identities: Iterable[Identity]) -> Optional[Identity]:
@@ -152,6 +155,12 @@ class IdentityKeyStore:
             i for i in await self.list_identities() if i.account_id == account_id
         )
         return found.did if found else None
+
+    async def discard(self, account_id: str) -> None:
+        """Delete what an unfinished sign-up saved for ``account_id``."""
+        for identity in await self.list_identities():
+            if identity.account_id == account_id:
+                self._path(identity.did).unlink()
 
 
 class EncryptedIdentityStore:
@@ -275,6 +284,14 @@ class EncryptedIdentityStore:
         """Return the DID ``account_id`` acts as."""
         found = await self._get(self._account_key(account_id))
         return found["did"] if found else None
+
+    async def discard(self, account_id: str) -> None:
+        """Delete what an unfinished sign-up saved for ``account_id``."""
+        manager = self.storage_service.manager
+        await manager.delete_object(self._account_key(account_id))
+        for identity in await self.list_identities():
+            if identity.account_id == account_id:
+                await manager.delete_object(self._key(identity.did))
 
     async def _unreadable(self, did: str) -> bool:
         try:

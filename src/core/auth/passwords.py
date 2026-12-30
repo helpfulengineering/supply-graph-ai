@@ -10,6 +10,8 @@ from __future__ import annotations
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 
+from .refusals import RefusalReason
+
 _HASHER = PasswordHasher(
     time_cost=2,
     memory_cost=19 * 1024,
@@ -41,8 +43,10 @@ def password_needs_rehash(hashed: str) -> bool:
     return _HASHER.check_needs_rehash(hashed)
 
 
-def password_problem(password: str, username: str, display_name: str) -> str | None:
-    """Why this password is refused, or None when it is acceptable.
+def password_problem(
+    password: str, username: str, display_name: str
+) -> tuple[RefusalReason, str] | None:
+    """Why this password is refused, and how to say so, or None when it is acceptable.
 
     Length only. Composition rules are not used: they push people onto
     patterns that are easier to guess. A password that is the username or
@@ -50,10 +54,17 @@ def password_problem(password: str, username: str, display_name: str) -> str | N
     """
     if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
         return (
+            RefusalReason.PASSWORD_TOO_SHORT
+            if len(password) < MIN_PASSWORD_LENGTH
+            else RefusalReason.PASSWORD_TOO_LONG
+        ), (
             f"A password is between {MIN_PASSWORD_LENGTH} and "
             f"{MAX_PASSWORD_LENGTH} characters."
         )
     folded = password.casefold()
     if folded == username.casefold() or folded == display_name.strip().casefold():
-        return "Choose a password that is not your username or display name."
+        return (
+            RefusalReason.PASSWORD_IS_A_NAME,
+            "Choose a password that is not your username or display name.",
+        )
     return None

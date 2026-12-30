@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import os
 from datetime import datetime
 from pathlib import Path
@@ -11,6 +12,8 @@ import aiofiles
 from ...utils.safe_paths import UnsafePathError
 from ..base import StorageConfig, StorageMetadata, StorageProvider
 from ..node_local import NodeLocalKeyError, node_local_paths
+
+logger = logging.getLogger(__name__)
 
 # A file being written. One that stays behind belongs to a killed process.
 _PARTIAL_PREFIX = ".ohm-partial-"
@@ -291,7 +294,7 @@ class LocalStorageProvider(StorageProvider):
                 os.remove(metadata_path)
             return True
         except Exception as e:
-            print(f"Error deleting object {key}: {e}")
+            logger.error(f"Failed to delete object {key}: {e}")
             return False
 
     async def list_objects(

@@ -111,6 +111,50 @@ you, or the address you're calling from, made too many requests in a minute. Wai
 until the time it gives. A node syncing too often gets a different message, covered
 in [federation](federation.md#when-it-does-not-work).
 
+## Someone can't sign up, sign in or recover
+
+Every attempt writes one line to the API's log. It says what was tried, how it
+ended and why, and never who tried. Show them all, or only the ones that failed
+through a fault on the node:
+
+```bash
+docker logs ohm-api 2>&1 | grep "Account attempt"
+docker logs ohm-api 2>&1 | grep "Account attempt" | grep '"ERROR"'
+```
+
+```json
+{"level": "INFO", "message": "Account attempt: sign_up refused (username_taken)", "request_id": "5f0c…", "action": "sign_up", "outcome": "refused", "reason": "username_taken", "status_code": 409}
+```
+
+`action` is `sign_up`, `sign_in` or `recovery`. `outcome` is `succeeded`,
+`refused` (the node said no) or `failed` (the node broke). If someone quotes a
+reference from the page they saw, it is the `request_id`: search the log for it.
+
+The API sends the same `reason` beside its message, so a program can read it.
+
+| Reason | What it means | What to do |
+|---|---|---|
+| `username_taken` | Someone has that username | They choose another. |
+| `username_invalid` | Not 3 to 32 letters, digits, dots, underscores or hyphens | They choose another. An email address is a common cause. |
+| `password_too_short`, `password_too_long` | Not 10 to 256 characters | They choose another. |
+| `password_is_a_name` | The password is the username or display name | They choose another. |
+| `registration_closed` | Sign-ups are closed | To admit particular people, [use `invite`](manage-people.md#who-may-join). If you did not close them, look for `Sign-ups refused: cannot read the sign-up setting`: the node closes when it cannot read your choice. |
+| `invite_required` | They came without an invite link | [Send them one](manage-people.md#mint-an-invite). |
+| `invite_unknown` | No such invite. The link was cut short, or belongs to another node | Send the link again, whole. |
+| `invite_expired`, `invite_revoked`, `invite_used_up` | The link no longer works | Mint a new one. |
+| `wrong_credentials` | The username and password do not match. The log does not say which was wrong, or whether the username exists | They try again, or recover their account. |
+| `recovery_code_unknown` | Not a current recovery code. Each works once, and using it issues a new one | They look for the newest one they saved. |
+| `recovery_off` | The node is `shielded`, which has no self-service recovery | See [Security modes](security-modes.md). |
+| `account_disabled` | An admin disabled the account | Nothing, if that was intended. |
+| `rate_limited` | Too many attempts in a minute, from one address or for one username | They wait a minute. Many of these at once can be someone guessing passwords. |
+| `https_required` | A `shielded` node was opened at an `http://` address | Use the `https://` one. |
+| `origin_not_allowed` | The form was sent from a page the node does not trust | Serve the web app from the node's own address, or add its address to `CORS_ORIGINS`. |
+| `invalid_request` | A field was missing or not usable. The web app checks first, so this is usually a script | Compare the request with the API reference. |
+| `server_fault` | The node broke. Nothing the person did | The lines with the same `request_id` say what. Storage is the usual cause: see [the three checks](#start-with-three-checks). |
+
+A sign-up that fails part way is undone, so the person can try again with the
+same username.
+
 ## Storage and credentials
 
 | You see | What it means | What to do |

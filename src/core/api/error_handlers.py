@@ -24,6 +24,8 @@ from ..errors.exceptions import (
     ValidationError,
 )
 from ..errors.handlers import ErrorHandler
+from ..auth.refusals import RefusalReason
+from .account_attempts import account_action, note_reason
 from .models.base import (
     APIStatus,
     ErrorCode,
@@ -325,7 +327,7 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
     if not getattr(request.state, "unhandled_logged", False):
         request.state.unhandled_logged = True
         logger.error(
-            f"Unhandled exception in {request.method} {request.url}: {str(exc)}",
+            f"Unhandled exception in {request.method} {request.url.path}: {str(exc)}",
             extra={
                 "request_id": request_id,
                 "exception_type": type(exc).__name__,
@@ -343,11 +345,12 @@ async def general_exception_handler(request: Request, exc: Exception) -> JSONRes
         suggestion="An unexpected error occurred. Please try again later.",
     )
 
+    content = error_response.model_dump(by_alias=True, exclude_none=True, mode="json")
+    if account_action(request):
+        content["reason"] = note_reason(request, RefusalReason.SERVER_FAULT)
+
     response = JSONResponse(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content=error_response.model_dump(
-            by_alias=True, exclude_none=True, mode="json"
-        ),
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, content=content
     )
     if request_id:
         response.headers[HEADER_REQUEST_ID] = request_id

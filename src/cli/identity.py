@@ -780,10 +780,16 @@ async def accounts_create(
 
 
 @accounts_group.command(name="list")
+@click.option(
+    "--unused",
+    is_flag=True,
+    help="Only accounts nobody can sign in to: no username, key or identity.",
+)
 @standard_cli_command(help_text="List accounts.", async_cmd=True)
 @click.pass_context
 async def accounts_list(
     ctx: click.Context,
+    unused: bool,
     verbose: bool,
     output_format: str,
     use_llm: bool,
@@ -796,7 +802,9 @@ async def accounts_list(
     cli_ctx: CLIContext = ctx.obj
     cli_ctx.verbose = verbose
     try:
-        result = await _request(cli_ctx, "GET", "/accounts")
+        result = await _request(
+            cli_ctx, "GET", "/accounts?unused=true" if unused else "/accounts"
+        )
     except httpx.HTTPStatusError as e:
         if _handle_auth_error(cli_ctx, e):
             return

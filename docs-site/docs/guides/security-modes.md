@@ -65,6 +65,7 @@ force and the node's name. **Settings → Federation** also shows the mode when
 | **Keys the node holds for a person** | Allowed | Allowed | **Refused** |
 | **Announce on the local network** (mDNS) | Yes | Yes | **No** |
 | **Log line when the node mints an identity for a person** | Names the DID and account | Names the DID and account | **Says only that one was minted**, at debug level |
+| **Client addresses in the API's own log** | Written | Written | **Left out** |
 | **The identity directory lists** | Every entry | Every entry | **Only entries with a verified domain** |
 | **Admin break-glass** | No | **Yes** | No |
 | **Password sign-in over plain HTTP** | Allowed | Allowed | **Refused** |

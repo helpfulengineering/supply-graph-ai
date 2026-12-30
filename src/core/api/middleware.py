@@ -13,7 +13,9 @@ from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
+from ..auth.refusals import RefusalReason
 from ..utils.logging import get_logger
+from .account_attempts import log_attempt, note_reason
 from .constants.headers import HEADER_PROCESSING_TIME, HEADER_REQUEST_ID
 
 # Set up logging
@@ -79,6 +81,8 @@ class RequestTrackingMiddleware(BaseHTTPMiddleware):
                 },
             )
 
+            log_attempt(request, response.status_code)
+
             # Track successful request in metrics
             if self.metrics_tracker:
                 self.metrics_tracker.end_request(
@@ -111,6 +115,8 @@ class RequestTrackingMiddleware(BaseHTTPMiddleware):
                 },
                 exc_info=True,
             )
+
+            log_attempt(request, status.HTTP_500_INTERNAL_SERVER_ERROR)
 
             # Track failed request in metrics
             if self.metrics_tracker:
@@ -360,10 +366,9 @@ class RateLimitingMiddleware(BaseHTTPMiddleware):
         if bucket in self.request_counts:
             if self.request_counts[bucket]["count"] >= limit:
                 logger.warning(
-                    f"Rate limit exceeded for IP: {client_ip}",
+                    "Rate limit exceeded",
                     extra={
                         "client_ip": client_ip,
-                        "request_count": self.request_counts[bucket]["count"],
                         "limit": limit,
                         "path": request.url.path,
                     },
@@ -374,7 +379,10 @@ class RateLimitingMiddleware(BaseHTTPMiddleware):
                 # stack and surfaced as 500 in some execution paths.
                 return JSONResponse(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    content={"detail": "Rate limit exceeded. Please try again later."},
+                    content={
+                        "detail": "Rate limit exceeded. Please try again later.",
+                        "reason": note_reason(request, RefusalReason.RATE_LIMITED),
+                    },
                     headers={"Retry-After": "60"},
                 )
 

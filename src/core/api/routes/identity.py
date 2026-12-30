@@ -28,6 +28,7 @@ from src.core.auth.registration import effective as effective_registration
 from ...models.account import Account, AccountCreate
 from ...models.attestation import Attestation, AttestationIssue, CertifyRequest
 from ...auth.origin import assert_allowed_origin, request_is_https
+from ...auth.refusals import Refusal, RefusalBody, RefusalReason
 from ...auth.sessions import (
     apply_session_cookies,
     clear_session_cookies,
@@ -82,6 +83,11 @@ from ..models.identity.policy import (
 )
 
 router = APIRouter()
+
+#: How sign-up, sign-in and recovery say no.
+_REFUSALS: Dict[int | str, Dict[str, Any]] = {
+    code: {"model": RefusalBody} for code in (401, 403, 409, 429)
+}
 
 
 async def get_auth_service() -> AuthenticationService:
@@ -442,10 +448,17 @@ async def create_account(
 
 @router.get("/accounts", response_model=List[Account], summary="List accounts")
 async def list_accounts(
+    unused: bool = Query(
+        False,
+        description=(
+            "Only accounts nobody can sign in to or act as: no username, "
+            "recovery code, key or identity"
+        ),
+    ),
     _admin: object = Depends(require_admin),
     svc: AuthenticationService = Depends(get_auth_service),
 ) -> List[Account]:
-    return await svc.list_accounts()
+    return await (svc.list_unused_accounts() if unused else svc.list_accounts())
 
 
 @router.post(
@@ -469,6 +482,7 @@ async def disable_account(
     response_model=RegistrationResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register a person on this node",
+    responses=_REFUSALS,
 )
 async def register(
     payload: RegistrationCreate,
@@ -488,9 +502,10 @@ async def register(
     assert_allowed_origin(request)
     if payload.username is not None or payload.password is not None:
         if not payload.username or not payload.password:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Username and password are both required.",
+            raise Refusal(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                RefusalReason.INVALID_REQUEST,
+                "Username and password are both required.",
             )
         body, token, csrf = await svc.register_member(
             payload.username,
@@ -504,7 +519,12 @@ async def register(
     return await svc.register(payload.display_name)
 
 
-@router.post("/login", response_model=AuthenticatedUser, summary="Sign in")
+@router.post(
+    "/login",
+    response_model=AuthenticatedUser,
+    summary="Sign in",
+    responses=_REFUSALS,
+)
 async def login(
     payload: LoginRequest,
     request: Request,
@@ -556,6 +576,7 @@ def _set_session(request: Request, response: Response, token: str, csrf: str) ->
     "/recover",
     response_model=RegistrationResponse,
     summary="Redeem a recovery code",
+    responses=_REFUSALS,
 )
 async def recover(
     payload: RecoveryRedeem,

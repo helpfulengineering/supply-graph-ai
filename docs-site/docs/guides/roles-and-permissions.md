@@ -138,6 +138,10 @@ and who may use it, who may register, and granting `coordinate`.
 | **404** "Not found" on a record you know exists | It is private and not yours. A hidden record answers `404`, not `403`, so asking does not confirm it exists | Ask the owner to change its visibility |
 | **403** `This request failed the CSRF check.` or `This request's origin is not allowed.` | A cookie-signed request from a page the node does not trust | Use the node's own web app, or an API key |
 
+Refusals while signing up, signing in or recovering an account carry a fixed
+`reason` as well as a message. They are listed in
+[Troubleshooting](troubleshooting.md#someone-cant-sign-up-sign-in-or-recover).
+
 A stale key on a **read** does not give a `401`. The request is treated as
 anonymous and you simply see less. If a list looks shorter than it should, check
 you are still signed in.

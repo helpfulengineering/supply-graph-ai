@@ -19,11 +19,11 @@ function renderForm(form: React.ReactNode) {
   return userEvent.setup();
 }
 
-function registerAnswers(status: number, detail: string) {
+function registerAnswers(status: number, detail: string, reason?: string) {
   server.use(
     http.post("*/v1/api/identity/register", () => {
       sent();
-      return HttpResponse.json({ detail }, { status });
+      return HttpResponse.json({ detail, reason }, { status });
     }),
   );
 }
@@ -69,7 +69,7 @@ describe("SignUpForm", () => {
   });
 
   it("keeps what was typed when the username is taken, and points at it", async () => {
-    registerAnswers(409, "That username is already taken.");
+    registerAnswers(409, "That username is already taken.", "username_taken");
     const user = renderForm(<SignUpForm onDone={onDone} />);
     await user.type(screen.getByLabelText("Username"), "ada");
     await user.type(screen.getByLabelText("Password"), "correct horse");
@@ -103,7 +103,10 @@ describe("SignInForm", () => {
     server.use(
       http.post("*/v1/api/identity/login", () =>
         HttpResponse.json(
-          { detail: "Username or password is incorrect." },
+          {
+            detail: "Username or password is incorrect.",
+            reason: "wrong_credentials",
+          },
           { status: 401 },
         ),
       ),

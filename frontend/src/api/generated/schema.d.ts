@@ -10742,6 +10742,20 @@ export interface components {
             /** Password */
             password?: string | null;
         };
+        /**
+         * RefusalBody
+         * @description What a refused sign-up, sign-in or recovery answers with.
+         */
+        RefusalBody: {
+            /** Detail */
+            detail: string;
+            reason: components["schemas"]["RefusalReason"];
+        };
+        /**
+         * RefusalReason
+         * @enum {string}
+         */
+        RefusalReason: "username_taken" | "username_invalid" | "password_too_short" | "password_too_long" | "password_is_a_name" | "registration_closed" | "invite_required" | "invite_unknown" | "invite_revoked" | "invite_expired" | "invite_used_up" | "wrong_credentials" | "recovery_code_unknown" | "recovery_off" | "account_disabled" | "https_required" | "origin_not_allowed" | "rate_limited" | "invalid_request" | "server_fault";
         /** RegisterMachinesBody */
         RegisterMachinesBody: {
             /** Machines */
@@ -22068,7 +22082,10 @@ export interface operations {
     };
     list_accounts_api_identity_accounts_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only accounts nobody can sign in to or act as: no username, recovery code, key or identity */
+                unused?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -22082,6 +22099,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Account"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -22172,6 +22198,33 @@ export interface operations {
                     "application/json": components["schemas"]["RegistrationResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22179,6 +22232,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
                 };
             };
         };
@@ -22205,6 +22267,33 @@ export interface operations {
                     "application/json": components["schemas"]["AuthenticatedUser"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22212,6 +22301,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
                 };
             };
         };
@@ -22256,6 +22354,33 @@ export interface operations {
                     "application/json": components["schemas"]["RegistrationResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -22263,6 +22388,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
                 };
             };
         };

@@ -1,9 +1,62 @@
+import type { components } from "../../api/generated/schema";
 import { ApiError } from "../../api/ohm/client";
 
+export type RefusalReason = components["schemas"]["RefusalReason"];
 export type AccountAction = "signUp" | "signIn" | "recover";
 export type Problems = Partial<
   Record<"username" | "password" | "displayName" | "code" | "form", string>
 >;
+
+type Say = (said: string, operator: string) => Problems;
+
+const newLink: Say = (said, operator) => ({
+  form: `${said} To get a new link, contact ${operator}.`,
+});
+const askForHelp: Say = (said, operator) => ({
+  form: `${said} To get help, contact ${operator}.`,
+});
+const wholeForm: Say = (said) => ({ form: said });
+const onUsername: Say = (said) => ({ username: said });
+const onPassword: Say = (said) => ({ password: said });
+
+/**
+ * What each reason says, and beside which field. A reason the node gains is a
+ * type error here until it has an answer.
+ */
+const ANSWERS: Record<Exclude<RefusalReason, "server_fault">, Say> = {
+  username_taken: () => ({
+    username: "That username is taken. Choose another one.",
+  }),
+  username_invalid: onUsername,
+  password_too_short: onPassword,
+  password_too_long: onPassword,
+  password_is_a_name: onPassword,
+  // These three already say who to contact.
+  registration_closed: wholeForm,
+  invite_required: wholeForm,
+  recovery_off: wholeForm,
+  invite_unknown: newLink,
+  invite_revoked: newLink,
+  invite_expired: newLink,
+  invite_used_up: newLink,
+  wrong_credentials: () => ({
+    form: "That username and password do not match an account on this node. Check both, or set a new password with your recovery code.",
+  }),
+  recovery_code_unknown: () => ({
+    code: "That recovery code is not valid. Check that you copied all of it. Each code works once, so use the newest one you saved.",
+  }),
+  account_disabled: askForHelp,
+  origin_not_allowed: askForHelp,
+  https_required: (said) => ({
+    form: `${said} Open this page at its https:// address.`,
+  }),
+  rate_limited: () => ({
+    form: "Too many attempts. Wait one minute, then try again.",
+  }),
+  invalid_request: (_said, operator) => ({
+    form: `The node could not accept what was entered. Check each field and try again. If that does not help, contact ${operator}.`,
+  }),
+};
 
 /**
  * What a refused sign-up, sign-in or recovery says, and beside which field.
@@ -22,39 +75,15 @@ export function formRefusal(
       form: "This node could not be reached. Check your connection, then try again.",
     };
   }
-  const said = err.message.replace(/\.?$/, ".");
-  switch (err.status) {
-    case 401:
-      return action === "recover"
-        ? {
-            code: "That recovery code is not valid. Check that you copied all of it. Each code works once, so use the newest one you saved.",
-          }
-        : {
-            form: "That username and password do not match an account on this node. Check both, or set a new password with your recovery code.",
-          };
-    case 409:
-      return { username: "That username is taken. Choose another one." };
-    case 422:
-      return /^A username/.test(said) ? { username: said } : { password: said };
-    case 429:
-      return { form: "Too many attempts. Wait one minute, then try again." };
-    case 403:
-      if (said.includes(" contact ")) return { form: said };
-      if (said.includes("HTTPS")) {
-        return { form: `${said} Open this page at its https:// address.` };
-      }
-      if (said.includes("invite")) {
-        return { form: `${said} To get a new link, contact ${operator}.` };
-      }
-      return { form: `${said} To get help, contact ${operator}.` };
-    default:
-      return {
-        form:
-          (action === "recover"
-            ? "Something went wrong on this node. Your new password may already work, so try signing in with it first."
-            : "Something went wrong on this node. Try again in a minute.") +
-          ` If that does not help, contact ${operator}` +
-          (err.requestId ? ` and quote ${err.requestId}.` : "."),
-      };
-  }
+  const answer = ANSWERS[err.reason as keyof typeof ANSWERS];
+  if (answer) return answer(err.message.replace(/\.?$/, "."), operator);
+  // A fault on the node, or an answer from something in front of it.
+  return {
+    form:
+      (action === "recover"
+        ? "Something went wrong on this node. Your new password may already work, so try signing in with it first."
+        : "Something went wrong on this node. Try again in a minute.") +
+      ` If that does not help, contact ${operator}` +
+      (err.requestId ? ` and quote ${err.requestId}.` : "."),
+  };
 }

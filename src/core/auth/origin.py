@@ -8,19 +8,22 @@ sends.
 
 from __future__ import annotations
 
-from fastapi import HTTPException, Request, status
+from fastapi import Request, status
 
 from src.config.security_policy import SecurityMode, get_security_policy
 from src.config.settings import CORS_ORIGINS
+
+from .refusals import Refusal, RefusalReason
 
 
 def assert_password_channel(https: bool) -> None:
     """Shielded mode refuses a password sent over plain HTTP."""
     policy = get_security_policy()
     if policy.mode == SecurityMode.SHIELDED and not https:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Password sign-in requires HTTPS while this node is shielded.",
+        raise Refusal(
+            status.HTTP_403_FORBIDDEN,
+            RefusalReason.HTTPS_REQUIRED,
+            "Password sign-in requires HTTPS while this node is shielded.",
         )
 
 
@@ -48,7 +51,8 @@ def assert_allowed_origin(request: Request) -> None:
     allowed = [item for item in CORS_ORIGINS if item and item != "*"]
     if origin in allowed:
         return
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="This request's origin is not allowed.",
+    raise Refusal(
+        status.HTTP_403_FORBIDDEN,
+        RefusalReason.ORIGIN_NOT_ALLOWED,
+        "This request's origin is not allowed.",
     )
