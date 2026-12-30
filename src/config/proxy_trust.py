@@ -27,6 +27,10 @@ private network, so this keeps the proto fix working while making a forged
 header from the public internet inert: an untrusted peer's forwarded headers are
 not read at all. Deployments with a different topology should set
 ``FORWARDED_ALLOW_IPS`` explicitly rather than widening this.
+
+The website is a proxy too, and on some hosts it reaches the API from a public
+address that it shares with other customers and that changes. No address list can
+name it, so it proves who it is with ``OHM_PROXY_SECRET`` instead (#746).
 """
 
 from __future__ import annotations
@@ -47,3 +51,8 @@ def forwarded_allow_ips() -> str:
     it controls, but it means any peer can claim any client address.
     """
     return os.getenv("FORWARDED_ALLOW_IPS") or DEFAULT_FORWARDED_ALLOW_IPS
+
+
+def website_proxy_secret() -> str:
+    """The secret this node shares with its website, or ``""`` if it has none."""
+    return os.getenv("OHM_PROXY_SECRET", "").strip()

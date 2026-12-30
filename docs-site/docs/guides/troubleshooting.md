@@ -146,7 +146,7 @@ The API sends the same `reason` beside its message, so a program can read it.
 | `recovery_code_unknown` | Not a current recovery code. Each works once, and using it issues a new one | They look for the newest one they saved. |
 | `recovery_off` | The node is `shielded`, which has no self-service recovery | See [Security modes](security-modes.md). |
 | `account_disabled` | An admin disabled the account | Nothing, if that was intended. |
-| `rate_limited` | Too many attempts in a minute, from one address or for one username | They wait a minute. Many of these at once can be someone guessing passwords. If different people get it at the same time and the log shows one `client_ip` for all of them, [set `FORWARDED_ALLOW_IPS`](security-modes.md). |
+| `rate_limited` | Too many attempts in a minute, from one address or for one username | They wait a minute. Many of these at once can be someone guessing passwords. If different people get it at the same time and the log shows one `client_ip` for all of them, set [`FORWARDED_ALLOW_IPS`](security-modes.md#settings-that-go-with-it), or [`OHM_PROXY_SECRET`](security-modes.md#when-the-website-reaches-the-api-over-the-internet) if they came through a website on another host. |
 | `https_required` | A `shielded` node was opened at an `http://` address | Use the `https://` one. |
 | `origin_not_allowed` | The form was sent from a page the node does not trust | Serve the web app from the node's own address, or add its address to `CORS_ORIGINS`. |
 | `invalid_request` | A field was missing or not usable. The web app checks first, so this is usually a script | Compare the request with the API reference. |

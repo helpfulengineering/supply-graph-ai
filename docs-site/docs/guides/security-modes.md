@@ -133,8 +133,35 @@ key.
 | `OHM_ENCRYPTION_SALT` and `OHM_ENCRYPTION_PASSWORD`, or `OHM_ENCRYPTION_KEY` | Encrypt stored credentials and members' signing keys. Back them up. A production node needs them. See [below](#startup-errors) |
 | `CORS_ORIGINS` | Which web origins may call the API from a browser. Unset in production means none, with a warning. **Compose sets it to `*` unless you override it** |
 | `FORWARDED_ALLOW_IPS` | Which proxies the API trusts for the client address. Defaults to loopback, private and shared (`100.64.0.0/10`) addresses. If the log shows the same `client_ip` for everyone, add your proxy here: until you do, all visitors share one request limit. Your value replaces the default, so list every proxy |
+| `OHM_PROXY_SECRET` | Lets the API recognise your website when the two are on separate hosts. See [below](#when-the-website-reaches-the-api-over-the-internet) |
 
 The older `LLM_ENCRYPTION_*` names still work and log a deprecation warning.
+
+## When the website reaches the API over the internet
+
+The API limits sign-ins, sign-ups and recoveries by the visitor's network address.
+If your website calls the API at a public address, as it does on Azure Container
+Apps, the API sees the website's address instead. All its visitors then share one
+limit, and a few people signing in during the same minute can lock each other out.
+
+Installs from the installer or Compose don't need this: the website and API share
+a private network there.
+
+To give each visitor their own limit:
+
+1. Make a secret: `openssl rand -hex 32`
+2. Set `OHM_PROXY_SECRET` to that value on the API **and** on the website, then
+   restart both. Store it the way you store your other secrets.
+3. Sign in through the website, then look at the API's log. `client_ip` should be
+   your own public address. (A `shielded` node leaves it out.)
+
+Set it only if a proxy or platform ingress sits in front of the website and adds
+the visitor's address to `X-Forwarded-For`. Without one, visitors could choose the
+address the API sees.
+
+To change the secret, set the new value on both and restart them. While the two
+differ, sign-in keeps working and visitors share a limit again. The API logs one
+warning naming `OHM_PROXY_SECRET`.
 
 ## Startup errors
 

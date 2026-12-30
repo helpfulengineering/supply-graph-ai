@@ -10,19 +10,7 @@
  * configurable exactly as envsubst kept nginx.
  */
 
-import { copyUpstreamHeaders } from "@/lib/proxyHeaders";
-
-const HOP_BY_HOP = new Set([
-  "connection",
-  "keep-alive",
-  "proxy-authenticate",
-  "proxy-authorization",
-  "te",
-  "trailer",
-  "transfer-encoding",
-  "upgrade",
-  "host",
-]);
+import { copyUpstreamHeaders, requestHeaders } from "@/lib/proxyHeaders";
 
 function upstreamBase(): string | null {
   const url = process.env.API_UPSTREAM_URL || process.env.OHM_API_BASE_URL;
@@ -85,17 +73,11 @@ async function proxy(request: Request): Promise<Response> {
 
   const target = `${base}${url.pathname}${url.search}`;
 
-  const headers = new Headers();
-  request.headers.forEach((value, key) => {
-    if (!HOP_BY_HOP.has(key.toLowerCase())) headers.set(key, value);
-  });
-  // No x-real-ip is set here. It was derived from the FIRST X-Forwarded-For
-  // entry, which is the part a caller writes themselves — so it laundered
-  // client-supplied data into a header that reads as authoritative. Nothing
-  // consumed it, and the API resolves the client from X-Forwarded-For against
-  // its own trusted-proxy set (src/config/proxy_trust.py), which is where that
-  // decision belongs. X-Forwarded-For itself is forwarded unchanged above.
-  headers.set("x-forwarded-proto", url.protocol.replace(":", ""));
+  const headers = requestHeaders(
+    request.headers,
+    url.protocol.replace(":", ""),
+    process.env.OHM_PROXY_SECRET?.trim(),
+  );
 
   let upstream: Response;
   try {

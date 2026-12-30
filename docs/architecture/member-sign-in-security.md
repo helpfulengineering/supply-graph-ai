@@ -28,7 +28,8 @@ reviewed and approved" criterion refers to.
   revokes every key on the account and issues a new code.
 - Rate limits are in-process and keyed by client IP. `register` allows 10 per
   minute and `recover` 5 per minute. Client IP is trusted only from loopback,
-  private-range and Azure ingress proxies (`FORWARDED_ALLOW_IPS`).
+  private-range and Azure ingress proxies (`FORWARDED_ALLOW_IPS`), and from a
+  website that sends the shared `OHM_PROXY_SECRET`.
 - The UI reaches the API on its own origin through the Next.js `/v1` proxy.
   Default installs serve plain HTTP on a LAN address. TLS, where present, ends
   at a platform ingress.
