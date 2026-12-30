@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-29
+
+### Fixed
+
+- A key pasted into **Settings → Session** while you are signed in is now used, as the page says. It was ignored without a message. Signing in again drops the key.
+- On Azure Container Apps, visitors no longer share one set of request limits. The API did not trust the address range that Azure's ingress connects from, so it saw every visitor as the same one, and five sign-ins or ten sign-ups a minute was the limit for everybody together. The general limit is also higher, at 300 requests a minute for each address instead of 100, because two people signing up from the same place could reach it. **If your node is behind another kind of proxy**, compare the `client_ip` in the API's log for two people on different networks. If they match, set `FORWARDED_ALLOW_IPS`, listing every proxy, because your value replaces the default.
+- The sign-up and recovery pages show their form when the node does not say who may join. They used to show a spinner for good and ask the node again about 100 times a second, which could use up the request limit and keep the form away.
+
 ## [0.19.0] - 2026-12-29
 
 ### Added
