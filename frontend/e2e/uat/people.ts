@@ -21,8 +21,16 @@ export interface Visitor {
   page: Page;
 }
 
+/**
+ * Each visitor has their own address, as people do. The node allows five
+ * sign-ins and five unlocks a minute per address, and the stories together
+ * need more. 198.18.0.0/15 is reserved for testing.
+ */
 export async function newVisitor(browser: Browser): Promise<Visitor> {
-  const context = await browser.newContext();
+  const part = () => Math.floor(Math.random() * 256);
+  const context = await browser.newContext({
+    extraHTTPHeaders: { "X-Forwarded-For": `198.18.${part()}.${part()}` },
+  });
   const page = await context.newPage();
   return { context, page };
 }
