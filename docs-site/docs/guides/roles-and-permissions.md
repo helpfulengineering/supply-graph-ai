@@ -80,8 +80,9 @@ ones are owned by the node's root account. See
 | Set who may register | No | No | No | No | Yes |
 | Grant `coordinate` | No | No | No | No | Yes |
 | Make someone an admin, or stop them being one | No | No | No | No | Yes, with a password entered in the last 5 minutes |
+| Add a person, or give a locked-out member a reset link | No | No | No | No | Yes, with a password entered in the last 5 minutes |
 | Affiliate people with an organisation | No | No | No | Yes, for its own | No, unless they are that organisation's admin |
-| Claim an organisation, create accounts, issue grants | No | No | No | No | Yes |
+| Create or claim an organisation, issue grants | No | No | No | No | Yes |
 
 A key a member mints can carry `read` and `write` only. See
 [manage people](manage-people.md) and [get a write key](get-a-write-key.md).

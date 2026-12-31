@@ -22,7 +22,7 @@ type Policy = Pick<
   "registration" | "open_registration" | "operator_name"
 >;
 
-const ENTRANCES = ["/login", "/register", "/recover"];
+const ENTRANCES = ["/login", "/register", "/recover", "/setup"];
 
 /**
  * The path to return to, or null when it is not a page on this site.

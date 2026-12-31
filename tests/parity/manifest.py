@@ -273,6 +273,7 @@ AREAS: tuple[Area, ...] = (
             "/register",
             "/account",
             "/recover",
+            "/setup",
             "/login",
         ),
         fe_api_prefixes=("/api/identity",),

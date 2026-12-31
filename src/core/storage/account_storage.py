@@ -109,17 +109,21 @@ class AccountStorage:
         account_id = await self._pointer(self._username_index_key(username))
         return await self.load_account(account_id) if account_id else None
 
-    async def claim_username(self, account: Account, username: str) -> None:
+    async def claim_username(
+        self, account: Account, username: str, *, new_account: bool = True
+    ) -> None:
         """Point ``username`` at ``account``.
 
         Read, write, read back. Nothing is saved when the name is taken. A lost
         race leaves the other account's pointer in place, removes ``account``
-        and raises :class:`UsernameTaken`.
+        and raises :class:`UsernameTaken`. An account that was there before is put
+        back as it was instead.
         """
         async with await _username_lock(username):
             existing = await self.find_by_username(username)
             if existing is not None and existing.id != account.id:
                 raise UsernameTaken(username)
+            before = None if new_account else await self.load_account(account.id)
             account.username = username
             try:
                 await self.save_account(account)
@@ -136,19 +140,26 @@ class AccountStorage:
                 if again is None or again.id != account.id:
                     raise UsernameTaken(username)
             except Exception:
-                await self.discard(account)
+                if before is None:
+                    await self.discard(account)
+                else:
+                    await self.save_account(before)
+                    await self._release_username(account)
                 raise
+
+    async def _release_username(self, account: Account) -> None:
+        """Free the account's name, unless someone else has won it."""
+        if account.username:
+            index_key = self._username_index_key(account.username)
+            if await self._pointer(index_key) == account.id:
+                await self.storage_service.manager.delete_object(index_key)
 
     async def discard(self, account: Account) -> None:
         """Delete an unfinished sign-up's account and what points at it."""
         manager = self.storage_service.manager
         # First: a name that points at no account is free again.
         await manager.delete_object(self._get_storage_key(account.id))
-        if account.username:
-            index_key = self._username_index_key(account.username)
-            # Someone else may have won the name.
-            if await self._pointer(index_key) == account.id:
-                await manager.delete_object(index_key)
+        await self._release_username(account)
         if account.recovery_digest:
             await manager.delete_object(
                 self._recovery_index_key(account.recovery_digest)

@@ -10,6 +10,7 @@ import {
   fixturesByPath,
   identityFixture,
   matchResponseFixture,
+  openedSetupLinkFixture,
   okhDetailFixture,
   okhRequirementsFixture,
   inventoryVisibilityFixture,
@@ -434,6 +435,12 @@ export function resolveDemoRoute(method: string, pathname: string): DemoRoute {
   }
   if (verb === "POST" && pathname === "/v1/api/identity/recover") {
     return json(recoveredFixture);
+  }
+  if (verb === "POST" && pathname === "/v1/api/identity/setup-links/check") {
+    return json(openedSetupLinkFixture);
+  }
+  if (verb === "POST" && pathname === "/v1/api/identity/setup-links/use") {
+    return json(registrationFixture);
   }
 
   // Submitting a generation batch is a write in name only — nothing persists,

@@ -74,6 +74,7 @@ describe("persisted cache", () => {
   it("does not persist who is signed in, or the key they pasted", () => {
     expect(shouldPersist(["identity", "whoami", "a-pasted-key"])).toBe(false);
     expect(shouldPersist(["identity", "security-policy"])).toBe(false);
+    expect(shouldPersist(["identity", "setup-link", "a-token"])).toBe(false);
   });
 
   it("persists nothing that was read with a pasted key", () => {

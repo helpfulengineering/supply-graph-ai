@@ -29,7 +29,8 @@ Choose **Create account** at the top of any page, or go to `/register`.
    It does not have to be your real name.
 4. **Save your recovery code.** It is shown once, on the page after the form.
    Copy it or download it (`ohm-recovery-code.txt`) and keep it somewhere other
-   than this browser. If you forget your password, it is the only way back in.
+   than this browser. If you forget your password, it is how you get back in by
+   yourself.
 
 You are signed in from then on. If a page told you that you need an account, you
 return to that page. On Generate, and where your session ended while you were
@@ -47,8 +48,21 @@ code matters.
   were sent, `/register?invite=...`. It works until it expires, is revoked, or
   runs out of uses. To get one, ask the person the page names.
 - **"Sign-ups are closed."** The node is set to `closed`, and an old invite link
-  does not change that. Whoever runs the node cannot make an account for you, but
-  they can switch it to `invite` and send you a link.
+  does not change that. Whoever runs the node can still add you
+  and [send you a setup link](#if-you-were-sent-a-setup-link).
+
+### If you were sent a setup link
+
+A link with `/setup#` in it comes from someone who runs the node. They have added
+you, so there is no sign-up to look for.
+
+1. Open the whole link. The part after `#` is the part that matters.
+2. Choose a username and a password, and change the display name if you like.
+3. Save your recovery code.
+
+The link works once and for a limited time. Do not pass it on: whoever uses it
+first gets the account. If it has expired, been used or been cancelled, the page
+says which, and who to ask for a new one.
 
 ## Sign in
 
@@ -89,15 +103,26 @@ working.
 Recovery works whether or not the node takes new sign-ups. It is turned off only
 on a node in `shielded` mode, and the page then names who to contact.
 
+No code? See [below](#lost-your-recovery-code).
+
 ## Lost your recovery code
 
 **If you still know your password,** you can keep signing in. There is no way to
 get a second copy of the code, so store the password somewhere safe.
 
-**If you have lost both,** there is no way back into that account, and nobody who
-runs the node can open it for you. You can create a new account. The designs and
-facilities you added stay with the old one, and you cannot edit them from the new
-one.
+**If you have lost both,** do not start again with a new account: you could not edit
+the designs and facilities of the old one. Ask whoever runs the node for a
+**password reset link**. The recovery page names them.
+
+1. Open the link they send you. It shows your username.
+2. Choose a new password.
+3. Save the new recovery code.
+
+You keep the same account and everything in it. As with a recovery code, you are
+signed out everywhere else and every key the account had stops working.
+
+Your account page then says when a link was used. If you see one you did not use,
+tell the person who runs the node.
 
 ## What an account does not do
 

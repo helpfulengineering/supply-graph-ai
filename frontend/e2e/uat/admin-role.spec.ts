@@ -1,8 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
-import { uatEnv } from "./env";
-import { apiOk } from "./api";
-import { field, ohmAsBootstrap } from "./ohm";
-import { newVisitor, signIn } from "./people";
+import { test, expect } from "@playwright/test";
+import { ohmAsBootstrap } from "./ohm";
+import { newVisitor, openSettings, register, signIn } from "./people";
 import { shot } from "./shot";
 
 /**
@@ -15,38 +13,11 @@ import { shot } from "./shot";
 const MEMBER_PASSWORD = "short phrase";
 const ADMIN_PASSWORD = "a much longer phrase";
 
-async function register(name: string): Promise<{ id: string; user: string }> {
-  const user = `${name.toLowerCase()}-${Date.now().toString(36)}`;
-  const made = (await apiOk(
-    uatEnv().bootstrapKey,
-    "POST",
-    "/api/identity/register",
-    {
-      username: user,
-      password: MEMBER_PASSWORD,
-      display_name: name,
-    },
-  )) as Record<string, unknown>;
-  return { id: field(made, "account_id"), user };
-}
-
-async function openSettings(page: Page, tab: string) {
-  await page.getByRole("button", { name: "Site menu" }).click();
-  await page
-    .getByRole("dialog")
-    .getByRole("link", { name: /^Settings/ })
-    .click();
-  await page
-    .getByRole("navigation", { name: "Settings" })
-    .getByRole("link", { name: tab })
-    .click();
-}
-
 test("@new-visitor is made an admin and runs the node with their password", async ({
   browser,
 }, testInfo) => {
-  const grace = await register("Grace");
-  const ada = await register("Ada");
+  const grace = await register("Grace", MEMBER_PASSWORD);
+  const ada = await register("Ada", MEMBER_PASSWORD);
   await ohmAsBootstrap(["identity", "accounts", "make-admin", grace.id]);
   const { context, page } = await newVisitor(browser);
   const main = page.getByRole("main");
@@ -77,7 +48,7 @@ test("@new-visitor is made an admin and runs the node with their password", asyn
       ).toBeVisible();
       await other.close();
 
-      await main.getByRole("button", { name: "Create account" }).click();
+      await main.getByRole("button", { name: "Add a person" }).click();
       const box = page.getByRole("dialog", { name: "Enter your password" });
       await page.setViewportSize({ width: 360, height: 800 });
       await shot(page, testInfo, "admin-role-02-asked-again");

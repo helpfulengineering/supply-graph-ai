@@ -8,6 +8,8 @@ import {
   federationSyncFixture,
   fixturesByPath,
   pinRecordFixture,
+  createdSetupLinkFixture,
+  openedSetupLinkFixture,
   recoveredFixture,
   registrationFixture,
 } from "../src/test/fixtures";
@@ -54,15 +56,42 @@ export const test = base.extend({
           await route.fulfill({ json: registrationFixture, status: 201 });
           return;
         }
+        if (
+          method === "POST" &&
+          pathname.endsWith("/api/identity/setup-links")
+        ) {
+          await route.fulfill({ json: createdSetupLinkFixture, status: 201 });
+          return;
+        }
+        if (
+          method === "POST" &&
+          pathname.endsWith("/api/identity/setup-links/check")
+        ) {
+          await route.fulfill({ json: openedSetupLinkFixture });
+          return;
+        }
+        if (
+          method === "POST" &&
+          pathname.endsWith("/api/identity/setup-links/use")
+        ) {
+          await route.fulfill({ json: registrationFixture });
+          return;
+        }
         if (method === "POST" && pathname.endsWith("/api/identity/recover")) {
           await route.fulfill({ json: recoveredFixture });
           return;
         }
-        if (method === "POST" && pathname.endsWith("/api/identity/attestations/certify")) {
+        if (
+          method === "POST" &&
+          pathname.endsWith("/api/identity/attestations/certify")
+        ) {
           await route.fulfill({ json: attestationsFixture[0], status: 201 });
           return;
         }
-        if (method === "POST" && pathname.endsWith("/api/identity/bindings/domain/verify")) {
+        if (
+          method === "POST" &&
+          pathname.endsWith("/api/identity/bindings/domain/verify")
+        ) {
           await route.fulfill({
             json: {
               ...domainBindStartFixture.binding,
@@ -72,11 +101,17 @@ export const test = base.extend({
           });
           return;
         }
-        if (method === "POST" && pathname.endsWith("/api/identity/bindings/domain")) {
+        if (
+          method === "POST" &&
+          pathname.endsWith("/api/identity/bindings/domain")
+        ) {
           await route.fulfill({ json: domainBindStartFixture, status: 201 });
           return;
         }
-        if (method === "POST" && pathname.endsWith("/api/identity/bindings/oauth")) {
+        if (
+          method === "POST" &&
+          pathname.endsWith("/api/identity/bindings/oauth")
+        ) {
           await route.fulfill({ json: bindingsFixture[0], status: 201 });
           return;
         }
@@ -84,11 +119,17 @@ export const test = base.extend({
           await route.fulfill({ json: directoryFixture[0], status: 201 });
           return;
         }
-        if (method === "POST" && pathname.endsWith("/api/federation/sync/run")) {
+        if (
+          method === "POST" &&
+          pathname.endsWith("/api/federation/sync/run")
+        ) {
           await route.fulfill({ json: federationSyncFixture });
           return;
         }
-        if (method === "POST" && pathname.endsWith("/api/federation/peers/discover")) {
+        if (
+          method === "POST" &&
+          pathname.endsWith("/api/federation/peers/discover")
+        ) {
           await route.fulfill({
             json: {
               updated: federationPeersFixture.peers,
@@ -98,15 +139,24 @@ export const test = base.extend({
           });
           return;
         }
-        if (method === "POST" && /\/api\/federation\/peers\/.+\/follow$/.test(pathname)) {
+        if (
+          method === "POST" &&
+          /\/api\/federation\/peers\/.+\/follow$/.test(pathname)
+        ) {
           await route.fulfill({
             json: { did: federationPeersFixture.peers[0]!.did, followed: true },
           });
           return;
         }
-        if (method === "DELETE" && /\/api\/federation\/peers\/.+\/follow$/.test(pathname)) {
+        if (
+          method === "DELETE" &&
+          /\/api\/federation\/peers\/.+\/follow$/.test(pathname)
+        ) {
           await route.fulfill({
-            json: { did: federationPeersFixture.peers[0]!.did, followed: false },
+            json: {
+              did: federationPeersFixture.peers[0]!.did,
+              followed: false,
+            },
           });
           return;
         }

@@ -253,6 +253,35 @@ anywhere, for good. An unlocked session can be misused only from that browser an
 only until it locks. A script running in the page while it is unlocked can still
 act as an admin, so a Content Security Policy remains worth having.
 
+### 7b. Setup and reset links
+
+An admin can let one person choose how they sign in: a new person, or a member who
+has lost both password and recovery code. It is one mechanism (`src/core/auth/setup_links.py`)
+with two uses. Which one applies is read from the account when the link is opened: an
+account with no username is set up, one with a username is reset.
+
+- **The secret** is 32 random bytes. Only its digest is stored, in
+  `auth/setup-links/{account_id}.json`, so an account has at most one link and a new one
+  replaces it.
+- **It sits after the `#`** in `/setup#...`. Browsers do not send that part, so it is in no
+  request log. The page sends it in a request body, and never writes it to storage.
+- **It works once**, expires (7 days for setup, 1 for reset, 30 at most) and can be
+  revoked. It is marked used last, so a refused or broken attempt can be repeated.
+- **Creating one changes nothing on the account.** It needs an admin password entered in
+  the last 5 minutes (`require_recent_admin`), or an admin key. Coordinators cannot.
+- **A setup link** keeps the keys and records the account has. **A reset link** revokes
+  every session and key and issues a new recovery code, as recovery does.
+- The person's identity is made when they use the link, not before.
+- Links ignore the registration setting. In shielded mode they need HTTPS, like any form
+  that takes a password.
+- `check` and `use` each allow 10 requests a minute from one address.
+
+**What an admin gains.** With a reset link an admin can take over a member's account and
+read its private records, which the role alone does not allow. Anyone who can write to the
+node's storage could already do this. The defence is that it shows: the member's password
+stops working, the account page lists when links were used (a later link does not clear the
+list), and the log names the admin who created it.
+
 ### 8. Registration and the API
 
 - `POST /api/identity/register` takes `username`, `password` and
@@ -268,7 +297,8 @@ act as an admin, so a Content Security Policy remains worth having.
 ### 9. Not in scope
 
 - Passkeys: a later, second method (ADR).
-- Email: there is none, and recovery codes are the reset path.
+- Email: there is none. Recovery codes are the reset path, and a link from an admin (§7b)
+  is the one behind it.
 - Content Security Policy: it would limit what a cross-site scripting bug can
   do once running, which `HttpOnly` does not. It deserves its own issue.
 - Shared rate-limit state across replicas: #414.

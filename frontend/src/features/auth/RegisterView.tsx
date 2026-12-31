@@ -18,13 +18,8 @@ import {
   useEntrance,
   useSecurityPolicy,
 } from "./entrance";
+import { FirstSteps } from "./FirstSteps";
 import { RecoveryKeep } from "./RecoveryKeep";
-
-const FIRST_STEPS = [
-  { href: "/okh/new", label: "Add a design" },
-  { href: "/facilities/new", label: "List a facility" },
-  { href: "/okh", label: "Browse designs" },
-];
 
 /**
  * Self-service registration.
@@ -56,28 +51,7 @@ export function RegisterView() {
     else setFinished(true);
   }
 
-  if (finished) {
-    return (
-      <>
-        <PageHero title="Your account is ready" />
-        <section className={PANEL}>
-          <h2 className={SECTION_TITLE}>What would you like to do first?</h2>
-          <ul className="mt-3 space-y-2 text-sm">
-            {FIRST_STEPS.map(({ href, label }) => (
-              <li key={href}>
-                <Link href={href} className="underline">
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-4 text-sm text-muted-foreground">
-            What you add starts private. Only you can see it until you share it.
-          </p>
-        </section>
-      </>
-    );
-  }
+  if (finished) return <FirstSteps />;
 
   if (recoveryCode) {
     return (

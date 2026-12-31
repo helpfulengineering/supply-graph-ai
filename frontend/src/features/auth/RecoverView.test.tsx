@@ -116,8 +116,8 @@ describe("RecoverView", () => {
       await screen.findByLabelText("Recovery code"),
     ).toHaveAccessibleDescription(/ohm-recovery-code\.txt/);
     expect(
-      screen.getByRole("link", { name: "create a new account" }),
-    ).toHaveAttribute("href", expect.stringMatching(/^\/register/));
+      screen.getByText(/for a password reset link.*keep your account/),
+    ).toBeInTheDocument();
   });
 
   it("shows no form at all when the node has recovery closed", async () => {

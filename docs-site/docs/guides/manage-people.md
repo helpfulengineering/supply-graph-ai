@@ -39,9 +39,9 @@ ohm identity registration --set invite
 | `invite` | Signup only with a valid invite link. |
 | `closed` | Every signup is refused, including one that carries an invite. |
 
-To admit particular people, use `invite`. `closed` means nobody new, and an
-invite does not get around it. An account made under **Settings** has no
-username or password, so nobody can sign in with it; it holds keys for scripts.
+To admit particular people, use `invite`, or [add them yourself](#add-a-person).
+`closed` means nobody can join on their own, and an invite does not get around it.
+A person you add still can.
 
 People who find sign-ups closed, or need an invite, are told to contact the name
 in `OHM_NODE_OPERATOR`. Set it to something they can act on, such as
@@ -68,6 +68,51 @@ The page a person opens names this node and who runs it
 
 Only an admin changes who may register. A coordinator mints and revokes
 invites; they cannot flip `open` / `invite` / `closed`.
+
+## Add a person
+
+Use this when you know who you want on the node. It works whatever **who may join**
+is set to, `closed` included. Only an admin can do it.
+
+1. Open **Settings → Keys & accounts**.
+2. Under **Accounts**, enter the person's display name and choose **Add a person**.
+3. Copy the link and send it only to them, by a way you trust. It is shown once.
+
+They open it, choose a username and password, and are signed in. Until then the
+account is marked **Cannot sign in yet**. The link works for 7 days. If it runs out
+or gets lost, choose **Create setup link** beside their name: the new link replaces
+the old one.
+
+```bash
+ohm identity setup-link create --name "Grace Hopper"
+ohm identity setup-link create --account-id ACCOUNT_ID --ttl-days 14
+ohm identity setup-link list
+ohm identity setup-link revoke ACCOUNT_ID
+```
+
+**Cancel link**, or `revoke`, stops a link before it is used. The account stays. In the
+browser, creating a link needs your password entered in the last 5 minutes. OHM asks if
+it was longer ago.
+
+An invite is better for a group: one link lets many people join, and a coordinator can
+make it.
+
+## Someone is locked out
+
+A member who has their recovery code does not need you:
+[they use it themselves](join-a-node.md#forgot-your-password). For one who has lost both
+the password and the code:
+
+1. **Make sure it is really them**, by a way you already know, such as a call. Whoever
+   has the link gets the account and its private records.
+2. Under **Settings → Keys & accounts**, choose **Create reset link** beside their name,
+   or use `ohm identity setup-link create --account-id ACCOUNT_ID`.
+3. Send it only to them. It works once, for 1 day.
+
+They choose a new password and keep their account and records. Nothing changes until they
+use the link. When they do, every browser is signed out, every key on the account stops
+working, and they get a new recovery code. Their account page shows when it was used, and
+the node logs who created it.
 
 ## Coordinator reach
 
@@ -120,6 +165,8 @@ has the last 30. Days are in UTC.
 |---|---|---|
 | Many **opened**, few attempts | People looked at the form and left, or the form told them what to change before sending. Those are not counted as attempts. If sign-ups are closed or need an invite, they were told so instead. | Open `/register` yourself in a private window. |
 | **invite expired**, **revoked** or **used up** | A link you shared no longer works | [Mint a new one](#mint-an-invite) and share it where the old one was. |
+| **setup or reset link** expired, already used or cancelled | A link you sent one person no longer works | [Create a new one](#add-a-person) for them. |
+| **setup or reset link not recognised** | The link was cut short, a newer one replaced it, or it is for another node | Send the newest one again, whole. |
 | **invite not recognised** | The link was cut short, or is for another node | Send it again, whole. |
 | **no invite**, **sign-ups closed** | They tried without a way in | [Check who may join](#who-may-join). |
 | **username taken**, **username not allowed**, or a password reason | The page told them, and they can choose again | Nothing, unless nobody got through that day. |
@@ -201,6 +248,7 @@ ohm identity accounts list --unused
 
 This lists accounts with no username, recovery code, key or identity. An account an
 admin made and has not used yet looks exactly the same, so OHM deletes none of them.
+One with a setup link that still works is left out of the list.
 Disable any you do not recognise.
 
 ## Where this sits next to Settings
@@ -208,6 +256,8 @@ Disable any you do not recognise.
 | Task | Where |
 |---|---|
 | Make someone an admin | **People → Members** |
+| Add a person, or let one back in | Settings → Keys & accounts |
+| Create an organisation | Settings → Spaces |
 | Paste an admin key / session | Settings → Session (Access) |
 | Grant coordinate | Settings → Grants (Identity) |
 | Mint invites, see members | **People** |

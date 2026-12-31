@@ -27,7 +27,11 @@ from src.core.auth.registration import effective as effective_registration
 
 from ...models.account import Account, AccountCreate, AccountSummary
 from ...models.attestation import Attestation, AttestationIssue, CertifyRequest
-from ...auth.origin import assert_allowed_origin, request_is_https
+from ...auth.origin import (
+    assert_allowed_origin,
+    assert_password_channel,
+    request_is_https,
+)
 from ...auth.refusals import Refusal, RefusalBody, RefusalReason
 from ...auth.sessions import (
     apply_session_cookies,
@@ -44,6 +48,8 @@ from ...models.auth import (
     RecoveryRedeem,
     RegistrationCreate,
     RegistrationResponse,
+    SetupLinkCheck,
+    SetupLinkUse,
 )
 from ...models.binding import (
     DirectoryEntry,
@@ -63,7 +69,7 @@ from ...services.auth_service import (
     AuthenticationService,
     self_service_expiry,
 )
-from ..account_attempts import COUNTS, count
+from ..account_attempts import COUNTS, count, count_link_as
 from ..dependencies import (
     get_current_user,
     require_admin,
@@ -77,14 +83,18 @@ from ..models.identity.policy import (
     AffiliationCreate,
     AffiliationSummary,
     CoordinateGrant,
+    CreatedSetupLink,
     FormOpened,
     InviteMint,
     InviteSummary,
     MemberInventoryRow,
     MintedInviteResponse,
+    OpenedSetupLink,
     RegistrationState,
     RegistrationUpdate,
     SecurityPolicyResponse,
+    SetupLinkCreate,
+    SetupLinkSummary,
     SignupDay,
 )
 
@@ -113,6 +123,7 @@ async def whoami(
     svc = await get_auth_service()
     if user.is_session:
         user.admin_role = await svc.has_admin_role(user.account_id)
+        user.link_uses = await svc.link_uses(user.account_id)
     scope = svc.local_node_scope()
     if scope is not None and user.subject_did:
         granted = await svc.resolve_capabilities(user.subject_did, scope)
@@ -733,6 +744,132 @@ async def recover(
         _set_session(request, response, token, csrf)
         return body
     return await svc.redeem_recovery_code(payload.code)
+
+
+# --- Setup and reset links ----------------------------------------------------
+
+
+@router.post(
+    "/setup-links",
+    response_model=CreatedSetupLink,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a setup or reset link",
+)
+async def create_setup_link(
+    payload: SetupLinkCreate,
+    admin: AuthenticatedUser = Depends(require_recent_admin),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> CreatedSetupLink:
+    """A one-time link for one person, to `/setup#` followed by the token.
+
+    With `display_name`, adds a person and lets them choose a username and
+    password. With `account_id`, does the same for an account nobody can sign in
+    to yet, or lets a member who can no longer sign in choose a new password. The
+    account does not change until the link is used, and its last link stops working.
+
+    From a browser, needs your own password entered in the last five minutes.
+    """
+    link, kind, token = await svc.create_setup_link(admin, **payload.model_dump())
+    return CreatedSetupLink(
+        account_id=link.account_id, kind=kind, token=token, expires_at=link.expires_at
+    )
+
+
+@router.get(
+    "/setup-links",
+    response_model=List[SetupLinkSummary],
+    summary="List setup and reset links",
+)
+async def list_setup_links(
+    _admin: AuthenticatedUser = Depends(require_admin_strict),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> List[SetupLinkSummary]:
+    """Each account's latest link, newest first. Tokens are not repeated here."""
+    return [
+        SetupLinkSummary(
+            account_id=link.account_id,
+            display_name=display_name,
+            status=link.status,
+            created_at=link.created_at,
+            expires_at=link.expires_at,
+        )
+        for link, display_name in await svc.list_setup_links()
+    ]
+
+
+@router.post(
+    "/setup-links/{account_id}/revoke",
+    response_model=SuccessResponse,
+    summary="Cancel an account's setup or reset link",
+)
+async def revoke_setup_link(
+    account_id: UUID = Path(...),
+    admin: AuthenticatedUser = Depends(require_admin_strict),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> SuccessResponse:
+    await svc.revoke_setup_link(account_id, admin)
+    return SuccessResponse(
+        success=True, message=f"Link for account {account_id} cancelled"
+    )
+
+
+@router.post(
+    "/setup-links/check",
+    response_model=OpenedSetupLink,
+    summary="Look at a setup or reset link",
+    responses=_REFUSALS,
+)
+async def check_setup_link(
+    payload: SetupLinkCheck,
+    request: Request,
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> OpenedSetupLink:
+    """What to ask the person who opened a link, or why it does not work.
+
+    Deliberately unauthenticated: the link is the credential. Does not spend it.
+    """
+    assert_allowed_origin(request)
+    _link, account, kind = await svc.open_setup_link(payload.token)
+    return OpenedSetupLink(
+        kind=kind,
+        display_name=account.display_name,
+        username=account.username,
+        admin=await svc.has_admin_role(account.id),
+    )
+
+
+@router.post(
+    "/setup-links/use",
+    response_model=RegistrationResponse,
+    summary="Use a setup or reset link",
+    responses=_REFUSALS,
+)
+async def use_setup_link(
+    payload: SetupLinkUse,
+    request: Request,
+    response: Response,
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> RegistrationResponse:
+    """Set how you sign in, and sign this browser in.
+
+    Deliberately unauthenticated: the link is the credential, and works once. A
+    setup link needs a `username`. A reset link ends every key and session the
+    account had. Both answer with a new recovery code.
+    """
+    assert_allowed_origin(request)
+    assert_password_channel(request_is_https(request))
+    link, account, kind = await svc.open_setup_link(payload.token)
+    count_link_as(request, kind)
+    body, token, csrf = await svc.use_setup_link(
+        link,
+        account,
+        kind,
+        payload.password,
+        payload.username,
+        payload.display_name,
+    )
+    _set_session(request, response, token, csrf)
+    return body
 
 
 @router.post(

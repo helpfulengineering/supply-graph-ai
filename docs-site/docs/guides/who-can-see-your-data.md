@@ -181,13 +181,22 @@ recovery form, how many attempts worked, and why the others did not. Its admins 
 coordinators see those totals, so they notice when people cannot get in.
 
 It is only a number for each day. The counts hold no username, network address,
-browser details or time of day, and nothing connects one attempt to another. They
-are shown for 30 days, deleted the next time anyone uses one of the forms after that,
+browser details or time of day, and nothing connects one attempt to another. A
+link from an admin counts as a sign-up, or as a recovery if it resets a password.
+The totals are shown for 30 days, deleted the next time anyone uses one of the forms after that,
 and never sent to other instances.
 
 The instance's log is separate. It has a line for each attempt, without the username
 you typed. Unless the instance is `shielded`, the log also has the network address
 each request came from.
+
+## When an admin gives you a link
+
+An admin can let you back in with a
+[reset link](join-a-node.md#lost-your-recovery-code). Whoever uses that link gets into
+your account, so an admin could use one to act as you and see your private records. It
+cannot happen without a trace: your password stops working, and **Account** shows when a
+link was used.
 
 ## What this doesn't cover
 

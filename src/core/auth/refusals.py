@@ -33,6 +33,11 @@ class RefusalReason(str, Enum):
     # Recovering
     RECOVERY_CODE_UNKNOWN = "recovery_code_unknown"
     RECOVERY_OFF = "recovery_off"
+    # Opening or using a setup or reset link
+    SETUP_LINK_UNKNOWN = "setup_link_unknown"
+    SETUP_LINK_EXPIRED = "setup_link_expired"
+    SETUP_LINK_USED = "setup_link_used"
+    SETUP_LINK_REVOKED = "setup_link_revoked"
     # Changing a password on an account that has none
     NO_PASSWORD = "no_password"
     # Admin work: the password has to be entered (again), or replaced by one

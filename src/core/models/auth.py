@@ -95,6 +95,9 @@ class AuthenticatedUser(BaseModel):
     # The account holds the admin role. ``permissions`` has ``admin`` only while
     # it is unlocked. Filled by whoami and sign-in; False anywhere else.
     admin_role: bool = False
+    # When a link from an admin was used to set this account's password. Filled by
+    # whoami, so that its owner can spot one that was not theirs.
+    link_uses: List[datetime] = Field(default_factory=list)
     # A browser session, and when its password was last entered for admin work
     # (None while locked). For the node's own checks, never sent.
     is_session: bool = Field(default=False, exclude=True)
@@ -143,6 +146,21 @@ class RegistrationResponse(BaseModel):
     #: stored only as a hash. Registration is the only place it is issued, and
     #: redeeming it issues a replacement.
     recovery_code: Optional[str] = None
+
+
+class SetupLinkCheck(BaseModel):
+    """The part of a setup or reset link after the ``#``."""
+
+    token: str = Field(..., min_length=1, max_length=512)
+
+
+class SetupLinkUse(SetupLinkCheck):
+    """How they will sign in. A reset link takes only the password."""
+
+    # Bounded as in RegistrationCreate
+    password: str = Field(..., min_length=1, max_length=1024)
+    username: Optional[str] = Field(default=None, max_length=1024)
+    display_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
 
 
 class PasswordChange(BaseModel):

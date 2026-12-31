@@ -29,7 +29,7 @@ for (const width of [1280, 320]) {
     await page.route("**/v1/api/identity/whoami", (route) =>
       route.fulfill({ json: { ...whoamiAdminFixture, admin_role: true } }),
     );
-    await page.route("**/v1/api/identity/accounts", (route) =>
+    await page.route("**/v1/api/identity/setup-links", (route) =>
       route.request().method() === "POST"
         ? route.fulfill({
             status: 403,
@@ -40,7 +40,7 @@ for (const width of [1280, 320]) {
     await page.goto("/settings/keys");
     await expect(page.getByText(/Admin access is unlocked/)).toBeVisible();
     await page.getByLabel("Display name").fill("Fab Lab");
-    await page.getByRole("button", { name: "Create account" }).click();
+    await page.getByRole("button", { name: "Add a person" }).click();
     await expect(
       page.getByRole("dialog", { name: "Enter your password" }),
     ).toBeVisible();

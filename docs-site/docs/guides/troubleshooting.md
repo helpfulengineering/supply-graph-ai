@@ -126,7 +126,8 @@ docker logs ohm-api 2>&1 | grep "Account attempt" | grep '"ERROR"'
 {"level": "INFO", "message": "Account attempt: sign_up refused (username_taken)", "request_id": "5f0c…", "action": "sign_up", "outcome": "refused", "reason": "username_taken", "status_code": 409}
 ```
 
-`action` is `sign_up`, `sign_in`, `recovery` or `password_change`. `outcome` is `succeeded`,
+`action` is `sign_up`, `sign_in`, `recovery`, `password_change`, or `setup_link` for a link
+an admin sent. `outcome` is `succeeded`,
 `refused` (the node said no) or `failed` (the node broke). If someone quotes a
 reference from the page they saw, it is the `request_id`: search the log for it.
 
@@ -146,6 +147,8 @@ The API sends the same `reason` beside its message, so a program can read it.
 | `invite_required` | They came without an invite link | [Send them one](manage-people.md#mint-an-invite). |
 | `invite_unknown` | No such invite. The link was cut short, or belongs to another node | Send the link again, whole. |
 | `invite_expired`, `invite_revoked`, `invite_used_up` | The link no longer works | Mint a new one. |
+| `setup_link_unknown` | No such setup or reset link. It was cut short, a newer one replaced it, or it belongs to another node | Send the newest one again, whole. |
+| `setup_link_expired`, `setup_link_used`, `setup_link_revoked` | The link no longer works | [Create a new one](manage-people.md#add-a-person). If they did not use it themselves, find out who did. |
 | `wrong_credentials` | The username and password do not match, or the current password was wrong when changing it or unlocking admin access. For a sign-in, the log does not say which was wrong, or whether the username exists | They try again, or recover their account. |
 | `recovery_code_unknown` | Not a current recovery code. Each works once, and using it issues a new one | They look for the newest one they saved. |
 | `recovery_off` | The node is `shielded`, which has no self-service recovery | See [Security modes](security-modes.md). |

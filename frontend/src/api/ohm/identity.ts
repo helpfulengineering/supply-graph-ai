@@ -414,6 +414,95 @@ export async function redeemRecoveryCode(
   return data;
 }
 
+export type OpenedSetupLink = components["schemas"]["OpenedSetupLink"];
+
+/** Look at a link from an admin, without spending it. */
+export async function checkSetupLink(token: string): Promise<OpenedSetupLink> {
+  const { data, error, response } = await apiClient.POST(
+    "/api/identity/setup-links/check",
+    { body: { token } },
+  );
+  if (error || !response.ok || !data) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "That link could not be checked"),
+      requestIdFromError(error, response),
+      reasonFromError(error),
+    );
+  }
+  return data;
+}
+
+/** Choose how to sign in with a link. The session arrives as a cookie. */
+export async function redeemSetupLink(
+  body: components["schemas"]["SetupLinkUse"],
+): Promise<RegistrationResponse> {
+  const { data, error, response } = await apiClient.POST(
+    "/api/identity/setup-links/use",
+    { body },
+  );
+  if (error || !response.ok || !data) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "That link could not be used"),
+      requestIdFromError(error, response),
+      reasonFromError(error),
+    );
+  }
+  return data;
+}
+
+/** A one-time link for an account, or for a new person. Shown once. */
+export async function createSetupLink(
+  body: components["schemas"]["SetupLinkCreate"],
+): Promise<components["schemas"]["CreatedSetupLink"]> {
+  const { data, error, response } = await apiClient.POST(
+    "/api/identity/setup-links",
+    { body },
+  );
+  if (error || !response.ok || !data) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "Failed to create the link"),
+      requestIdFromError(error, response),
+      reasonFromError(error),
+    );
+  }
+  return data;
+}
+
+export async function listSetupLinks(): Promise<
+  components["schemas"]["SetupLinkSummary"][]
+> {
+  const { data, error, response } = await apiClient.GET(
+    "/api/identity/setup-links",
+  );
+  if (error || !response.ok || !data) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "Failed to list links"),
+      requestIdFromError(error, response),
+      reasonFromError(error),
+    );
+  }
+  return data;
+}
+
+export async function revokeSetupLink(accountId: string): Promise<void> {
+  const { error, response } = await apiClient.POST(
+    "/api/identity/setup-links/{account_id}/revoke",
+    { params: { path: { account_id: accountId } } },
+  );
+  if (error || !response.ok) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "Failed to cancel the link"),
+      requestIdFromError(error, response),
+      reasonFromError(error),
+    );
+  }
+}
+
 /** Replace your own password. Signs out every other browser. */
 export async function changePassword(
   current: string,

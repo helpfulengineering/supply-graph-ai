@@ -63,6 +63,7 @@ const ROUTES = [
   "/people/organisations",
   "/register",
   "/recover",
+  "/setup#a-link",
   "/account",
   "/help",
   "/packages",
@@ -326,8 +327,9 @@ for (const width of WIDTHS) {
       // somewhere else entirely is, and `/` is checked exactly so that a route
       // that dumps you at the home page cannot claim to be a descendant of it.
       const landed = new URL(page.url()).pathname;
+      const path = route.split("#")[0];
       expect(
-        landed === route || landed.startsWith(`${route}/`),
+        landed === path || landed.startsWith(`${path}/`),
         `${route} left you on ${landed} — the assertions below would measure that page instead`,
       ).toBe(true);
       expectClean(await audit(page));

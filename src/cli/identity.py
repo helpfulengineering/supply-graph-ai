@@ -310,6 +310,142 @@ async def invite_revoke(
     cli_ctx.log(f"Revoked {invite_id}", "success")
 
 
+@identity_group.group(name="setup-link")
+def setup_link_group() -> None:
+    """One-time links to add a person, or let a locked-out member back in."""
+    pass
+
+
+@setup_link_group.command(name="create")
+@click.option("--name", "display_name", help="Add a new person with this display name")
+@click.option("--account-id", help="Or an account that is already on the node")
+@click.option(
+    "--ttl-days",
+    type=click.IntRange(1, 30),
+    default=None,
+    help="Days until it expires. Default: 7 for a setup link, 1 for a reset link.",
+)
+@standard_cli_command(
+    help_text="Create a one-time setup or reset link. Shown once.", async_cmd=True
+)
+@click.pass_context
+async def setup_link_create(
+    ctx: click.Context,
+    display_name: Optional[str],
+    account_id: Optional[str],
+    ttl_days: Optional[int],
+    verbose: bool,
+    output_format: str,
+    use_llm: bool,
+    llm_provider: str,
+    llm_model: Optional[str],
+    quality_level: str,
+    strict_mode: bool,
+) -> None:
+    """Create a link for a new person (--name) or an account (--account-id).
+
+    Needs an admin key. A new link for an account replaces its last one.
+    """
+    cli_ctx: CLIContext = ctx.obj
+    cli_ctx.verbose = verbose
+    if bool(display_name) == bool(account_id):
+        raise click.UsageError("Give either --name or --account-id")
+    asked = {
+        "display_name": display_name,
+        "account_id": account_id,
+        "ttl_days": ttl_days,
+    }
+    body = {name: value for name, value in asked.items() if value is not None}
+    try:
+        result = await _request(cli_ctx, "POST", "/setup-links", json=body)
+    except httpx.HTTPStatusError as e:
+        if _handle_auth_error(cli_ctx, e):
+            return
+        raise
+
+    if output_format == "json":
+        click.echo(format_llm_output(result, cli_ctx))
+        return
+    cli_ctx.log(
+        f"{result['kind'].capitalize()} link for account {result['account_id']}",
+        "success",
+    )
+    click.echo(f"  /setup#{result['token']}")
+    click.echo(
+        "  Put your node's web address in front, and send it to that person only. "
+        f"It works once, until {result['expires_at']} UTC."
+    )
+
+
+@setup_link_group.command(name="list")
+@standard_cli_command(
+    help_text="List each account's latest setup or reset link.", async_cmd=True
+)
+@click.pass_context
+async def setup_link_list(
+    ctx: click.Context,
+    verbose: bool,
+    output_format: str,
+    use_llm: bool,
+    llm_provider: str,
+    llm_model: Optional[str],
+    quality_level: str,
+    strict_mode: bool,
+) -> None:
+    """Newest first. The links themselves are not repeated."""
+    cli_ctx: CLIContext = ctx.obj
+    cli_ctx.verbose = verbose
+    try:
+        result = await _request(cli_ctx, "GET", "/setup-links")
+    except httpx.HTTPStatusError as e:
+        if _handle_auth_error(cli_ctx, e):
+            return
+        raise
+
+    if output_format == "json":
+        click.echo(format_llm_output(result, cli_ctx))
+        return
+    cli_ctx.log(f"Links ({len(result)})", "success")
+    for row in result:
+        click.echo(
+            f"  {row['account_id']}  {row['display_name']}  [{row['status']}]  "
+            f"expires={row['expires_at']}"
+        )
+
+
+@setup_link_group.command(name="revoke")
+@click.argument("account_id")
+@standard_cli_command(
+    help_text="Cancel an account's setup or reset link.", async_cmd=True
+)
+@click.pass_context
+async def setup_link_revoke(
+    ctx: click.Context,
+    account_id: str,
+    verbose: bool,
+    output_format: str,
+    use_llm: bool,
+    llm_provider: str,
+    llm_model: Optional[str],
+    quality_level: str,
+    strict_mode: bool,
+) -> None:
+    """Cancel the link, by account id, so that nobody can use it."""
+    cli_ctx: CLIContext = ctx.obj
+    cli_ctx.verbose = verbose
+    try:
+        result = await _request(cli_ctx, "POST", f"/setup-links/{account_id}/revoke")
+    except httpx.HTTPStatusError as e:
+        if _handle_auth_error(cli_ctx, e):
+            return
+        raise
+
+    if output_format == "json":
+        click.echo(format_llm_output(result, cli_ctx))
+        return
+    cli_ctx.log(f"Cancelled the link for account {account_id}", "success")
+
+
 @identity_group.command(name="signup-stats")
 @standard_cli_command(
     help_text="Show how many people signed up, signed in and recovered each day.",
@@ -924,6 +1060,8 @@ async def accounts_list(
             state += ", admin"
         if acc.get("lost_admin_grant"):
             state += ", admin grant no longer works"
+        if acc.get("link_kind") == "setup":
+            state += ", cannot sign in yet"
         click.echo(
             f"  {acc.get('id')}  {acc.get('display_name')}  "
             f"({acc.get('kind')})  [{state}]"

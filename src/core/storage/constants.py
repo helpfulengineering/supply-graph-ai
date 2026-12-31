@@ -19,6 +19,8 @@ AUTH_ACCOUNTS_PREFIX = "auth/accounts"
 # migrate, copy, or wipe of auth/ moves these too.
 AUTH_INVITES_PREFIX = "auth/invites"
 AUTH_INVITE_INDEX_PREFIX = "auth/invite-index"
+# account_id -> its latest setup or reset link (see auth/setup_links.py)
+AUTH_SETUP_LINKS_PREFIX = "auth/setup-links"
 # account_id -> the admin role; session -> when its password was last entered for
 # admin work, and when it last did some (see auth/admin_role.py)
 AUTH_ADMINS_PREFIX = "auth/admins"

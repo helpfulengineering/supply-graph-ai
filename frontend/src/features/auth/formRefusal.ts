@@ -54,6 +54,10 @@ const ANSWERS: Record<Exclude<RefusalReason, "server_fault">, Say> = {
   invite_revoked: newLink,
   invite_expired: newLink,
   invite_used_up: newLink,
+  setup_link_unknown: newLink,
+  setup_link_expired: newLink,
+  setup_link_used: newLink,
+  setup_link_revoked: newLink,
   wrong_credentials: (said, _operator, action) =>
     action === "password_change" || action === "admin_unlock"
       ? { currentPassword: `${said} Check it and try again.` }
