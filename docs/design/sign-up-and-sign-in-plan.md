@@ -247,7 +247,8 @@ key page, makes the pull request fail.
    website calls it from changing public addresses, so its visitors still shared.
    0.19.2 has the website prove itself with `OHM_PROXY_SECRET`
    ([#746](https://github.com/helpfulengineering/supply-graph-ai/issues/746)).
-   **Check again** once the secret is set on both production apps.
+   **Checked 2026-12-30 on 0.19.2, with the secret set: fixed.** Requests through
+   the website are logged with the visitor's own address.
 2. **Lasting storage.** Check whether the API's `OHM_FEDERATION_DATA_DIR` folder
    is on mounted storage. **Checked 2026-12-29: it is not.** Since slice 3 the
    sign-up setting no longer depends on it, and since 0.18.2 neither do members'
