@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useAuth } from "../../context/AuthContext";
+import { AdminGate } from "./AdminAccess";
 import { useEntrance } from "./entrance";
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
 
@@ -40,7 +41,11 @@ function RedirectUnless({
 /** Redirect non-admins away from Settings. Waits for whoami when a token is set. */
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const { isAdmin } = useAuth();
-  return <RedirectUnless allowed={isAdmin}>{children}</RedirectUnless>;
+  return (
+    <RedirectUnless allowed={isAdmin}>
+      <AdminGate>{children}</AdminGate>
+    </RedirectUnless>
+  );
 }
 
 /** Settings a coordinator may open: invites and the member inventory. */
@@ -48,7 +53,7 @@ export function RequireCoordinator({ children }: { children: ReactNode }) {
   const { isAdmin, isCoordinator } = useAuth();
   return (
     <RedirectUnless allowed={isAdmin || isCoordinator}>
-      {children}
+      <AdminGate optional={isCoordinator}>{children}</AdminGate>
     </RedirectUnless>
   );
 }

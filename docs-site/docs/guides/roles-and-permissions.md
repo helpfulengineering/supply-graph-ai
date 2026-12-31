@@ -22,7 +22,7 @@ every request.
 | **Member** | [Register](join-a-node.md), or use an invite | `read` and `write`. Can add records and mint your own keys. **Never `admin`** |
 | **Coordinator** | A node admin grants you `coordinate` | A member who can mint invites and see who is on the node |
 | **Organisation admin** | A node admin [claims an organisation](publish-for-an-organisation.md) with you as its admin | A member who can affiliate people with that organisation and publish its curated lists |
-| **Node admin** | Holds a key with `admin`: the operator's key, or one an admin issued | Configures the node. Does **not** see other people's private records |
+| **Node admin** | An admin [makes your account an admin](manage-people.md#make-someone-an-admin), or you hold a key with `admin` | Configures the node, after entering their password again. Does **not** see other people's private records |
 
 Registering never makes you an admin. Self-service registration, recovery and
 minting a second key all stop at `read` and `write`, so a node cannot hand out
@@ -76,6 +76,7 @@ ones are owned by the node's root account. See
 | Mint invites, see the member list | No | No | Yes | No | Yes |
 | Set who may register | No | No | No | No | Yes |
 | Grant `coordinate` | No | No | No | No | Yes |
+| Make someone an admin, or stop them being one | No | No | No | No | Yes, with a password entered in the last 5 minutes |
 | Affiliate people with an organisation | No | No | No | Yes, for its own | No, unless they are that organisation's admin |
 | Claim an organisation, create accounts, issue grants | No | No | No | No | Yes |
 
@@ -117,7 +118,8 @@ open to anyone who can reach the node. See
 
 When writes are open, the `admin` checks that guard those writes open with them.
 The ones the table calls "never relaxed" stay closed: storage, the LLM provider
-and who may use it, who may register, and granting `coordinate`.
+and who may use it, who may register, granting `coordinate`, and choosing who is an
+admin.
 
 ## What a refusal means
 
@@ -133,6 +135,7 @@ and who may use it, who may register, and granting `coordinate`.
 | **401** `This node's LLM runs for signed-out visitors are used up for today` | The node is open to everyone, up to a daily limit that visitors share | Sign in, generate without it, or wait until midnight UTC |
 | **403** "Not allowed", `This operation requires the 'write' permission` | You are signed in, and the key lacks the permission | Ask an admin, or use a key that has it |
 | **403** `This operation requires the 'admin' permission` | The action is for node admins | Ask your node's operator |
+| **403** `Enter your password to use admin access.` (`admin_password_needed`) | You are an admin, and your admin access is locked in this browser. It locks after 30 minutes without admin work | Enter your password. The web app asks for it, then sends the same request |
 | **403** `This operation requires the 'coordinate' permission` | The action is for coordinators and admins | Ask an admin to grant it |
 | **403** `You do not have write access to this manifest` (or `facility`) | The record is not yours, or has no owner | Ask its owner. Admins cannot override this |
 | **404** "Not found" on a record you know exists | It is private and not yours. A hidden record answers `404`, not `403`, so asking does not confirm it exists | Ask the owner to change its visibility |
@@ -154,6 +157,6 @@ In the web app, open **Account**. From a terminal:
 OHM_API_KEY=... ohm identity whoami
 ```
 
-It shows your account, your key's permissions, and any capabilities the node has
+It shows your account, whether it is an admin (`admin_role`), your key's permissions, and any capabilities the node has
 granted you, such as `coordinate`. The two are listed separately, because
 `coordinate` is a grant on this node and not part of the key.

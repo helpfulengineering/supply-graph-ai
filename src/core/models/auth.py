@@ -92,6 +92,13 @@ class AuthenticatedUser(BaseModel):
     # Verbs a grant on this node adds. Empty until whoami resolves them.
     # The key's own permissions stay in ``permissions``.
     capabilities: List[str] = Field(default_factory=list)
+    # The account holds the admin role. ``permissions`` has ``admin`` only while
+    # it is unlocked. Filled by whoami and sign-in; False anywhere else.
+    admin_role: bool = False
+    # A browser session, and when its password was last entered for admin work
+    # (None while locked). For the node's own checks, never sent.
+    is_session: bool = Field(default=False, exclude=True)
+    unlocked_at: Optional[datetime] = Field(default=None, exclude=True)
 
 
 class RegistrationCreate(BaseModel):
@@ -144,6 +151,15 @@ class PasswordChange(BaseModel):
     # Bounded as in RegistrationCreate
     current_password: str = Field(..., min_length=1, max_length=1024)
     new_password: str = Field(..., min_length=1, max_length=1024)
+
+
+class AdminUnlock(BaseModel):
+    """The caller's own password, to do admin work in this browser."""
+
+    # Bounded as in RegistrationCreate
+    password: str = Field(..., min_length=1, max_length=1024)
+    # Only when the node answers that the password is too weak for an admin
+    new_password: Optional[str] = Field(default=None, min_length=1, max_length=1024)
 
 
 class RecoveryRedeem(BaseModel):

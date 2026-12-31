@@ -1,10 +1,5 @@
 import { useState } from "react";
-import {
-  CHECKBOX,
-  CHOICE_ROW,
-  FIELD,
-  LABEL,
-} from "../../components/ui/field";
+import { CHECKBOX, CHOICE_ROW, FIELD, LABEL } from "../../components/ui/field";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -26,7 +21,7 @@ const PERMISSION_OPTIONS = ["read", "write", "admin"] as const;
 
 export function KeysAccountsPanel() {
   const queryClient = useQueryClient();
-  const { reportAuthFailure } = useAuth();
+  const { reportAuthFailure, user } = useAuth();
   const [keyName, setKeyName] = useState("");
   const [permissions, setPermissions] = useState<string[]>(["read"]);
   const [createdToken, setCreatedToken] = useState<string | null>(null);
@@ -35,7 +30,7 @@ export function KeysAccountsPanel() {
 
   const keys = useQuery({
     queryKey: ["identity", "keys"],
-    queryFn: listApiKeys,
+    queryFn: () => listApiKeys(),
   });
   const accounts = useQuery({
     queryKey: ["identity", "accounts"],
@@ -125,7 +120,10 @@ export function KeysAccountsPanel() {
           <fieldset className="min-w-0">
             <legend className="text-sm font-medium">Permissions</legend>
             <div className="mt-2 flex flex-wrap gap-3">
-              {PERMISSION_OPTIONS.map((p) => (
+              {PERMISSION_OPTIONS.filter(
+                // The node never makes an admin key for someone in a browser.
+                (p) => p !== "admin" || !user?.admin_role,
+              ).map((p) => (
                 <label key={p} className={cn(CHOICE_ROW, "w-auto")}>
                   <input
                     type="checkbox"

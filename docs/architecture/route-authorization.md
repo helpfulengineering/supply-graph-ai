@@ -92,10 +92,20 @@ mutations, `require_admin` for operator surfaces, `require_admin_strict` for
 operations that must never be anonymous even outside production — credential
 management is the existing example. `require_coordinate` is the same strict
 shape for a coordinator: an admin, or a node-scoped `coordinate` grant, and
-development does not relax it. `require_write` and `require_admin` are
+development does not relax it. `require_recent_admin` is `require_admin_strict`
+plus a password entered in the last five minutes, for operations that hand out
+access, such as making someone an admin. `require_write` and `require_admin` are
 policy-gated: under `SecurityPolicy.require_auth_for_writes = False` they resolve
 an optional user for attribution rather than refusing, so adding one does not
 break development flows.
+
+All of these accept an admin's browser session while its admin role is unlocked,
+and answer `403 admin_password_needed` while it is locked, so a route needs
+nothing of its own. A check written inside a handler does: call
+`refuse_locked_admin(user)` before refusing. Admin was Bearer-only until 0.20.0;
+[why that changed](member-sign-in-security.md#7a-admin-in-a-browser-session).
+`tests/integration/test_admin_role.py` finds every admin route and tries it as a
+member, a locked, an unlocked, an expired and a removed admin.
 
 **4. Delete the row.** The gate fails if you do not — a route that now
 authorizes while still declared is an error, which is what keeps the list

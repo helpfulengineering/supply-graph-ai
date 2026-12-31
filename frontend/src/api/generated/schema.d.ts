@@ -3630,7 +3630,8 @@ export interface paths {
          * @description Return the identity (key + account) behind the presented credential.
          *
          *     ``capabilities`` are the verbs a grant on this node adds. A coordinator
-         *     is named here and is still not an admin.
+         *     is named here and is still not an admin. ``admin_role`` says the account is
+         *     one, and ``permissions`` has ``admin`` only while it is unlocked.
          */
         get: operations["whoami_api_identity_whoami_get"];
         put?: never;
@@ -3876,7 +3877,8 @@ export interface paths {
          *     their own account — a second one for the CLI, a replacement before revoking
          *     the old — and cannot mint for anyone else, above the self-service floor, or
          *     for longer than the policy's ``key_ttl_days``. An admin keeps all three
-         *     abilities.
+         *     abilities, except that an admin key is not made from a browser: a script
+         *     injected into a page could use one long after the browser locks.
          */
         post: operations["create_key_api_identity_keys_post"];
         delete?: never;
@@ -3979,6 +3981,79 @@ export interface paths {
         put?: never;
         /** Disable an account */
         post: operations["disable_account_api_identity_accounts__account_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/accounts/{account_id}/admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Make an account an admin
+         * @description Give a person the admin role. They enter their password to use it.
+         *
+         *     From a browser, needs your own password entered in the last five minutes.
+         */
+        put: operations["make_admin_api_identity_accounts__account_id__admin_put"];
+        post?: never;
+        /**
+         * Remove an account's admin role
+         * @description Take the role away from their next request on, and revoke their admin keys.
+         *
+         *     Refused for the last admin. From a browser, needs your own password entered
+         *     in the last five minutes.
+         */
+        delete: operations["remove_admin_api_identity_accounts__account_id__admin_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/admin/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unlock admin access
+         * @description Enter your own password to use the admin role in this browser.
+         *
+         *     Locks after 30 minutes without an admin request, and 4 hours after the
+         *     password. When the answer is `admin_password_weak`, send the same password
+         *     again with a `new_password`. A wrong password answers `403`, as in changing it.
+         */
+        post: operations["unlock_admin_api_identity_admin_unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/admin/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock admin access
+         * @description End admin access in this browser now, and stay signed in.
+         */
+        post: operations["lock_admin_api_identity_admin_lock_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4628,6 +4703,50 @@ export interface components {
          */
         AccountKind: "person" | "space";
         /**
+         * AccountSummary
+         * @description An account as an admin sees it.
+         */
+        AccountSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Display Name */
+            display_name: string;
+            /** @default person */
+            kind: components["schemas"]["AccountKind"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Disabled
+             * @default false
+             */
+            disabled: boolean;
+            /** Recovery Digest */
+            recovery_digest?: string | null;
+            /** Username */
+            username?: string | null;
+            /**
+             * Admin
+             * @default false
+             */
+            admin: boolean;
+        };
+        /**
+         * AdminUnlock
+         * @description The caller's own password, to do admin work in this browser.
+         */
+        AdminUnlock: {
+            /** Password */
+            password: string;
+            /** New Password */
+            new_password?: string | null;
+        };
+        /**
          * AdministeredMember
          * @description One person affiliated to an organisation the caller administers.
          */
@@ -4944,6 +5063,11 @@ export interface components {
             subject_did?: string | null;
             /** Capabilities */
             capabilities?: string[];
+            /**
+             * Admin Role
+             * @default false
+             */
+            admin_role: boolean;
         };
         /** Body_convert_from_datasheet_api_convert_from_datasheet_post */
         Body_convert_from_datasheet_api_convert_from_datasheet_post: {
@@ -10879,7 +11003,7 @@ export interface components {
          * RefusalReason
          * @enum {string}
          */
-        RefusalReason: "username_taken" | "username_invalid" | "password_too_short" | "password_too_long" | "password_is_a_name" | "password_common" | "registration_closed" | "invite_required" | "invite_unknown" | "invite_revoked" | "invite_expired" | "invite_used_up" | "wrong_credentials" | "recovery_code_unknown" | "recovery_off" | "no_password" | "account_disabled" | "https_required" | "origin_not_allowed" | "rate_limited" | "invalid_request" | "server_fault";
+        RefusalReason: "username_taken" | "username_invalid" | "password_too_short" | "password_too_long" | "password_is_a_name" | "password_common" | "registration_closed" | "invite_required" | "invite_unknown" | "invite_revoked" | "invite_expired" | "invite_used_up" | "wrong_credentials" | "recovery_code_unknown" | "recovery_off" | "no_password" | "admin_password_needed" | "admin_password_weak" | "account_disabled" | "https_required" | "origin_not_allowed" | "rate_limited" | "invalid_request" | "server_fault";
         /** RegisterMachinesBody */
         RegisterMachinesBody: {
             /** Machines */
@@ -22095,7 +22219,10 @@ export interface operations {
     };
     list_keys_api_identity_keys_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only your own, for an admin too */
+                mine?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -22109,6 +22236,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["APIKeyResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -22246,7 +22382,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Account"][];
+                    "application/json": components["schemas"]["AccountSummary"][];
                 };
             };
             /** @description Validation Error */
@@ -22321,6 +22457,153 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    make_admin_api_identity_accounts__account_id__admin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_admin_api_identity_accounts__account_id__admin_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlock_admin_api_identity_admin_unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUnlock"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    lock_admin_api_identity_admin_lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

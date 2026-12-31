@@ -199,10 +199,8 @@ There is one resolver, used by `get_current_user`, `get_optional_user`,
    `can_read`, sees no difference.
 
 **Permissions.** A session carries `read` and `write`, the same as a
-self-registered API key. **Admin stays Bearer-only in this version**: a
-browser session never holds admin, so a CSRF or XSS bug in the UI cannot reach
-admin routes. An operator who needs Settings in the browser pastes an admin key,
-as today.
+self-registered API key. An admin's session carries `admin` too, but only while
+it is unlocked (§7a).
 
 **The auth ratchet** (`tests/parity/test_auth_ratchet.py`) needs no new
 dependency names, because the existing dependencies gain cookie support. `login`
@@ -211,9 +209,45 @@ joins `register` and `recover` in `ANONYMOUS_BY_DESIGN`.
 **Parity test.** One parametrised test runs a representative route set under
 both mechanisms and asserts identical outcomes: an anonymous read, an owned
 write, another user's write (403), a private read by a non-owner (404) and an
-admin route (403 for a session). A further test asserts that a cookie write
+admin route (403 for a member's session). A further test asserts that a cookie write
 without the CSRF header is refused, and that the same write with a Bearer
 token is not affected.
+
+### 7a. Admin in a browser session
+
+An admin is an account with a role, stored on its own in
+`auth/admins/{account_id}.json` (`src/core/auth/admin_role.py`). The role alone
+gives nothing. Entering the password marks **that session** as unlocked on the
+server, and only then does it carry `admin`.
+
+| Event | What happens |
+|---|---|
+| 30 minutes without an admin request | Locks. Being signed in, reading and ordinary writes do not count. |
+| 4 hours after the password | Locks, however busy. |
+| **Lock now**, or signing out | Locks at once. |
+| Role removed, or account disabled | Admin ends on the next request. Admin keys on the account are revoked. |
+| Role given back | Still locked: an unlock from before the role was given does not count. |
+
+- Giving or removing the role needs a password entered in the last 5 minutes
+  (`require_recent_admin`). A request with an admin key is exempt: it has no
+  password.
+- A wrong password answers `403`, never `401`, which the web app reads as the
+  session having ended. It counts towards the same per-username slowdown as
+  sign-in, and the endpoint has its own per-address limit.
+- A locked admin gets `403` with the reason `admin_password_needed`. The web app
+  asks for the password and sends the same request again.
+- An unlocked session cannot create an admin key, which would outlive the lock.
+- Taking a role or an unlock away is a write and never a delete, because storage
+  answers a failed delete the same way as a missing object. Neither is a field on
+  the account or session, where a save already in progress would restore it.
+- Every grant, removal, unlock, lock and refusal is logged by account ID.
+
+**Why this changed.** Until 0.20.0 a session never held admin, so that a script
+injected into a page could not reach admin routes. In practice admins pasted the
+admin key into the page, where such a script could copy it and use it from
+anywhere, for good. An unlocked session can be misused only from that browser and
+only until it locks. A script running in the page while it is unlocked can still
+act as an admin, so a Content Security Policy remains worth having.
 
 ### 8. Registration and the API
 
@@ -237,8 +271,8 @@ token is not affected.
 
 ## Decided in review
 
-1. **Admin in the browser:** admin stays Bearer-only. A session never carries
-   admin.
+1. **Admin in the browser:** admin stays Bearer-only. *Reversed in 0.20.0:* a
+   session carries admin while the admin role is unlocked (§7a).
 2. **CLI registration:** password-less `register` (token only) is kept for one
    release, then removed.
 3. **Hash:** Argon2id via `argon2-cffi`.

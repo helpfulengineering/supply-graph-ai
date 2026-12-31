@@ -19,6 +19,11 @@ AUTH_ACCOUNTS_PREFIX = "auth/accounts"
 # migrate, copy, or wipe of auth/ moves these too.
 AUTH_INVITES_PREFIX = "auth/invites"
 AUTH_INVITE_INDEX_PREFIX = "auth/invite-index"
+# account_id -> the admin role; session -> when its password was last entered for
+# admin work, and when it last did some (see auth/admin_role.py)
+AUTH_ADMINS_PREFIX = "auth/admins"
+AUTH_ADMIN_UNLOCKS_PREFIX = "auth/admin-unlocks"
+AUTH_ADMIN_ACTIVITY_PREFIX = "auth/admin-activity"
 # How many sign-up, sign-in and recovery attempts a day, one object per server
 # process (see auth/attempt_counts.py). Numbers only.
 ATTEMPT_COUNTS_PREFIX = "auth/attempt-counts"

@@ -68,8 +68,10 @@ export const persistOptions: Omit<PersistQueryClientOptions, "queryClient"> = {
     // sign up, who is a member), and its whoami key contains the API key.
     // A pasted key is promised to last only as long as its tab, so nothing read
     // with one is persisted either.
+    // `storage` is how the node is set up, which only an admin may read.
     shouldDehydrateQuery: (query) =>
       query.state.status === "success" &&
+      query.queryKey[0] !== "storage" &&
       query.queryKey[0] !== "llm" &&
       query.queryKey[0] !== "identity" &&
       getSessionOrigin() !== "pasted",

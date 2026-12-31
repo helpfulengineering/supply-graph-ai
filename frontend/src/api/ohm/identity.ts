@@ -18,6 +18,7 @@ import {
   ApiError,
   apiBaseUrl,
   errorMessage,
+  fetchAsAdmin,
   reasonFromError,
   requestIdFromError,
 } from "./client";
@@ -29,6 +30,7 @@ export type AuthenticatedUser = components["schemas"]["AuthenticatedUser"];
 export type APIKeyResponse = components["schemas"]["APIKeyResponse"];
 export type APIKeyCreate = components["schemas"]["APIKeyCreate"];
 export type Account = components["schemas"]["Account"];
+export type AccountSummary = components["schemas"]["AccountSummary"];
 export type AccountCreate = components["schemas"]["AccountCreate"];
 export type Identity = components["schemas"]["Identity"];
 export type IdentityMint = components["schemas"]["IdentityMint"];
@@ -72,7 +74,7 @@ export type SpaceClaim = components["schemas"]["SpaceClaim"];
 async function identityFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const method = (init?.method ?? "GET").toUpperCase();
   const csrf = readCsrfToken();
-  const res = await fetch(`${apiBaseUrl}${path}`, {
+  const request = new Request(`${apiBaseUrl}${path}`, {
     ...init,
     credentials: "include",
     headers: {
@@ -85,6 +87,7 @@ async function identityFetch<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
   });
+  const res = await fetchAsAdmin(request);
   let body: unknown;
   try {
     body = await res.json();
@@ -429,8 +432,64 @@ export async function changePassword(
   }
 }
 
-export async function listApiKeys(): Promise<APIKeyResponse[]> {
-  const { data, error, response } = await apiClient.GET("/api/identity/keys");
+/**
+ * Enter your own password to use the admin role in this browser. `next` replaces
+ * a password the node says is too weak for an admin.
+ */
+export async function unlockAdmin(
+  password: string,
+  next?: string,
+): Promise<void> {
+  const { error, response } = await apiClient.POST(
+    "/api/identity/admin/unlock",
+    { body: { password, new_password: next } },
+  );
+  if (error || !response.ok) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "Admin access was not unlocked"),
+      requestIdFromError(error, response),
+      reasonFromError(error),
+    );
+  }
+}
+
+/** End admin access in this browser now, and stay signed in. */
+export async function lockAdmin(): Promise<void> {
+  const { error, response } = await apiClient.POST("/api/identity/admin/lock");
+  if (error || !response.ok) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "Admin access was not locked"),
+      requestIdFromError(error, response),
+    );
+  }
+}
+
+/** Make an account an admin, or stop it being one. */
+export async function setAdmin(
+  accountId: string,
+  admin: boolean,
+): Promise<void> {
+  const path = "/api/identity/accounts/{account_id}/admin";
+  const params = { path: { account_id: accountId } };
+  const { error, response } = await (admin
+    ? apiClient.PUT(path, { params })
+    : apiClient.DELETE(path, { params }));
+  if (error || !response.ok) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "Failed to change who is an admin"),
+      requestIdFromError(error, response),
+    );
+  }
+}
+
+/** The keys you may see: every key on the node for an admin, unless `mine`. */
+export async function listApiKeys(mine = false): Promise<APIKeyResponse[]> {
+  const { data, error, response } = await apiClient.GET("/api/identity/keys", {
+    params: { query: { mine } },
+  });
   if (error || !response.ok || !data) {
     throw new ApiError(
       response.status,
@@ -502,7 +561,7 @@ export async function revokeApiKey(keyId: string): Promise<void> {
   }
 }
 
-export async function listAccounts(): Promise<Account[]> {
+export async function listAccounts(): Promise<AccountSummary[]> {
   const { data, error, response } = await apiClient.GET(
     "/api/identity/accounts",
   );

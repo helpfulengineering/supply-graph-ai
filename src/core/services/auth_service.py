@@ -27,7 +27,7 @@ from src.config.security_policy import (
 )
 
 from ..auth.origin import assert_password_channel
-from ..auth import invites
+from ..auth import admin_role, invites
 from ..auth.attempt_counts import AttemptCounts
 from ..auth.registration import (
     Registration,
@@ -61,7 +61,13 @@ from ..federation.identity import (
     sign_payload,
     verify_payload,
 )
-from ..models.account import ROOT_ACCOUNT_ID, Account, AccountCreate, AccountKind
+from ..models.account import (
+    ROOT_ACCOUNT_ID,
+    Account,
+    AccountCreate,
+    AccountKind,
+    AccountSummary,
+)
 from ..models.auth import (
     APIKey,
     APIKeyCreate,
@@ -454,7 +460,13 @@ class AuthenticationService:
         if session_should_touch(key.last_used_at, now):
             key.last_used_at = now
             await self._auth_storage.save_key(key)
-        return await self._user_for_key(key)
+        user = await self._user_for_key(key)
+        user.unlocked_at = await admin_role.unlocked_since(
+            self._settings_manager(), user.key_id, user.account_id
+        )
+        if user.unlocked_at:
+            user.permissions = [*user.permissions, "admin"]
+        return user
 
     async def _is_disabled(self, account_id: UUID) -> bool:
         """The root account never is: ``disable_account`` refuses it."""
@@ -493,6 +505,7 @@ class AuthenticationService:
             permissions=key.permissions,
             account_id=account_id,
             subject_did=await self._subject_did_for(account_id),
+            is_session=key.kind == "session",
         )
 
     @staticmethod
@@ -684,7 +697,9 @@ class AuthenticationService:
         """Whether ``key`` belongs to ``account_id``."""
         return str(key.created_by) == str(account_id)
 
-    async def list_api_keys_for(self, user: AuthenticatedUser) -> List[APIKeyResponse]:
+    async def list_api_keys_for(
+        self, user: AuthenticatedUser, mine: bool = False
+    ) -> List[APIKeyResponse]:
         """The keys ``user`` may see: their own, or all of them for an admin.
 
         Same scoping move #403 made for records, applied to the identity plane.
@@ -692,7 +707,7 @@ class AuthenticationService:
         person now has one at all, over their own keys.
         """
         keys = await self.list_api_keys()
-        if "admin" in user.permissions:
+        if "admin" in user.permissions and not mine:
             return keys
         owned = {
             k.key_id
@@ -715,6 +730,7 @@ class AuthenticationService:
                 raise RuntimeError("Storage not available for API key revocation")
             key = await self._auth_storage.load_key(key_id)
             if key is None or not self._owns(key, user.account_id):
+                await self.refuse_locked_admin(user)
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND, detail="API key not found"
                 )
@@ -750,6 +766,7 @@ class AuthenticationService:
         if key is None or (
             "admin" not in user.permissions and not self._owns(key, user.account_id)
         ):
+            await self.refuse_locked_admin(user)
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="API key not found"
             )
@@ -1133,7 +1150,9 @@ class AuthenticationService:
         except Exception as exc:  # noqa: BLE001 (they can still sign in and read)
             logger.error("Could not give account %s an identity: %s", account.id, exc)
         token, csrf, session = await self._issue_session(account)
-        return await self._user_for_key(session), token, csrf
+        user = await self._user_for_key(session)
+        user.admin_role = await self.has_admin_role(account.id)
+        return user, token, csrf
 
     @staticmethod
     def _refuse_if_slowed(username: str) -> None:
@@ -1300,8 +1319,9 @@ class AuthenticationService:
         """
         assert_password_channel(https)
         account = await self._account_for_recovery_code(code)
+        admin = await self.has_admin_role(account.id)
         problem = password_problem(
-            password, account.username or "", account.display_name
+            password, account.username or "", account.display_name, admin=admin
         )
         if problem:
             raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
@@ -1312,7 +1332,10 @@ class AuthenticationService:
         await self._account_storage.save_account(account)
         replacement = await self._issue_recovery_code(account)
         token, csrf, _session = await self._issue_session(account)
-        logger.info(f"Recovered account {account.id} with a new password")
+        logger.info(
+            f"Recovered {'admin ' if admin else ''}account {account.id} "
+            "with a new password"
+        )
         body = RegistrationResponse(
             account_id=account.id,
             display_name=account.display_name,
@@ -1331,18 +1354,25 @@ class AuthenticationService:
         because someone else knows it. API keys are left alone: scripts would
         stop, and they have their own revoke.
         """
+        account = await self._account_with_password(user, current, https=https)
+        return await self._replace_password(account, new, user)
+
+    async def _account_with_password(
+        self, user: AuthenticatedUser, password: str, *, https: bool
+    ) -> Account:
+        """The caller's own account, once they have entered its password."""
         assert_password_channel(https)
         if not self._account_storage or not self._auth_storage:
-            raise RuntimeError("Storage not available for changing a password")
+            raise RuntimeError("Storage not available for checking a password")
         account = await self._account_storage.load_account(user.account_id)
         if account is None or not account.username or not account.password_hash:
             raise Refusal(
                 status.HTTP_409_CONFLICT,
                 RefusalReason.NO_PASSWORD,
-                "This account has no password to change. It is used with a key.",
+                "This account has no password. It is used with a key.",
             )
         self._refuse_if_slowed(account.username)
-        if not verify_password(current, account.password_hash):
+        if not verify_password(password, account.password_hash):
             note_login_failure(account.username)
             raise Refusal(
                 status.HTTP_403_FORBIDDEN,
@@ -1350,7 +1380,18 @@ class AuthenticationService:
                 "That is not your current password.",
             )
         clear_login_attempts(account.username)
-        problem = password_problem(new, account.username, account.display_name)
+        return account
+
+    async def _replace_password(
+        self, account: Account, new: str, user: AuthenticatedUser
+    ) -> int:
+        """Set ``new`` and sign out every browser but the one ``user`` is on."""
+        problem = password_problem(
+            new,
+            account.username or "",
+            account.display_name,
+            admin=await self.has_admin_role(account.id),
+        )
         if problem:
             raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
         account.password_hash = hash_password(new)
@@ -1363,6 +1404,119 @@ class AuthenticationService:
         await self._account_storage.save_account(account)
         logger.info(f"Changed the password of account {account.id}")
         return signed_out
+
+    # ------------------------------------------------------------------
+    # The admin role (see auth/admin_role.py)
+    # ------------------------------------------------------------------
+
+    async def has_admin_role(self, account_id: UUID) -> bool:
+        manager = self._settings_manager()
+        return bool(manager) and await admin_role.is_admin(manager, account_id)
+
+    async def _role_holders(self) -> Set[UUID]:
+        manager = self._settings_manager()
+        return await admin_role.list_admins(manager) if manager else set()
+
+    async def refuse_locked_admin(self, user: AuthenticatedUser) -> None:
+        """Ask for the password, when entering it is all that is missing.
+
+        Does nothing for anyone else: the caller then refuses in its own words.
+        """
+        if user.is_session and await self.has_admin_role(user.account_id):
+            logger.info(f"Admin access is locked for account {user.account_id}")
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.ADMIN_PASSWORD_NEEDED,
+                "Enter your password to use admin access.",
+            )
+
+    async def record_admin_use(self, user: AuthenticatedUser) -> None:
+        """Keep the caller's admin access unlocked, if that is how they got in."""
+        if user.unlocked_at:
+            await admin_role.record_use(self._settings_manager(), user.key_id)
+
+    async def unlock_admin(
+        self,
+        user: AuthenticatedUser,
+        password: str,
+        new_password: Optional[str],
+        *,
+        https: bool,
+    ) -> None:
+        """Give this browser session admin access, until it locks again.
+
+        A password that was good enough for a member may not be for an admin.
+        Only a hash is stored, so this is the one moment the node can tell.
+        """
+        if not user.is_session:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Only a browser is unlocked. A key works as it is.",
+            )
+        if not await self.has_admin_role(user.account_id):
+            logger.warning(f"Unlock refused: {user.account_id} is not an admin")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your account is not an admin on this node.",
+            )
+        try:
+            account = await self._account_with_password(user, password, https=https)
+            problem = password_problem(
+                password, account.username or "", account.display_name, admin=True
+            )
+            if new_password:
+                await self._replace_password(account, new_password, user)
+            elif problem:
+                raise Refusal(
+                    status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    RefusalReason.ADMIN_PASSWORD_WEAK,
+                    f"Choose a stronger password to use admin access. {problem[1]}",
+                )
+        except Refusal as refused:
+            logger.warning(
+                f"Unlock refused for account {user.account_id}: {refused.reason.value}"
+            )
+            raise
+        await admin_role.unlock(self._settings_manager(), user.key_id)
+        logger.info(f"Unlocked admin access for account {user.account_id}")
+
+    async def lock_admin(self, user: AuthenticatedUser) -> None:
+        """End admin access in this browser now."""
+        if user.unlocked_at:
+            await admin_role.lock(self._settings_manager(), user.key_id)
+            logger.info(f"Locked admin access for account {user.account_id}")
+
+    async def make_admin(self, account_id: UUID, by: AuthenticatedUser) -> Account:
+        """Give an account the role. It does nothing until they unlock it."""
+        account = await self._managed_account(account_id)
+        problem = None
+        if account.kind != AccountKind.PERSON:
+            problem = "Only a person can be an admin."
+        elif account.disabled:
+            problem = "That account is disabled, so it cannot be an admin."
+        elif not account.password_hash:
+            problem = "That account has no password, so it cannot be an admin."
+        if problem:
+            logger.info(f"Did not make account {account_id} an admin: {problem}")
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=problem)
+        # Granting it again would lock them, for no reason they could see.
+        if not await self.has_admin_role(account_id):
+            await admin_role.grant(self._settings_manager(), account_id, by.account_id)
+            logger.info(f"Account {account_id} made an admin by {by.account_id}")
+        return account
+
+    async def remove_admin(self, account_id: UUID, by: AuthenticatedUser) -> Account:
+        """Take the role away, and revoke the account's admin keys with it."""
+        account = await self._managed_account(account_id)
+        if await self.has_admin_role(account_id):
+            await self._refuse_last_admin(account_id, "stop being one")
+            await admin_role.remove(self._settings_manager(), account_id, by.account_id)
+            logger.info(f"Account {account_id} removed as admin by {by.account_id}")
+        # Outside the check, so that asking again finishes a removal that failed here.
+        await self._revoke_account_keys(
+            account_id, lambda key: "admin" in key.permissions
+        )
+        return account
 
     async def adopt_disk_identities(self) -> None:
         """Copy identities an older version kept on this server's disk."""
@@ -1417,6 +1571,17 @@ class AuthenticationService:
         if not self._account_storage:
             return []
         return await self._account_storage.list_accounts()
+
+    async def account_summaries(self, unused: bool = False) -> List[AccountSummary]:
+        """Accounts as an admin sees them, or only those nobody can use."""
+        accounts = await (
+            self.list_unused_accounts() if unused else self.list_accounts()
+        )
+        admins = await self._role_holders()
+        return [
+            AccountSummary(**account.model_dump(), admin=account.id in admins)
+            for account in accounts
+        ]
 
     async def list_unused_accounts(self) -> List[Account]:
         """Accounts nobody can sign in to or act as.
@@ -1482,7 +1647,7 @@ class AuthenticationService:
         return rows
 
     async def _admin_accounts(self) -> Set[UUID]:
-        """Accounts that can act as admin now, through a key or a grant."""
+        """Accounts that can act as admin now, through the role, a key or a grant."""
         auth_mode = getattr(settings, "AUTH_MODE", AUTH_MODE_HYBRID)
         admins: Set[UUID] = set()
         if auth_mode != AUTH_MODE_STORAGE and any(getattr(settings, "API_KEYS", [])):
@@ -1500,7 +1665,36 @@ class AuthenticationService:
                 and not await self._is_disabled(user.account_id)
             ):
                 admins.add(user.account_id)
+        holders = await self._role_holders()
+        admins |= {
+            account.id
+            for account in await self.list_accounts()
+            if account.id in holders and account.password_hash and not account.disabled
+        }
         return admins
+
+    async def _refuse_last_admin(self, account_id: UUID, change: str) -> None:
+        """A node always has someone who can run it."""
+        if await self._admin_accounts() == {account_id}:
+            logger.warning(f"Kept account {account_id} an admin: it is the only one")
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "This is the only account with admin access, so it cannot "
+                    f"{change}. Make someone else an admin first"
+                ),
+            )
+
+    async def _managed_account(self, account_id: UUID) -> Account:
+        """The account an admin is about to change."""
+        if not self._account_storage:
+            raise RuntimeError("Storage not available for account management")
+        account = await self._account_storage.load_account(account_id)
+        if not account:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Account not found"
+            )
+        return account
 
     async def disable_account(self, account_id: UUID) -> Account:
         """Refuse an account's sign-in, keys and sessions from the next request on.
@@ -1508,26 +1702,13 @@ class AuthenticationService:
         Its keys are not revoked. The root account and the last admin cannot be
         disabled, so that a node always has someone who can run it.
         """
-        if not self._account_storage:
-            raise RuntimeError("Storage not available for account management")
         if account_id == ROOT_ACCOUNT_ID:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="The root account cannot be disabled",
             )
-        account = await self._account_storage.load_account(account_id)
-        if not account:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail="Account not found"
-            )
-        if await self._admin_accounts() == {account_id}:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "This is the only account with admin access, so it cannot be "
-                    "disabled. Give another account an admin key first"
-                ),
-            )
+        account = await self._managed_account(account_id)
+        await self._refuse_last_admin(account_id, "be disabled")
         account.disabled = True
         await self._account_storage.save_account(account)
         logger.info(f"Disabled account {account_id}")

@@ -31,10 +31,7 @@ export const apiBaseUrl = `${origin}/v1`;
 export const apiClient = createClient<paths>({
   baseUrl: apiBaseUrl,
   credentials: "include",
-  // Defer to the *current* global fetch on each call rather than the reference
-  // captured at module load, so test-time interceptors (MSW) that replace
-  // globalThis.fetch after import are honored. No-op difference in the browser.
-  fetch: (request) => globalThis.fetch(request),
+  fetch: fetchAsAdmin,
 });
 
 apiClient.use({
@@ -71,6 +68,60 @@ export class ApiError extends Error {
     super(message);
     this.name = "ApiError";
   }
+}
+
+type AskForPassword = () => Promise<boolean>;
+let askInPage: AskForPassword | null = null;
+let asking: Promise<boolean> | null = null;
+let declined = false;
+
+/** Whoever can show the password box says so here. Returns how to stop. */
+export function onAdminPasswordNeeded(ask: AskForPassword): () => void {
+  askInPage = ask;
+  return () => {
+    askInPage = null;
+    asking = null;
+  };
+}
+
+/** Ask an admin for their password, once however many requests need it. */
+export function askForAdminPassword(): Promise<boolean> {
+  asking ??= (askInPage?.() ?? Promise.resolve(false)).then((unlocked) => {
+    asking = null;
+    declined = !unlocked;
+    return unlocked;
+  });
+  return asking;
+}
+
+/**
+ * Send a request. If admin access has locked, ask for the password and send the
+ * same one again, so that whoever sent it sees one request that took a while.
+ */
+export async function fetchAsAdmin(request: Request): Promise<Response> {
+  const again = request.clone();
+  // Defer to the *current* global fetch on each call rather than the reference
+  // captured at module load, so test-time interceptors (MSW) that replace
+  // globalThis.fetch after import are honored. No-op difference in the browser.
+  const response = await globalThis.fetch(request);
+  // They are doing things again, entering their password on a page included.
+  if (response.ok && request.method !== "GET") declined = false;
+  if (response.status !== 403) return response;
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => undefined);
+  const reason = reasonFromError(body);
+  if (reason !== "admin_password_needed") return response;
+  // After Cancel, do not ask again for something the page only wanted to show.
+  const askAgain = request.method !== "GET" || !declined;
+  if (askAgain && (await askForAdminPassword())) return globalThis.fetch(again);
+  throw new ApiError(
+    403,
+    "Admin access is locked, so this was not done. Try again and enter your password.",
+    requestIdFromError(body, response),
+    reason,
+  );
 }
 
 /** Extract request_id from an OHM error envelope or response header. */
