@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-31
+
+People who run a node now sign in as themselves, and use Settings with their own password
+instead of the admin key. **If you already run a node:** your admin key, everyone's sign-in
+and existing keys keep working. After upgrading, sign in, then
+[make your account an admin](https://github.com/helpfulengineering/supply-graph-ai/blob/main/docs-site/docs/guides/manage-people.md#make-someone-an-admin)
+once with the admin key, and check **People → Members** for anyone who was an admin through a
+grant.
+
+### Added
+
+- A new guide, [Signing in, accounts and keys](https://github.com/helpfulengineering/supply-graph-ai/blob/main/docs-site/docs/guides/signing-in-accounts-and-keys.md), says which of an account, a recovery code, a script key and the admin key you need, and how to get each one.
+- You can change your password while signed in, on your account page or with `ohm identity password` (`POST /api/identity/password`). It asks for the current one and signs you out in every other browser. Your keys and your recovery code keep working. Before this, the only way was to use up your recovery code.
+- An account can be made an admin, under **People → Members** or with `ohm identity accounts make-admin` and `remove-admin`. Admins sign in as themselves and enter their password again to use **Settings**, instead of pasting the admin key into the browser. Admin access locks by itself after 30 minutes without admin work, and with **Lock now**. If it locks while a form is open, OHM asks for the password and sends the same form. An admin's password needs at least 15 characters.
+- An admin can add a person under **Settings → Keys & accounts**, or with `ohm identity setup-link create`, and send them a one-time link. The person chooses their own username and password with it, also on a node that is closed to sign-ups. A member who has lost both their password and their recovery code can be let back in the same way: they keep their account and records, and their account page shows when a link was used and which admin made it.
+- The installer ends with a one-time setup link that makes you the node's first admin: choose a username and password, and configure the node from **Settings**. It no longer prints the admin key, which is saved with the node's encryption secrets in `~/.ohm/<name>-secrets.env`. The link is printed only while the node has no admin. Nodes started another way get one with `ohm identity setup-link create --admin`.
+- **Settings → Keys & accounts** has **Add a script** in place of **Create key**. Each script gets its own account and an expiring key, so two scripts can no longer change each other's records, and **Replace key** keeps the ones it made. The page warns from 14 days before a key expires, when a script used to simply stop. From a terminal: `ohm identity scripts add`, `list`, `replace-key` and `disable`. Keys made before this still work, and are listed under **Older keys** with the account each belongs to.
+
+### Changed
+
+- A key created while signed in to the website now belongs to your own account and expires, also when you are an admin. `GET /api/identity/keys?mine=true` lists only your own.
+- **Create account** in Settings is replaced by **Add a person**. It made accounts that nobody could sign in to; those are now marked **Cannot sign in yet**, with **Create setup link** beside them. Creating an organisation moved to **Settings → Spaces**.
+
+### Fixed
+
+- Signing back in straight after signing out no longer leaves you signed out. The late answer to the sign-out could delete the new session.
+- The account page said a key that had expired earlier the same day "expires today", and was wrong by your time zone's distance from UTC. It now says **expired** as soon as it is.
+
+### Security
+
+- A new password is refused if it is one that many people use, such as `password123`. The list comes with OHM, so this works offline. Passwords already in use are not affected.
+- A grant can no longer give admin access. It used to give a member's ordinary sign-in full admin access through the API, with no second password check. Issuing a grant with `admin` in it is refused, and existing ones stop giving it when you upgrade; anything else in them still works. **Check after upgrading:** **People → Members** lists who was affected, with **Make admin** beside each, and `ohm identity accounts list` marks them. Nobody is made an admin automatically, and a script that relied on such a grant needs an admin key. If you go back to 0.19, those grants work again: [revoke them first](https://github.com/helpfulengineering/supply-graph-ai/blob/main/docs-site/docs/guides/upgrades-and-backups.md#from-0200-to-0192).
+
 ## [0.19.2] - 2026-12-30
 
 ### Fixed
