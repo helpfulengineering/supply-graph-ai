@@ -8,7 +8,9 @@ surface: web
 
 You can read OHM without an account. Browsing designs, searching facilities,
 running a match: none of it needs an account. An account is what lets you
-**write**: add a design, list a facility, save a match.
+**write**: add a design, list a facility, save a match. Not sure whether you need
+an account or a key? See
+[Signing in, accounts and keys](signing-in-accounts-and-keys.md).
 
 Whether you can make one yourself is a setting the operator stores: `open`,
 `invite`, or `closed`. That choice overrides the security mode. Unset,

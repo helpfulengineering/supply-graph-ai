@@ -72,7 +72,11 @@ with
 | `dry_run` | `false` |
 | `deploy` | `true` |
 
-which rolls the worker, then the API, then the frontend.
+which rolls the worker, then the API, then the frontend. The last job,
+**Verify sign-up, sign-in and recovery (live site)**, opens the public site in a
+browser and looks for those three forms. It creates no account. If it fails, new
+people may not be able to join: look at the site before anything else. To run the
+same check by hand: `cd frontend && npm run check:live`.
 
 ### Why it is not automatic
 
@@ -95,6 +99,41 @@ gh api -X PUT repos/helpfulengineering/supply-graph-ai/environments/production \
 Until then, the workflow condition is the mechanism, and it is the thing to
 preserve: **no deploy job may key on `github.event_name == 'push'`.**
 
+### Replacing the website's shared secret
+
+`OHM_PROXY_SECRET` lets the API recognise the website, so that each visitor gets
+their own sign-in limit ([why](architecture/security-modes.md#who-may-speak-for-the-client)).
+Both apps must hold the same value. Deploys don't set it and leave it alone.
+
+Run this to replace it, for example if it leaked, or to set it on newly created
+apps. It needs `az login`, and `openssl` makes the value, which is never shown:
+
+```bash
+OHM_NEW_SECRET="$(openssl rand -hex 32)"
+
+for app in openhardwaremanager openhardwaremanager-frontend; do
+  az containerapp secret set -n "$app" -g project_data_rg \
+    --secrets "proxy-secret=$OHM_NEW_SECRET" -o none &&
+  az containerapp update -n "$app" -g project_data_rg \
+    --set-env-vars "OHM_PROXY_SECRET=secretref:proxy-secret" -o none &&
+  az containerapp revision restart -n "$app" -g project_data_rg \
+    --revision "$(az containerapp show -n "$app" -g project_data_rg \
+      --query properties.latestRevisionName -o tsv)" -o none &&
+  echo "$app: done"
+done
+
+unset OHM_NEW_SECRET
+```
+
+- Expect one `done` line for each app. If either is missing, run the whole block
+  again, so that both get the same new value.
+- The restart matters: a running app keeps the old value until it restarts.
+- Until both have restarted, sign-in works but visitors share a limit.
+- Then open the website and look at the API's log. `client_ip` should be your own
+  public address. A warning naming `OHM_PROXY_SECRET` means the values differ.
+- The value sits on each app and not in the key vault, because the website app has
+  no access to the vault. `make secrets-check` lists it as inline, which is expected.
+
 ## Git tags vs GitHub Releases
 
 | Artifact | What it is | How you create it |
@@ -104,7 +143,7 @@ preserve: **no deploy job may key on `github.event_name == 'push'`.**
 
 Pushing a tag **starts** the Release workflow and publishes Docker images, but GitHub does **not** list a release until the `github-release` job runs (or you create one manually). That is why Docker Hub can show `0.8.0` while **Releases** is empty.
 
-`workflow_dispatch` with `dry_run: false` runs the full publish path: Docker images, GitHub Release (`v` + pyproject version), and Azure deploys (subject to the `production` environment approval rules). `dry_run: true` (default) stops after validate/test/smoke.
+`workflow_dispatch` with `dry_run: false` runs the full publish path: Docker images, GitHub Release (`v` + pyproject version), and, with `deploy: true`, the Azure deploys. `dry_run: true` (default) stops after validate/test/smoke.
 
 ### Retroactive release for an existing tag
 
@@ -121,8 +160,8 @@ Workflow file: `.github/workflows/release.yml`
 
 | Trigger | Behavior |
 |---------|----------|
-| Push tag `v*.*.*` | Validate → test → docker-smoke → publish (API + frontend) → GitHub Release → Azure deploys |
-| `workflow_dispatch` | Same pipeline; `dry_run: true` (default) skips publish/release/deploy |
+| Push tag `v*.*.*` | Validate → test → docker-smoke → publish (API + frontend) → GitHub Release. Does not deploy |
+| `workflow_dispatch` | Same pipeline; `dry_run: true` (default) skips publish/release. Deploys only with `deploy: true` |
 
 ### Required secrets
 

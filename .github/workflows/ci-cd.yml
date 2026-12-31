@@ -22,7 +22,8 @@ jobs:
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       deps: ${{ steps.filter.outputs.deps }}
-    # Only one job reads this today (site-layer-enabled), and it exists to keep
+      accounts: ${{ steps.filter.outputs.accounts }}
+    # Only one job reads `frontend` today (site-layer-enabled), and it exists to keep
     # ~4 minutes of Playwright off every backend-only pull request.
     #
     # Deliberately NOT a third-party filter action: this is one git diff, and a
@@ -50,6 +51,7 @@ jobs:
             echo "not a pull request — running everything"
             echo "frontend=true" >> "$GITHUB_OUTPUT"
             echo "deps=true" >> "$GITHUB_OUTPUT"
+            echo "accounts=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # The workflow itself counts: editing the job that runs the suite has
@@ -67,6 +69,12 @@ jobs:
           if echo "$changed" | grep -qE "$deps_pattern"; then deps=true; else deps=false; fi
           echo "dependencies touched: $deps"
           echo "deps=$deps" >> "$GITHUB_OUTPUT"
+          # Sign-in, accounts and their pages: these also run the membership
+          # suite, in the new-visitor job.
+          accounts_pattern='^(src/core/auth/|src/core/api/(routes/identity\.py|models/identity/|account_attempts\.py|dependencies\.py|middleware\.py)|src/core/services/auth_service\.py|src/core/storage/(auth_storage|identity_key_store)\.py|src/cli/identity\.py|frontend/(src/features/(auth|identity|settings)|app/(account|login|people|recover|register|settings)|e2e/uat)/|frontend/src/(context/AuthContext\.tsx|queryClient\.ts|api/ohm/identity\.ts|components/layout/(SessionControl|SiteHeader)\.tsx)$|\.github/workflows/ci-cd\.yml$)'
+          if echo "$changed" | grep -qE "$accounts_pattern"; then accounts=true; else accounts=false; fi
+          echo "sign-in or accounts touched: $accounts"
+          echo "accounts=$accounts" >> "$GITHUB_OUTPUT"
 
   quality:
     name: Quality (format, lint)
@@ -333,6 +341,101 @@ jobs:
           name: playwright-report-site-layer-enabled
           path: |
             frontend/artifacts/test-results
+            frontend/artifacts/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # Everything else in this file mocks the API or skips the browser, so a link
+  # that no longer leads to an account went unnoticed until people wrote in. This
+  # starts the real API and the built site, and joins as a stranger would.
+  #
+  # No `if:`, so it reports on every pull request and can be a required check.
+  new-visitor:
+    name: New visitor (sign up, sign in, recover)
+    runs-on: ubuntu-latest
+    needs: [quality, changes]
+    timeout-minutes: 20
+    env:
+      # `production`, because development accepts writes from anyone and an
+      # account would look optional.
+      ENVIRONMENT: production
+      STORAGE_PROVIDER: local
+      LLM_ENABLED: "false"
+      OHM_FEDERATION_ENABLED: "true"
+      OHM_FEDERATION_NODE_NAME: Field node
+      OHM_NODE_OPERATOR: Ada's workshop
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install the API and the ohm CLI
+        run: uv sync
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Build the frontend
+        working-directory: frontend
+        run: npm run build
+
+      # Keys that exist only for this run. The next steps get them too: the
+      # membership suite makes its operator with API_KEYS, and runs the ohm CLI,
+      # which will not start in production without the encryption settings.
+      - name: Start a throwaway node
+        run: |
+          for name in API_KEYS OHM_ENCRYPTION_SALT OHM_ENCRYPTION_PASSWORD; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            export "$name=$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+          export LOCAL_STORAGE_PATH="$RUNNER_TEMP/node/storage"
+          export OHM_STORAGE_CONFIG_PATH="$RUNNER_TEMP/node/storage.json"
+          export OHM_FEDERATION_DATA_DIR="$RUNNER_TEMP/node/federation"
+          mkdir -p "$LOCAL_STORAGE_PATH" "$OHM_FEDERATION_DATA_DIR"
+          nohup .venv/bin/python -m uvicorn src.core.main:app --port 8001 \
+            > "$RUNNER_TEMP/api.log" 2>&1 &
+          curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors \
+            http://localhost:8001/v1/api/identity/security-policy
+
+      # The membership suite takes minutes, so only a change that could break it
+      # waits for it. The full suite still runs weekly (uat-e2e.yml).
+      - name: Join, leave and get back in
+        working-directory: frontend
+        env:
+          API_UPSTREAM_URL: http://localhost:8001
+          UAT_API_URL: http://localhost:8001
+          UAT_THROWAWAY_NODE: "1"
+          SUITES: ${{ needs.changes.outputs.accounts == 'true' && '@new-visitor|@membership' || '@new-visitor' }}
+        run: npm run e2e:uat -- --grep "$SUITES"
+
+      - name: API log
+        if: failure()
+        run: tail -n 200 "$RUNNER_TEMP/api.log"
+
+      - name: Upload evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: new-visitor-evidence
+          path: |
+            frontend/artifacts/uat-evidence
+            frontend/artifacts/uat-results
             frontend/artifacts/playwright-report
           retention-days: 7
           if-no-files-found: ignore

@@ -23,10 +23,9 @@ infrastructure they control. If that's not you, skip
 
 ## Become a member
 
-Reading OHM needs no account. Adding a design does. Whether you can register
-yourself is the node's choice — `open`, `invite`, or `closed` — and that
-choice overrides the security mode. See [Join a node](join-a-node.md) for what
-you get and what to keep safe.
+Reading OHM needs no account. Adding a design does. See
+[Signing in, accounts and keys](signing-in-accounts-and-keys.md) for how to get one
+and what to keep safe.
 
 ## Add your design
 

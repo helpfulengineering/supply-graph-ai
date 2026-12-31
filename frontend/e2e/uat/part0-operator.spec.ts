@@ -83,7 +83,9 @@ test.describe("@membership part 0: an operator who is a person", () => {
           .getByRole("dialog", { name: "Site menu" })
           .getByRole("link", { name: "API key" })
           .click();
-        await expect(page).toHaveURL(/\/settings\/session$/);
+        await expect(page).toHaveURL(
+          (url) => url.pathname === "/settings/session",
+        );
       });
 
       await test.step("pasting OPERATOR_TOKEN and saving signs the operator in", async () => {

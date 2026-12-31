@@ -82,6 +82,20 @@ test.describe("@membership part 2: invite links", () => {
     return person;
   }
 
+  /**
+   * The node checks an invite when someone uses it, so the form is shown and
+   * sending it is what gets refused. The page says why.
+   */
+  async function expectInviteRefused(page: Page, path: string, reason: string) {
+    await page.goto(path);
+    await page.getByLabel("Username").fill("not-chi");
+    await page.getByLabel("Password").fill("not-chi-passphrase");
+    await page.getByLabel("Display name").fill("Not Chi");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByText(reason)).toBeVisible();
+    await expect(page.getByText("Save your recovery code")).toHaveCount(0);
+  }
+
   test("a one-use invite registers Chi, then refuses everyone else", async ({
     browser,
   }, testInfo) => {
@@ -110,11 +124,7 @@ test.describe("@membership part 2: invite links", () => {
       });
 
       await test.step("the same one-use link has no uses left", async () => {
-        await page.goto(first.path);
-        // The node refuses a spent invite. The copy can say "invite" or
-        // "required"; what matters is that there is no registration form.
-        await expect(page.getByRole("heading", { name: FORM })).toHaveCount(0);
-        await expect(page.getByLabel("Username")).toHaveCount(0);
+        await expectInviteRefused(page, first.path, "no uses left");
         await shot(page, testInfo, "part2-03-invite-spent");
       });
     } finally {
@@ -135,10 +145,7 @@ test.describe("@membership part 2: invite links", () => {
       await newVisitor(browser);
     try {
       await test.step("a revoked link refuses registration", async () => {
-        await revokedPage.goto(second.path);
-        await expect(
-          revokedPage.getByRole("heading", { name: FORM }),
-        ).toHaveCount(0);
+        await expectInviteRefused(revokedPage, second.path, "been revoked");
         await shot(revokedPage, testInfo, "part2-04-invite-revoked");
       });
     } finally {

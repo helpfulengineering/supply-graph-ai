@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { field, ohm, OhmError } from "./ohm";
-import { newVisitor, pasteToken } from "./people";
+import { newVisitor, pasteDesign, pasteToken, signIn } from "./people";
 import { shot } from "./shot";
 import {
   mintPerson,
@@ -110,9 +110,9 @@ test.describe("@membership part 3: a coordinator", () => {
       await pasteToken(boPage, bo.token, bo.name);
       await boPage.goto("/people/members");
       await expect(
-        boPage.getByRole("heading", { name: "Members" }),
+        boPage.getByRole("heading", { name: "Members", exact: true }),
       ).toBeVisible();
-      await expect(boPage.getByText("Ada", { exact: false })).toBeVisible();
+      await expect(boPage.getByText("Ada", { exact: true })).toBeVisible();
       await expect(
         boPage.getByText("Ada's workshop floor", { exact: false }),
       ).toBeVisible();
@@ -143,9 +143,7 @@ test.describe("@membership part 3: a coordinator", () => {
     try {
       await pasteToken(adaPage, ada.token, ada.name);
       await adaPage.goto("/okh/new");
-      await adaPage
-        .getByLabel("JSON")
-        .fill(JSON.stringify(manifest, null, 2));
+      await pasteDesign(adaPage, manifest);
       // Clear any organisation the picker preselected.
       const onBehalf = adaPage.getByLabel("On behalf of");
       if (await onBehalf.count()) {
@@ -211,11 +209,9 @@ test.describe("@membership part 3: a coordinator", () => {
     // Assertion 3 from the proposal. Chi registered in part 2 with a password.
     const { context, page } = await newVisitor(browser);
     try {
-      await page.goto("/login");
-      await page.getByLabel("Username").fill("chi");
-      await page.getByLabel("Password").fill("chi-passphrase-for-uat");
-      await page.getByRole("button", { name: "Sign in" }).click();
+      await signIn(page, "chi", "chi-passphrase-for-uat", "Chi");
       await page.goto("/account");
+      await expect(page.getByRole("heading", { name: "Your keys" })).toBeVisible();
       // A leaked admin key list named other people. Chi must not see Renew or
       // Revoke on anyone else's key, and the page must not name Ada or Bo.
       await expect(page.getByText("Ada", { exact: true })).toHaveCount(0);

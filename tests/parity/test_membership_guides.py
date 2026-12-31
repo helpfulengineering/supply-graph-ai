@@ -14,20 +14,24 @@ def _read(*parts: str) -> str:
     return " ".join(text.split())
 
 
-def test_join_and_write_key_describe_open_invite_and_closed():
+def test_join_a_node_describes_open_invite_and_closed():
     join = _read("docs-site", "docs", "guides", "join-a-node.md")
-    write_key = _read("docs-site", "docs", "guides", "get-a-write-key.md")
-    for page in (join, write_key):
-        assert "`open`" in page
-        assert "`invite`" in page
-        assert "`closed`" in page
-        assert "overrides" in page
-        assert "peacetime" in page and "shielded" in page
+    assert "`open`" in join
+    assert "`invite`" in join
+    assert "`closed`" in join
+    assert "overrides" in join
+    assert "peacetime" in join and "shielded" in join
     assert "/register?invite=" in join
     assert "expires" in join
     assert "revoked" in join
     assert "open registration is on in" not in join
-    assert "off only" not in write_key
+
+
+def test_guides_that_need_an_account_link_to_the_page_that_explains_it():
+    """One page says which credential you need. The others do not repeat it."""
+    for name in ("join-a-node.md", "get-a-write-key.md", "for-designers.md"):
+        page = _read("docs-site", "docs", "guides", name)
+        assert "signing-in-accounts-and-keys.md" in page, name
 
 
 def test_an_operator_can_read_how_to_set_registration_and_mint_invites():

@@ -11,26 +11,18 @@ match — all of it works with no credential at all. **Writing is the part that
 needs you to be someone**: saving a facility, adding a design, importing a
 collection.
 
-**In the web interface, you do not need a key.** Create an account and sign in:
-see [Join a node](join-a-node.md). A key is for a script, the command line, or
-the first setup of a node. This page is about getting one on a node you run.
+**In the web interface, you do not need a key.** You need an account:
+[Signing in, accounts and keys](signing-in-accounts-and-keys.md) says which is
+which. This page is about getting a key on a node you run.
 
 ## Which node are you writing to?
 
 Two very different situations, and the difference matters more than anything
 else on this page.
 
-**Someone else's node** — register yourself, if the node lets you. Who may
-register is a setting the operator stores: `open`, `invite`, or `closed`. It
-overrides the security mode. Unset, `peacetime` and `crisis` are open and
-`shielded` is closed. `open` needs no link. An invite link,
-`/register?invite=...`, registers you only while the setting is `invite`.
-`closed` refuses signup, including a signup that carries a link. See
-[Join a node](join-a-node.md). This page is the API key a script uses.
-
-If you cannot register, contact the node's operator. They set the choice, and
-mint, list, and revoke invites, as described in
-[Manage people on a node](manage-people.md#who-may-join).
+**Someone else's node** — [create an account](join-a-node.md) there, then
+[create a key on your account page](signing-in-accounts-and-keys.md#a-key-for-a-script).
+You do not need the rest of this page.
 
 **Your own node** — you already have everything you need. The rest of this page
 is for you.

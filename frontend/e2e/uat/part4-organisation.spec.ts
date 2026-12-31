@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { api, apiOk } from "./api";
 import { field, ohm } from "./ohm";
-import { newVisitor, pasteToken } from "./people";
+import { newVisitor, pasteDesign, pasteToken } from "./people";
 import { shot } from "./shot";
 import {
   loadWorld,
@@ -114,6 +114,7 @@ test.describe("@membership part 4: publish for an organisation", () => {
     try {
       await pasteToken(page, ada.token, ada.name);
       await page.goto("/okh/new");
+      await pasteDesign(page, manifest);
       const onBehalf = page.getByLabel("On behalf of");
       await expect(onBehalf).toBeVisible();
       // The picker has the organisation selected, and None is available.
@@ -124,7 +125,6 @@ test.describe("@membership part 4: publish for an organisation", () => {
         throw new Error("spaceDid missing");
       }
       await onBehalf.selectOption(spaceDid);
-      await page.getByLabel("JSON").fill(JSON.stringify(manifest, null, 2));
       await page.getByRole("button", { name: "Create" }).click();
       await expect(page).toHaveURL(new RegExp(`/okh/${designId}`));
       await expect(
@@ -165,8 +165,8 @@ test.describe("@membership part 4: publish for an organisation", () => {
     try {
       await pasteToken(page, ada.token, ada.name);
       await page.goto("/okh/new");
+      await pasteDesign(page, manifest);
       await page.getByLabel("On behalf of").selectOption({ label: "None" });
-      await page.getByLabel("JSON").fill(JSON.stringify(manifest, null, 2));
       await page.getByRole("button", { name: "Create" }).click();
       await expect(page).toHaveURL(new RegExp(`/okh/${designId}`));
       // No organisation on authorship.

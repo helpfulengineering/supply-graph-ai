@@ -126,6 +126,7 @@ nav:
           - Bring your collection: guides/bring-your-collection.md
   - Accounts & access:
       - accounts-and-access/index.md
+      - Signing in, accounts and keys: guides/signing-in-accounts-and-keys.md
       - Join a node: guides/join-a-node.md
       - Who can see your data: guides/who-can-see-your-data.md
       - Roles and permissions: guides/roles-and-permissions.md

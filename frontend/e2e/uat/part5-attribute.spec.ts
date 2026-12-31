@@ -1,10 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { api } from "./api";
-import { field, ohm } from "./ohm";
-import { newVisitor, pasteToken } from "./people";
+import { ohm } from "./ohm";
+import { newVisitor, pasteToken, signIn } from "./people";
 import { shot } from "./shot";
 import {
   loadWorld,
+  mintPerson,
   requireOperator,
   requirePerson,
 } from "./world";
@@ -168,12 +169,7 @@ test.describe("@membership part 5: attribute a design later", () => {
     const bo = await requirePerson("bo");
     const { context, page } = await newVisitor(browser);
     try {
-      await page.goto("/login");
-      await page.getByLabel("Username").fill("chi");
-      await page.getByLabel("Password").fill("chi-passphrase-for-uat");
-      await page.getByRole("button", { name: "Sign in" }).click();
-      await page.goto("/account");
-      await expect(page.getByText("Chi", { exact: false })).toBeVisible();
+      await signIn(page, "chi", "chi-passphrase-for-uat", "Chi");
 
       await pasteToken(page, bo.token, bo.name);
       await page.goto("/settings/session");
@@ -186,42 +182,35 @@ test.describe("@membership part 5: attribute a design later", () => {
     }
   });
 
-  test("deleting an account removes the row and shows a toast", async ({
+  test("a disabled account stays listed, and its key stops working", async ({
     browser,
   }, testInfo) => {
-    // Assertion 6. Create a throwaway account, then delete it from Keys.
+    // Assertion 6. Accounts are disabled, not deleted, so their records keep an
+    // owner. The account needs a key of its own, to see it refused.
     const operator = await requireOperator();
-    const account = await ohm(operator.token, [
-      "identity",
-      "accounts",
-      "create",
-      "--name",
-      "Doomed",
-    ]);
-    const doomedId = field(account, "id");
+    const doomed = await mintPerson(operator, "doomed", "Doomed");
 
     const { context, page } = await newVisitor(browser);
     try {
       await pasteToken(page, operator.token, operator.name);
       await page.goto("/settings/keys");
-      await expect(page.getByText("Doomed")).toBeVisible();
       page.once("dialog", (dialog) => dialog.accept());
-      // The Delete button next to the Doomed account row.
-      const row = page.locator("li").filter({ hasText: "Doomed" });
-      await row.getByRole("button", { name: "Delete" }).click();
-      await expect(page.getByText("Account deleted")).toBeVisible();
-      await expect(
-        page.getByRole("region", { name: "Accounts" }).getByText("Doomed"),
-      ).toHaveCount(0);
-      await shot(page, testInfo, "part5-05-account-deleted");
+      const row = page
+        .getByRole("region", { name: "Accounts" })
+        .getByRole("listitem")
+        .filter({ hasText: doomed.accountId });
+      await row.getByRole("button", { name: "Disable" }).click();
+      await expect(row.getByText("disabled", { exact: true })).toBeVisible();
+      await expect(row.getByRole("button", { name: "Disable" })).toHaveCount(0);
+      await shot(page, testInfo, "part5-05-account-disabled");
       // A reload agrees.
       await page.reload();
-      await expect(
-        page.getByRole("region", { name: "Accounts" }).getByText("Doomed"),
-      ).toHaveCount(0);
-      void doomedId;
+      await expect(row.getByText("disabled", { exact: true })).toBeVisible();
     } finally {
       await context.close();
     }
+
+    const refused = await api(doomed.token, "GET", "/api/identity/whoami");
+    expect(refused.status).toBe(401);
   });
 });

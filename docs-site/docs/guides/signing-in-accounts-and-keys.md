@@ -1,0 +1,83 @@
+---
+title: Signing in, accounts and keys
+area: identity
+surface: web
+---
+
+# Signing in, accounts and keys
+
+Reading OHM needs none of these. You need one to **save** something, to run
+scripts, or to look after a node.
+
+## Which one do you need?
+
+| You want to | You need | How to get it |
+|---|---|---|
+| Browse designs and facilities, or run a match | Nothing | |
+| Add a design, list a facility, save your work | **An account** | [Create an account](#an-account) |
+| Get back in after forgetting your password | **Your recovery code** | [It was shown when you made the account](#a-recovery-code) |
+| Have a script, or the command line, write to a node | **A key** | [Create one on your account page](#a-key-for-a-script) |
+| Set up or look after a node you run | **The admin key** | [The installer printed it](#the-admin-key) |
+
+If you use OHM in a browser and do not run the node, an account is all you need.
+
+## An account
+
+An account is a username and a password. Choose **Create account** at the top of
+any page. You are signed in straight away, and stay signed in on that browser.
+Next time, choose **Sign in**.
+
+- **It works on one node.** The form names the node and who runs it. Another node
+  needs its own account.
+- **You may need an invite.** Each node decides who can join. If there is no form,
+  the page says why and who to ask.
+- **No email address is asked for**, so nobody can email you a reset link.
+
+[Join a node](join-a-node.md) goes through it step by step.
+
+## A recovery code
+
+You see it once, right after you create an account. Save it somewhere other than
+that browser. If you downloaded it, the file is `ohm-recovery-code.txt`.
+
+It sets a new password if you forget yours: choose **Sign in**, then **Forgot your
+password?** It works once, and you get a new one in return. It is not a password
+and not a key, so it does not work in the sign-in form.
+
+If you have lost both the password and the code, nobody can open that account
+again, including whoever runs the node.
+
+## A key for a script
+
+A key lets a program act as you. You never need one to use the website.
+
+Sign in, choose your name at the top of the page, and create a key there. It is
+shown once. Give it to the `ohm` command as `OHM_API_KEY`, or send it as
+`Authorization: Bearer <key>`.
+
+It can read and write what you can, and never has admin access. It expires, and
+you can renew or revoke it on the same page. Setting a new password with your
+recovery code turns off every key you made.
+
+See [Use the ohm command line](use-the-cli.md#signing-in) and
+[Use the API](use-the-api.md#authenticating).
+
+## The admin key
+
+Only the person who runs a node has this. The installer prints it and saves it in
+`~/.ohm/<name>-secrets.env`. If you set the node up another way, it is the value
+you gave `API_KEYS`.
+
+It can change every setting on the node, so use it for setup and for looking after
+the node, and use an account of your own for everything else. To use it in the
+browser, choose **Sign in**, then **Use an admin or script key**. It lasts until
+you close that tab.
+
+See [Get a write key](get-a-write-key.md) for making narrower keys from it.
+
+## If something is refused
+
+- The sign-up, sign-in or recovery form says no:
+  [Troubleshooting](troubleshooting.md#someone-cant-sign-up-sign-in-or-recover).
+- You are signed in and still cannot do something:
+  [What a refusal means](roles-and-permissions.md#what-a-refusal-means).
