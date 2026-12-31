@@ -48,6 +48,27 @@ const REFUSALS: [
   ],
   [
     "sign_up",
+    "password_common",
+    "Many people use that password. Choose another.",
+    "password",
+    /Choose another/,
+  ],
+  [
+    "password_change",
+    "wrong_credentials",
+    "That is not your current password.",
+    "currentPassword",
+    /not your current password\. Check it/,
+  ],
+  [
+    "password_change",
+    "no_password",
+    "This account has no password to change. It is used with a key.",
+    "form",
+    /used with a key/,
+  ],
+  [
+    "sign_up",
     "registration_closed",
     "This node is closed to new sign-ups. To ask about joining, contact Mitra.",
     "form",
@@ -151,7 +172,7 @@ const REFUSALS: [
     "password",
     /between 10 and 256/,
   ],
-  ...(["sign_up", "sign_in", "recovery"] as const).flatMap(
+  ...(["sign_up", "sign_in", "recovery", "password_change"] as const).flatMap(
     (action): (typeof REFUSALS)[number][] => [
       [
         action,

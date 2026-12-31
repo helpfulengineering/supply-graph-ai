@@ -134,10 +134,14 @@ limit below must then respect.
 **Policy**, following NIST SP 800-63B:
 - at least 10 characters and at most 256;
 - no composition rules, such as requiring a digit or a symbol;
-- refused if it equals the username or the display name.
+- refused if it equals the username or the display name;
+- refused if it is on a list of common passwords, whatever its capitals.
 
-There is no breached-password lookup: field nodes are often offline. A small
-bundled list of common passwords is an option for later.
+The list ships with OHM (`src/core/auth/common_passwords.txt`), because field nodes
+are often offline and cannot look one up. It is the 142,493 entries of 10 characters
+or more among the million most common in a public study of leaked credentials. Its
+source and licence are in the file beside it. The rules apply when a password is
+set. One already in use is never checked, so nobody is locked out by them.
 
 **Usernames:**
 - normalised with NFKC, then lower-cased;
@@ -153,9 +157,10 @@ nodes is tracked in #414.
 ### 5. Login rate limiting and failure responses
 
 - **Per IP:** `login` joins `SENSITIVE_PATH_LIMITS` at 5 a minute, alongside
-  `register` (10) and `recover` (5).
+  `register` (10) and `recover` (5). `password` has 5 too.
 - **Per username:** after 5 failures within 15 minutes, that username accepts
   one attempt a minute, from any IP, until 15 minutes pass with no failure.
+  A wrong current password, when changing it, counts as one of the failures.
   This is a slowdown, not a lockout. A lockout would let anyone keep a member
   out by failing on purpose.
 - **One answer for every failure:** "Username or password is incorrect.",
@@ -175,6 +180,7 @@ multiply the allowance, and a restart resets it. Both are documented today in
 | Sign in | A new session and a new CSRF token, every time. A session value is never reused across sign-ins, so session fixation does not apply. |
 | Sign out (`POST /api/identity/logout`) | Deletes the session record and expires both cookies. It needs the CSRF token. |
 | Recover (sets a new password, #571) | Revokes every session and API key on the account, issues a new recovery code, and signs in on this device. |
+| Change password (`POST /api/identity/password`) | Asks for the current password. Revokes every other session on the account. API keys and the recovery code are left alone. A wrong password answers 403, because the web app takes a 401 to mean the session has ended. |
 | Account disabled | Every session is refused from the next request on. |
 | Idle 30 days, or 90 days since sign-in | Refused; the UI shows the sign-in page. |
 

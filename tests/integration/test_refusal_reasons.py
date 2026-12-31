@@ -1,4 +1,4 @@
-"""Every sign-up, sign-in and recovery attempt says why it failed.
+"""Every sign-up, sign-in, recovery and password change says why it failed.
 
 Each reason is produced through the real API and looked for in two places: the
 response, and the text the log formatter writes. The second is not the same as
@@ -15,6 +15,7 @@ from uuid import uuid4
 import pytest
 
 from src.config import settings
+from src.core.api.account_attempts import COUNTS
 from src.core.auth import invites
 from src.core.auth.login_limit import clear_login_attempts, note_login_failure
 from src.core.auth.refusals import RefusalReason
@@ -24,6 +25,7 @@ from src.core.utils.logging import StructuredLogFormatter
 pytestmark = pytest.mark.integration
 
 PASSWORD = "a rather secret phrase"
+NEW_PASSWORD = "a newer secret phrase"
 NAME = "Zebedee Quux"
 
 
@@ -71,8 +73,19 @@ class Node:
         body = {"username": self.username, "password": PASSWORD, **changes}
         return self._post("login", body, **headers)
 
-    def recover(self, code):
-        return self._post("recover", {"code": code, "password": PASSWORD})
+    def recover(self, code, password=PASSWORD):
+        return self._post("recover", {"code": code, "password": password})
+
+    def change_password(self, current=PASSWORD, new=NEW_PASSWORD, **headers):
+        """As the page does: with the session, and its token in a header."""
+        return self.client.post(
+            "/api/identity/password",
+            json={"current_password": current, "new_password": new},
+            headers={
+                "X-OHM-CSRF": self.client.cookies.get("ohm_csrf") or "",
+                **headers,
+            },
+        )
 
     def call(self, method, *args, **kwargs):
         async def run():
@@ -181,12 +194,30 @@ def _storage_down(node):
     return node.sign_in()
 
 
+def _change(node, *args):
+    node.sign_up()
+    return node.change_password(*args)
+
+
+def _slowed_change(node):
+    node.sign_up()
+    for _ in range(5):
+        note_login_failure(node.username)
+    return node.change_password()
+
+
+def _change_without_one(node):
+    made = node._post("register", {"display_name": NAME}).json()
+    return node.change_password(Authorization=f"Bearer {made['key']['token']}")
+
+
 R = RefusalReason
 CASES = [
     ("sign_up", R.USERNAME_TAKEN, 409, _taken),
     ("sign_up", R.USERNAME_INVALID, 422, lambda n: n.sign_up(username="a b")),
     ("sign_up", R.PASSWORD_TOO_SHORT, 422, lambda n: n.sign_up(password="short")),
     ("sign_up", R.PASSWORD_IS_A_NAME, 422, lambda n: n.sign_up(password=NAME)),
+    ("sign_up", R.PASSWORD_COMMON, 422, lambda n: n.sign_up(password="Password123")),
     ("sign_up", R.REGISTRATION_CLOSED, 403, _closed),
     ("sign_up", R.INVITE_REQUIRED, 403, _no_invite),
     ("sign_up", R.INVITE_UNKNOWN, 403, _unknown_invite),
@@ -215,6 +246,22 @@ CASES = [
     ("recovery", R.RECOVERY_CODE_UNKNOWN, 401, lambda n: n.recover("not-one")),
     ("recovery", R.RECOVERY_OFF, 403, _shielded_recovery),
     ("recovery", R.ACCOUNT_DISABLED, 403, _disabled_recovery),
+    (
+        "recovery",
+        R.PASSWORD_COMMON,
+        422,
+        lambda n: n.recover(n.sign_up().json()["recovery_code"], "password123"),
+    ),
+    # Not a 401: the web app reads that as the session having ended.
+    ("password_change", R.WRONG_CREDENTIALS, 403, lambda n: _change(n, "not it")),
+    ("password_change", R.RATE_LIMITED, 429, _slowed_change),
+    (
+        "password_change",
+        R.PASSWORD_COMMON,
+        422,
+        lambda n: _change(n, PASSWORD, "password123"),
+    ),
+    ("password_change", R.NO_PASSWORD, 409, _change_without_one),
 ]
 
 
@@ -256,6 +303,16 @@ def test_an_attempt_that_works_is_one_line_too(node, log):
     ]
 
 
+def test_a_changed_password_is_logged_but_not_counted(node, log):
+    """The daily numbers have three columns, and an older node reads them too."""
+    node.sign_up()
+    before = node.call("signup_stats", COUNTS)
+    assert node.change_password().status_code == 200
+    line = _attempts(log)[-1]
+    assert (line["action"], line["outcome"]) == ("password_change", "succeeded")
+    assert node.call("signup_stats", COUNTS) == before
+
+
 def test_an_unknown_username_and_a_wrong_password_look_the_same(node):
     unknown = node.sign_in()
     node.sign_up()
@@ -273,6 +330,9 @@ def test_nothing_a_person_typed_is_ever_logged(node, log):
     invite = node.call("mint_invite", ttl_days=1).token
     node.sign_up(username=f"{node.username}-2", invite=invite)
     recovered = node.recover(made["recovery_code"]).json()
+    node.change_password("another secret phrase")
+    node.change_password()
+    node.change_password(NEW_PASSWORD, PASSWORD)
     for prefix in ("auth/usernames", "auth/accounts"):
         node.break_storage(prefix)
         assert node.sign_in().status_code == 500
@@ -284,6 +344,7 @@ def test_nothing_a_person_typed_is_ever_logged(node, log):
         node.username,
         NAME,
         PASSWORD,
+        NEW_PASSWORD,
         "another secret phrase",
         invite,
         made["recovery_code"],

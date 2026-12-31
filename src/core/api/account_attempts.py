@@ -1,4 +1,6 @@
-"""One log line, and one count, for every sign-up, sign-in and recovery attempt.
+"""One log line for every sign-up, sign-in, recovery and password change.
+
+All but the last are counted too.
 
 The request middleware records the attempt once it is over. Whatever refuses it
 in between notes its reason on the request.
@@ -25,7 +27,11 @@ _ACTIONS = {
     "/v1/api/identity/register": "sign_up",
     "/v1/api/identity/login": "sign_in",
     "/v1/api/identity/recover": "recovery",
+    "/v1/api/identity/password": "password_change",
 }
+# A node that reads the counts fails on an action it does not know, so adding one
+# here would break an older version sharing the storage, or a roll-back to it.
+_COUNTED = ("sign_up", "sign_in", "recovery")
 
 
 COUNTS = AttemptCounts()
@@ -33,7 +39,7 @@ _saves: set[asyncio.Task] = set()
 
 
 def account_action(request: Request) -> Optional[str]:
-    """What this request attempts, or None when it is not one of the three."""
+    """What this request attempts, or None when it is not an attempt."""
     return _ACTIONS.get(request.url.path) if request.method == "POST" else None
 
 
@@ -68,7 +74,7 @@ async def finish_saving() -> None:
 
 
 def record_attempt(request: Request, status_code: int) -> None:
-    """Write the line and count it, when the request was an attempt."""
+    """Write the line, and count it, when the request was an attempt."""
     action = account_action(request)
     if action is None:
         return
@@ -90,7 +96,8 @@ def record_attempt(request: Request, status_code: int) -> None:
             "status_code": status_code,
         },
     )
-    count(action, outcome, reason)
+    if action in _COUNTED:
+        count(action, outcome, reason)
 
 
 async def refusal_handler(request: Request, exc: Refusal) -> JSONResponse:

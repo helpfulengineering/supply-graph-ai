@@ -11,6 +11,7 @@ import { shot } from "./shot";
  * missing, and a missing link is how people were locked out before.
  */
 const FIRST_PASSWORD = "a first long phrase";
+const CHANGED_PASSWORD = "a changed long phrase";
 const NEW_PASSWORD = "a second long phrase";
 
 /** Keeps the recovery code shown once, and carries on. */
@@ -84,11 +85,26 @@ for (const width of [1280, 360]) {
         await shot(page, testInfo, `new-visitor-${width}-01-facility`);
       });
 
+      await test.step("changes the password while signed in", async () => {
+        await header.getByRole("link", { name: person }).click();
+        await main.getByRole("button", { name: "Change password" }).click();
+        await main.getByLabel("Current password").fill(FIRST_PASSWORD);
+        const next = main.getByLabel("New password");
+        await next.fill("password123");
+        await main.getByRole("button", { name: "Set new password" }).click();
+        await expect(main.getByText(/Many people use that/)).toBeVisible();
+        await shot(page, testInfo, `new-visitor-${width}-02-common-password`);
+        await next.fill(CHANGED_PASSWORD);
+        await main.getByRole("button", { name: "Set new password" }).click();
+        await expect(main.getByText(/Your password is changed/)).toBeVisible();
+        await expectSignedIn();
+      });
+
       await test.step("signs out, and in again from the header", async () => {
         await signOut();
         await header.getByRole("link", { name: "Sign in" }).click();
         await main.getByLabel("Username").fill(username);
-        await main.getByLabel("Password").fill(FIRST_PASSWORD);
+        await main.getByLabel("Password").fill(CHANGED_PASSWORD);
         await main
           .getByRole("button", { name: "Sign in", exact: true })
           .click();
@@ -116,7 +132,7 @@ for (const width of [1280, 360]) {
         await expect(
           main.getByRole("heading", { name: workshop }),
         ).toBeVisible();
-        await shot(page, testInfo, `new-visitor-${width}-02-still-there`);
+        await shot(page, testInfo, `new-visitor-${width}-03-still-there`);
       });
     } finally {
       await context.close();

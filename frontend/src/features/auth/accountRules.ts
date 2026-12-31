@@ -11,7 +11,7 @@ const MAX_PASSWORD_LENGTH = 256;
 
 export const USERNAME_HINT =
   "You sign in with this. 3 to 32 characters: letters, digits, dots, underscores and hyphens. Not an email address.";
-export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters. A few unrelated words are easy to remember and hard to guess.`;
+export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters, and not one that many people use. A few unrelated words are easy to remember and hard to guess.`;
 
 export function usernameProblem(raw: string): string | undefined {
   const username = raw.normalize("NFKC").trim().toLowerCase();

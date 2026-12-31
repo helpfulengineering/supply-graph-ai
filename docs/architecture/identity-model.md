@@ -271,6 +271,9 @@ Redeeming it returns a working key on the **same account and the same DID**, so
 the records that identity owns become visible again — the DID is what ownership
 keys on, so recovery that minted a new identity would be no recovery at all.
 
+Someone who still knows their password does not need the code: `ohm identity
+password`, or the account page, changes it and leaves the code and the keys alone.
+
 Three properties worth knowing, because they are deliberate:
 
 - **It revokes the account's other keys.** The code serves "I lost my token" and

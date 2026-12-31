@@ -7,6 +7,8 @@ next time it is presented correctly.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 
@@ -25,7 +27,11 @@ _HASHER = PasswordHasher(
 DUMMY_PASSWORD_HASH = _HASHER.hash("ohm-login-dummy")
 
 MIN_PASSWORD_LENGTH = 10
+MIN_ADMIN_PASSWORD_LENGTH = 15
 MAX_PASSWORD_LENGTH = 256
+
+# Case-folded, one to a line. Where it came from is in the .LICENSE.txt beside it.
+COMMON_PASSWORDS = Path(__file__).with_name("common_passwords.txt")
 
 
 def hash_password(password: str) -> str:
@@ -44,21 +50,24 @@ def password_needs_rehash(hashed: str) -> bool:
 
 
 def password_problem(
-    password: str, username: str, display_name: str
+    password: str, username: str, display_name: str, *, admin: bool = False
 ) -> tuple[RefusalReason, str] | None:
     """Why this password is refused, and how to say so, or None when it is acceptable.
 
-    Length only. Composition rules are not used: they push people onto
-    patterns that are easier to guess. A password that is the username or
-    the display name is refused because those are already public.
+    Length, and whether it is easy to guess: a common password, or a name that
+    is already public. Composition rules are not used, because they push people
+    onto patterns that are easier to guess. An admin's must be longer.
+
+    Only for a password being set. One that is already in use is never checked.
     """
-    if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
+    shortest = MIN_ADMIN_PASSWORD_LENGTH if admin else MIN_PASSWORD_LENGTH
+    if not shortest <= len(password) <= MAX_PASSWORD_LENGTH:
         return (
             RefusalReason.PASSWORD_TOO_SHORT
-            if len(password) < MIN_PASSWORD_LENGTH
+            if len(password) < shortest
             else RefusalReason.PASSWORD_TOO_LONG
         ), (
-            f"A password is between {MIN_PASSWORD_LENGTH} and "
+            f"{'An admin' if admin else 'A'} password is between {shortest} and "
             f"{MAX_PASSWORD_LENGTH} characters."
         )
     folded = password.casefold()
@@ -66,5 +75,12 @@ def password_problem(
         return (
             RefusalReason.PASSWORD_IS_A_NAME,
             "Choose a password that is not your username or display name.",
+        )
+    # Read each time: it takes about a millisecond, and few requests set a password.
+    if f"\n{folded}\n".encode() in b"\n" + COMMON_PASSWORDS.read_bytes():
+        return (
+            RefusalReason.PASSWORD_COMMON,
+            "Many people use that password, so it is one of the first that would "
+            "be guessed. Choose another.",
         )
     return None

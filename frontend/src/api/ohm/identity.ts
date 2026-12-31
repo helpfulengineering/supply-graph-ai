@@ -359,17 +359,31 @@ export async function loginPerson(
   return data;
 }
 
+let signOut: Promise<unknown> = Promise.resolve();
+
+/**
+ * Settles once no sign-out is on its way.
+ *
+ * The answer to a sign-out deletes the session cookie. If it arrived after a
+ * sign-in, it would delete the new one.
+ */
+export function signOutSettled(): Promise<unknown> {
+  return signOut;
+}
+
 /**
  * End the browser session. Reads the CSRF cookie itself so a caller can clear
  * the session hint immediately afterwards without the header disappearing.
  */
 export function logoutSession(): Promise<void> {
   const csrf = readCsrfToken();
-  return fetch(`${apiBaseUrl}/api/identity/logout`, {
+  const ended = fetch(`${apiBaseUrl}/api/identity/logout`, {
     method: "POST",
     credentials: "include",
     headers: csrf ? { "X-OHM-CSRF": csrf } : {},
   }).then(() => undefined);
+  signOut = ended.catch(() => undefined);
+  return ended;
 }
 
 /**
@@ -395,6 +409,24 @@ export async function redeemRecoveryCode(
     );
   }
   return data;
+}
+
+/** Replace your own password. Signs out every other browser. */
+export async function changePassword(
+  current: string,
+  next: string,
+): Promise<void> {
+  const { error, response } = await apiClient.POST("/api/identity/password", {
+    body: { current_password: current, new_password: next },
+  });
+  if (error || !response.ok) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, "The password was not changed"),
+      requestIdFromError(error, response),
+      reasonFromError(error),
+    );
+  }
 }
 
 export async function listApiKeys(): Promise<APIKeyResponse[]> {

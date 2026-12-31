@@ -379,6 +379,8 @@ SENSITIVE_PATH_LIMITS = {
     # Password guessing is a real surface. Five a minute per address, plus a
     # per-username slowdown in the sign-in service.
     "/v1/api/identity/login": 5,
+    # It asks for the current password, so it can be guessed at too.
+    "/v1/api/identity/password": 5,
 }
 
 

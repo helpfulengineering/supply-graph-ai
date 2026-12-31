@@ -8,7 +8,8 @@ import { AuthProvider } from "../../context/AuthContext";
 import { ToastProvider } from "../../components/ui/Toast";
 import { setMockNavigation } from "../../test/nextNavigation";
 import { AccountView } from "./AccountView";
-import { setToken } from "./tokenStorage";
+import { markSessionHint } from "./sessionHint";
+import { clearToken, setToken } from "./tokenStorage";
 
 function renderView() {
   const client = new QueryClient({
@@ -47,6 +48,7 @@ function myDesigns(items: unknown[]) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   sessionStorage.clear();
 });
 
@@ -60,6 +62,23 @@ describe("AccountView", () => {
     expect(
       screen.getByRole("link", { name: "Create account" }),
     ).toHaveAttribute("href", "/register?next=%2Faccount");
+  });
+
+  it("offers to change the password only to someone who signed in with one", async () => {
+    setToken("tok");
+    const { unmount } = renderView();
+    await screen.findByRole("region", { name: "Your keys" });
+    expect(
+      screen.queryByRole("region", { name: "Password" }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    clearToken();
+    markSessionHint();
+    renderView();
+    expect(
+      await screen.findByRole("region", { name: "Password" }),
+    ).toBeInTheDocument();
   });
 
   it("lists every design you created, shared or not, with its visibility", async () => {

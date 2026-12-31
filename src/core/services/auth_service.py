@@ -12,7 +12,7 @@ import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, AsyncIterator, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Set, Tuple
 from uuid import UUID, uuid4
 
 import bcrypt
@@ -729,16 +729,9 @@ class AuthenticationService:
         """
         if not self._auth_storage:
             raise RuntimeError("Storage not available for API key revocation")
-        revoked = 0
-        for key in await self._auth_storage.list_keys():
-            if (
-                self._owns(key, user.account_id)
-                and key.key_id != user.key_id
-                and not key.revoked
-            ):
-                key.revoked = True
-                await self._auth_storage.save_key(key)
-                revoked += 1
+        revoked = await self._revoke_account_keys(
+            user.account_id, lambda key: key.key_id != user.key_id
+        )
         logger.info(f"Revoked {revoked} other key(s) for account {user.account_id}")
         return revoked
 
@@ -1103,12 +1096,7 @@ class AuthenticationService:
         """
         assert_password_channel(https)
         name = normalize_username(username)
-        if login_blocked(name):
-            raise Refusal(
-                status.HTTP_429_TOO_MANY_REQUESTS,
-                RefusalReason.RATE_LIMITED,
-                "Too many attempts. Wait a minute and try again.",
-            )
+        self._refuse_if_slowed(name)
         account: Optional[Account] = None
         try:
             stored = validate_username(username)
@@ -1146,6 +1134,15 @@ class AuthenticationService:
             logger.error("Could not give account %s an identity: %s", account.id, exc)
         token, csrf, session = await self._issue_session(account)
         return await self._user_for_key(session), token, csrf
+
+    @staticmethod
+    def _refuse_if_slowed(username: str) -> None:
+        if login_blocked(username):
+            raise Refusal(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                RefusalReason.RATE_LIMITED,
+                "Too many attempts. Wait a minute and try again.",
+            )
 
     async def _issue_session(self, account: Account) -> tuple[str, str, APIKey]:
         """Mint a session. Returns the raw token, the raw CSRF token, the key."""
@@ -1228,12 +1225,17 @@ class AuthenticationService:
             )
         return account
 
-    async def _revoke_account_keys(self, account: Account) -> None:
-        """Revoke every key and session on the account."""
-        for existing in await self._auth_storage.list_keys():
-            if str(existing.created_by) == str(account.id) and not existing.revoked:
-                existing.revoked = True
-                await self._auth_storage.save_key(existing)
+    async def _revoke_account_keys(
+        self, account_id: UUID, which: Callable[[APIKey], bool] = lambda key: True
+    ) -> int:
+        """Revoke the account's keys and sessions, or only some. Returns how many."""
+        revoked = 0
+        for key in await self._auth_storage.list_keys():
+            if self._owns(key, account_id) and not key.revoked and which(key):
+                key.revoked = True
+                await self._auth_storage.save_key(key)
+                revoked += 1
+        return revoked
 
     async def _ensure_identity(self, account: Account) -> str:
         """The DID ``account`` acts as, making a new one if this node lost it.
@@ -1266,7 +1268,7 @@ class AuthenticationService:
         account = await self._account_for_recovery_code(code)
         # Before anything is spent: a failure here must leave the code usable.
         did = await self._ensure_identity(account)
-        await self._revoke_account_keys(account)
+        await self._revoke_account_keys(account.id)
         key = await self.create_api_key(
             APIKeyCreate(
                 name=f"{account.display_name} (recovered)",
@@ -1305,7 +1307,7 @@ class AuthenticationService:
             raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
         # Before anything is spent: a failure here must leave the code usable.
         did = await self._ensure_identity(account)
-        await self._revoke_account_keys(account)
+        await self._revoke_account_keys(account.id)
         account.password_hash = hash_password(password)
         await self._account_storage.save_account(account)
         replacement = await self._issue_recovery_code(account)
@@ -1319,6 +1321,48 @@ class AuthenticationService:
             recovery_code=replacement,
         )
         return body, token, csrf
+
+    async def change_password(
+        self, user: AuthenticatedUser, current: str, new: str, *, https: bool
+    ) -> int:
+        """Replace the caller's own password. Returns how many browsers it signed out.
+
+        Every browser but the one asking, since a password is often changed
+        because someone else knows it. API keys are left alone: scripts would
+        stop, and they have their own revoke.
+        """
+        assert_password_channel(https)
+        if not self._account_storage or not self._auth_storage:
+            raise RuntimeError("Storage not available for changing a password")
+        account = await self._account_storage.load_account(user.account_id)
+        if account is None or not account.username or not account.password_hash:
+            raise Refusal(
+                status.HTTP_409_CONFLICT,
+                RefusalReason.NO_PASSWORD,
+                "This account has no password to change. It is used with a key.",
+            )
+        self._refuse_if_slowed(account.username)
+        if not verify_password(current, account.password_hash):
+            note_login_failure(account.username)
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.WRONG_CREDENTIALS,
+                "That is not your current password.",
+            )
+        clear_login_attempts(account.username)
+        problem = password_problem(new, account.username, account.display_name)
+        if problem:
+            raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
+        account.password_hash = hash_password(new)
+        # First, as in recovery: if it fails, the old password still works and
+        # they can try again.
+        signed_out = await self._revoke_account_keys(
+            account.id,
+            lambda key: key.kind == "session" and key.key_id != user.key_id,
+        )
+        await self._account_storage.save_account(account)
+        logger.info(f"Changed the password of account {account.id}")
+        return signed_out
 
     async def adopt_disk_identities(self) -> None:
         """Copy identities an older version kept on this server's disk."""

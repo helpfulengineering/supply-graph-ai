@@ -621,6 +621,53 @@ async def recover(
     )
 
 
+@identity_group.command()
+@standard_cli_command(help_text="Change your own password.", async_cmd=True)
+@click.pass_context
+async def password(
+    ctx: click.Context,
+    verbose: bool,
+    output_format: str,
+    use_llm: bool,
+    llm_provider: str,
+    llm_model: Optional[str],
+    quality_level: str,
+    strict_mode: bool,
+) -> None:
+    """Change the password of the account that OHM_API_KEY belongs to.
+
+    Asks for the current password and the new one, and shows neither. They are
+    not options, because a command line is kept in the shell's history. Signs
+    out every browser. Your keys and your recovery code keep working.
+    """
+    cli_ctx: CLIContext = ctx.obj
+    cli_ctx.verbose = verbose
+    current = click.prompt("Current password", hide_input=True, err=True)
+    new = click.prompt(
+        "New password", hide_input=True, confirmation_prompt=True, err=True
+    )
+    try:
+        result = await _request(
+            cli_ctx,
+            "POST",
+            "/password",
+            json={"current_password": current, "new_password": new},
+        )
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 401:
+            raise click.ClickException(
+                "Not signed in. Set OHM_API_KEY to a key from your own account page."
+            )
+        if e.response.status_code in (403, 422, 429):
+            raise click.ClickException(e.response.json()["detail"])
+        raise
+
+    if output_format == "json":
+        click.echo(format_llm_output(result, cli_ctx))
+        return
+    cli_ctx.log(result["message"], "success")
+
+
 @identity_group.group(name="keys")
 def keys_group() -> None:
     """Create, list, and revoke API keys."""

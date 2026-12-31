@@ -34,6 +34,7 @@ import {
 } from "../../api/ohm/okh";
 import { listAffiliations } from "../../api/ohm/identity";
 import { MyKeysPanel } from "./MyKeysPanel";
+import { PasswordPanel } from "./PasswordPanel";
 import {
   searchOkw,
   setOkwAttributionBulk,
@@ -48,7 +49,7 @@ const FACILITIES_KEY = ["okw-search", "account", "mine"] as const;
 /**
  * Where a signed-in visitor goes.
  *
- * Account is keys, sessions, and your records. People (when visible) is
+ * Account is your password, keys, sessions, and your records. People (when visible) is
  * invites, members, and organisations. Settings stays operator-facing for
  * node credentials and administration.
  *
@@ -111,7 +112,7 @@ export function AccountView() {
     <>
       <PageHero
         title="Your account"
-        description="Your keys, sessions, and records on this node. Invites and members live under People; node credentials under Settings."
+        description="Your password, keys, sessions, and records on this node. Invites and members live under People; node credentials under Settings."
       />
 
       <div className="space-y-6">
@@ -167,6 +168,9 @@ export function AccountView() {
             Sign out
           </button>
         </section>
+
+        {/* A pasted key may belong to an account with no password. */}
+        {!token && <PasswordPanel />}
 
         <MyKeysPanel />
 

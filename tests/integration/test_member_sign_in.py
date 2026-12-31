@@ -203,6 +203,102 @@ def test_recovery_sets_a_new_password_and_signs_this_browser_in(member):
     assert again.status_code == 200, again.text
 
 
+def _change(member, current, new, **headers):
+    return member.post(
+        "/api/identity/password",
+        json={"current_password": current, "new_password": new},
+        headers=headers,
+    )
+
+
+def test_changing_a_password_signs_out_other_browsers_and_keeps_keys(member):
+    body = _member("Ada")
+    registered = member.post("/api/identity/register", json=body).json()
+    other = member.cookies.get("ohm_session")
+    signed_in = {"username": body["username"], "password": _PASSWORD}
+    assert member.post("/api/identity/login", json=signed_in).status_code == 200
+    csrf = {"X-OHM-CSRF": member.cookies.get("ohm_csrf")}
+    key = member.post(
+        "/api/identity/keys", json={"name": "script"}, headers=csrf
+    ).json()["token"]
+
+    assert _change(member, _PASSWORD, "brand new horse").status_code == 403  # no token
+    changed = _change(member, _PASSWORD, "brand new horse", **csrf)
+    assert changed.status_code == 200, changed.text
+    assert "1 other browser" in changed.json()["message"]
+
+    def who(**headers):
+        return member.get("/api/identity/whoami", headers=headers).status_code
+
+    assert who() == 200
+    member.cookies.clear()
+    assert who(Authorization=f"Bearer {key}") == 200
+    member.cookies.set("ohm_session", other)
+    assert who() == 401
+
+    member.cookies.clear()
+    assert member.post("/api/identity/login", json=signed_in).status_code == 401
+    signed_in["password"] = "brand new horse"
+    assert member.post("/api/identity/login", json=signed_in).status_code == 200
+    # The recovery code is untouched.
+    recovered = member.post(
+        "/api/identity/recover",
+        json={"code": registered["recovery_code"], "password": _PASSWORD},
+    )
+    assert recovered.status_code == 200, recovered.text
+
+
+def test_a_refused_change_leaves_the_password_and_the_browsers_alone(member):
+    body = _member("Ada")
+    member.post("/api/identity/register", json=body)
+    other = member.cookies.get("ohm_session")
+    signed_in = {"username": body["username"], "password": _PASSWORD}
+    member.post("/api/identity/login", json=signed_in)
+    csrf = {"X-OHM-CSRF": member.cookies.get("ohm_csrf")}
+
+    assert (
+        _change(member, "not it at all", "brand new horse", **csrf).status_code == 403
+    )
+    assert _change(member, _PASSWORD, "password123", **csrf).status_code == 422
+    member.cookies.clear()
+    member.cookies.set("ohm_session", other)
+    assert member.get("/api/identity/whoami").status_code == 200
+    assert member.post("/api/identity/login", json=signed_in).status_code == 200
+
+
+def test_guessing_the_current_password_slows_down_like_sign_in(member):
+    member.post("/api/identity/register", json=_member("Ada"))
+    csrf = {"X-OHM-CSRF": member.cookies.get("ohm_csrf")}
+    for _ in range(5):
+        assert (
+            _change(member, "a wrong guess", "brand new horse", **csrf).status_code
+            == 403
+        )
+    assert _change(member, _PASSWORD, "brand new horse", **csrf).status_code == 429
+
+
+def test_changing_a_password_needs_a_credential(member):
+    assert _change(member, _PASSWORD, "brand new horse").status_code == 401
+
+
+def test_a_common_password_set_before_the_rule_still_signs_in(member):
+    from src.core.auth.passwords import hash_password
+    from src.core.services.auth_service import AuthenticationService
+
+    body = _member("Ada")
+    member.post("/api/identity/register", json=body)
+
+    async def set_common():
+        accounts = (await AuthenticationService.get_instance())._account_storage
+        account = await accounts.find_by_username(body["username"])
+        account.password_hash = hash_password("password123")
+        await accounts.save_account(account)
+
+    member.portal.call(set_common)
+    signed_in = {"username": body["username"], "password": "password123"}
+    assert member.post("/api/identity/login", json=signed_in).status_code == 200
+
+
 def test_recovering_without_a_password_still_returns_a_token(member):
     registered = member.post(
         "/api/identity/register", json={"display_name": "Command Line"}

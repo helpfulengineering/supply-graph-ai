@@ -2,12 +2,21 @@ import type { components } from "../../api/generated/schema";
 import { ApiError } from "../../api/ohm/client";
 
 export type RefusalReason = components["schemas"]["RefusalReason"];
-export type AccountAction = components["schemas"]["FormOpened"]["form"];
+export type AccountAction =
+  components["schemas"]["FormOpened"]["form"] | "password_change";
 export type Problems = Partial<
-  Record<"username" | "password" | "displayName" | "code" | "form", string>
+  Record<
+    | "username"
+    | "currentPassword"
+    | "password"
+    | "displayName"
+    | "code"
+    | "form",
+    string
+  >
 >;
 
-type Say = (said: string, operator: string) => Problems;
+type Say = (said: string, operator: string, action: AccountAction) => Problems;
 
 const newLink: Say = (said, operator) => ({
   form: `${said} To get a new link, contact ${operator}.`,
@@ -31,6 +40,8 @@ const ANSWERS: Record<Exclude<RefusalReason, "server_fault">, Say> = {
   password_too_short: onPassword,
   password_too_long: onPassword,
   password_is_a_name: onPassword,
+  password_common: onPassword,
+  no_password: wholeForm,
   // These three already say who to contact.
   registration_closed: wholeForm,
   invite_required: wholeForm,
@@ -39,9 +50,12 @@ const ANSWERS: Record<Exclude<RefusalReason, "server_fault">, Say> = {
   invite_revoked: newLink,
   invite_expired: newLink,
   invite_used_up: newLink,
-  wrong_credentials: () => ({
-    form: "That username and password do not match an account on this node. Check both, or set a new password with your recovery code.",
-  }),
+  wrong_credentials: (said, _operator, action) =>
+    action === "password_change"
+      ? { currentPassword: `${said} Check it and try again.` }
+      : {
+          form: "That username and password do not match an account on this node. Check both, or set a new password with your recovery code.",
+        },
   recovery_code_unknown: () => ({
     code: "That recovery code is not valid. Check that you copied all of it. Each code works once, so use the newest one you saved.",
   }),
@@ -59,7 +73,7 @@ const ANSWERS: Record<Exclude<RefusalReason, "server_fault">, Say> = {
 };
 
 /**
- * What a refused sign-up, sign-in or recovery says, and beside which field.
+ * What a refused sign-up, sign-in, recovery or password change says, and beside which field.
  *
  * Each message ends in something to do. The node's own sentence is kept
  * wherever it is specific ("That invite has expired."), and a next step is
@@ -76,7 +90,7 @@ export function formRefusal(
     };
   }
   const answer = ANSWERS[err.reason as keyof typeof ANSWERS];
-  if (answer) return answer(err.message.replace(/\.?$/, "."), operator);
+  if (answer) return answer(err.message.replace(/\.?$/, "."), operator, action);
   // A fault on the node, or an answer from something in front of it.
   return {
     form:

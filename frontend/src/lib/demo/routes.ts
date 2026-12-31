@@ -416,6 +416,9 @@ export function resolveDemoRoute(method: string, pathname: string): DemoRoute {
   if (verb === "POST" && pathname === "/v1/api/identity/logout") {
     return json({ signed_out: true });
   }
+  if (verb === "POST" && pathname === "/v1/api/identity/password") {
+    return json({ success: true, message: "Password changed." });
+  }
   if (verb === "POST" && pathname === "/v1/api/identity/recover") {
     return json(recoveredFixture);
   }
