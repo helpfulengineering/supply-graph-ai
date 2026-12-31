@@ -16,9 +16,11 @@ from fastapi.routing import APIRoute
 from src.config import settings
 from src.core.auth import admin_role
 from src.core.auth.login_limit import clear_login_attempts
+from src.core.federation.identity import generate_identity, sign_payload
 from src.core.main import api_v1
 from src.core.models.account import AccountCreate, AccountKind
 from src.core.models.auth import APIKeyCreate
+from src.core.models.capability import CapabilityGrant, Scope
 from src.core.services.auth_service import AuthenticationService
 from src.core.storage.constants import (
     AUTH_ADMIN_ACTIVITY_PREFIX,
@@ -132,6 +134,29 @@ class Node:
 
         self.run(write)
 
+    def old_grant(self, browser, permissions, floor=("read",), **changes):
+        """Store a grant as 0.19 did. Issuing one with ``admin`` is refused now."""
+        subject = browser.me()["subject_did"]
+
+        async def write(service):
+            signer = service._node_signing
+            grant = CapabilityGrant(
+                **{
+                    "issuer_did": signer.did,
+                    "subject_did": subject,
+                    "permissions": permissions,
+                    "coarse_floor": list(floor),
+                    "scope": service.local_node_scope(),
+                    "expires_at": datetime.utcnow() + timedelta(days=30),
+                    **changes,
+                }
+            )
+            grant.signature = sign_payload(signer.private_key, grant.signing_payload())
+            await service._grant_store.save_grant(grant)
+            return grant
+
+        return self.run(write)
+
 
 async def _forget_admins(service):
     """Other tests on the shared node count the admins it has."""
@@ -150,6 +175,9 @@ def node(client, monkeypatch):
     client.cookies.clear()
     node = Node(client)
     node.run(lambda service: service.set_registration("open"))
+    monkeypatch.setattr(
+        AuthenticationService._instance, "_node_signing", generate_identity("node")
+    )
     yield node
     node.run(_forget_admins)
     client.cookies.clear()
@@ -211,6 +239,13 @@ def _removed(node):
     return browser
 
 
+def _granted(node):
+    """A member who was an admin on 0.19, through a grant."""
+    member = node.member()
+    node.old_grant(member, ["admin"])
+    return member
+
+
 NEEDED = "admin_password_needed"
 
 
@@ -222,8 +257,9 @@ NEEDED = "admin_password_needed"
         (lambda node: node.admin(unlock=True), REACHED),
         (_expired_unlock, NEEDED),
         (_removed, None),
+        (_granted, None),
     ],
-    ids=["member", "locked", "unlocked", "expired", "removed"],
+    ids=["member", "locked", "unlocked", "expired", "removed", "granted"],
 )
 def test_only_an_unlocked_admin_reaches_an_admin_route(
     node, monkeypatch, caller, reason
@@ -534,6 +570,89 @@ def test_someone_elses_key_needs_the_password_and_not_a_404(node):
     assert [a.status_code for a in answers(node.member())] == [404, 404, 201]
     admin.unlock()
     assert [a.status_code for a in answers(admin)] == [200, 200, 201]
+
+
+# --- Admin grants from before the role ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "permissions, floor, left",
+    [
+        (["admin"], ["read"], ["read"]),
+        (["write"], ["admin"], ["write"]),
+        (["admin", "coordinate"], ["read", "admin"], ["coordinate", "read"]),
+    ],
+)
+def test_an_old_admin_grant_gives_everything_but_admin(node, permissions, floor, left):
+    member = node.member()
+    node.old_grant(member, permissions, floor)
+    assert member.me()["capabilities"] == left
+
+    key = node.make_key("read", account_id=UUID(member.id))
+    by_key = {"Authorization": f"Bearer {key.token}"}
+    members = 200 if "coordinate" in left else 403
+    for path, expected in (("accounts", 403), ("members", members)):
+        path = f"/api/identity/{path}"
+        assert member.send("GET", path).status_code == expected
+        assert node.client.get(path, headers=by_key).status_code == expected
+
+
+def test_an_admin_sees_whose_admin_grants_stopped_working(node, log):
+    affected = [node.member(), node.member()]
+    node.old_grant(affected[0], ["admin"])
+    node.old_grant(affected[1], ["read"], floor=["admin"])
+
+    others = [node.member() for _ in range(4)] + [node.admin()]
+    node.old_grant(others[0], ["coordinate"])
+    node.old_grant(others[1], ["admin"], expires_at=datetime.utcnow())
+    node.old_grant(others[2], ["admin"], scope=Scope(kind="space", target="did:x"))
+    node.old_grant(others[3], ["admin"], issuer_did=generate_identity("x").did)
+    node.old_grant(others[4], ["admin"])
+
+    def listed():
+        rows = node.client.get("/api/identity/accounts", headers=node.key).json()
+        return {row["id"] for row in rows if row["lost_admin_grant"]}
+
+    assert listed() == {browser.id for browser in affected}
+    assert node.run(lambda service: service.warn_of_admin_grants()) == 2
+    for browser in affected:
+        assert browser.id in log.getvalue()
+        assert browser.username not in log.getvalue()
+
+    # Nobody was made an admin by the upgrade. Doing it takes them off the list.
+    assert affected[0].me()["admin_role"] is False
+    assert node.change("PUT", affected[0].id).status_code == 200
+    assert listed() == {affected[1].id}
+    node.client.post(
+        f"/api/identity/accounts/{affected[1].id}/disable", headers=node.key
+    )
+    assert listed() == set()
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        {"permissions": ["admin"]},
+        {"permissions": ["read", "admin"], "scope": {"kind": "space", "target": "x"}},
+        {"permissions": ["read"], "coarse_floor": ["admin"]},
+    ],
+)
+def test_a_grant_cannot_carry_admin(node, asked):
+    did = node.member().me()["subject_did"]
+    scope = node.run(_node_scope).model_dump()
+    for issuer in (None, did):  # the node, or the member signing their own
+        answer = node.client.post(
+            "/api/identity/grants",
+            headers=node.key,
+            json={"subject_did": did, "scope": scope, "issuer_did": issuer, **asked},
+        )
+        assert answer.status_code == 409
+        assert "Make admin" in answer.json()["detail"]
+    assert node.run(lambda service: service.list_grants(did)) == []
+
+
+async def _node_scope(service):
+    return service.local_node_scope()
 
 
 # --- The log -----------------------------------------------------------------

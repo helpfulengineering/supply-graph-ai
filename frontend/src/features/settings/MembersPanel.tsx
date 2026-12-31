@@ -14,7 +14,7 @@ import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
 import { PanelGuide } from "../../components/ui/PanelGuide";
 import { FIELD_SM } from "../../components/ui/field";
 import { PANEL } from "../../components/ui/surface";
-import { SECTION_TITLE } from "../../components/ui/typography";
+import { CARD_TITLE, SECTION_TITLE } from "../../components/ui/typography";
 import { useAuth } from "../../context/AuthContext";
 import { humanizeProcessId } from "../network/deriveFilterOptions";
 
@@ -116,9 +116,9 @@ export function MembersPanel() {
     );
   }
 
-  const byUsername = new Map(
-    (isAdmin ? (accounts.data ?? []) : []).map((a) => [a.username, a]),
-  );
+  const seen = isAdmin ? (accounts.data ?? []) : [];
+  const byUsername = new Map(seen.map((a) => [a.username, a]));
+  const lostAdmin = seen.filter((a) => a.lost_admin_grant);
 
   return (
     <section className={PANEL}>
@@ -141,6 +141,34 @@ export function MembersPanel() {
         <p role="alert" className="mt-3 text-sm text-destructive">
           Could not load who is an admin. {accounts.error.message}
         </p>
+      )}
+      {lostAdmin.length > 0 && (
+        <section
+          aria-labelledby="lost-admin-heading"
+          className="mt-3 space-y-3 rounded-lg border border-border p-3 text-sm"
+        >
+          <h3 id="lost-admin-heading" className={CARD_TITLE}>
+            No longer admins
+          </h3>
+          <p>
+            These people had admin access through a grant. Grants no longer give
+            it. Choose Make admin for anyone who should still have it.
+          </p>
+          <ul className="space-y-3">
+            {lostAdmin.map((account) => (
+              <li
+                key={account.id}
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <p>
+                  {account.display_name}
+                  {account.username ? ` (${account.username})` : ""}
+                </p>
+                <AdminRole account={account} name={account.display_name} />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <ul className="mt-3 space-y-3 text-sm">
         {(members.data ?? []).map((row) => {

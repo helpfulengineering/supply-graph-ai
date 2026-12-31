@@ -922,6 +922,8 @@ async def accounts_list(
         state = "disabled" if acc.get("disabled") else "active"
         if acc.get("admin"):
             state += ", admin"
+        if acc.get("lost_admin_grant"):
+            state += ", admin grant no longer works"
         click.echo(
             f"  {acc.get('id')}  {acc.get('display_name')}  "
             f"({acc.get('kind')})  [{state}]"
@@ -1152,7 +1154,7 @@ def grants_group() -> None:
     "permissions",
     multiple=True,
     default=("read",),
-    help="Permission to grant (repeatable)",
+    help="Permission to grant (repeatable). Never admin: see accounts make-admin",
 )
 @click.option("--scope-kind", default="node", help="Scope kind: node|space|pool|record")
 @click.option("--scope-target", required=True, help="Scope target (DID / pool / hash)")
@@ -1162,7 +1164,7 @@ def grants_group() -> None:
     "--floor",
     "coarse_floor",
     multiple=True,
-    help="Coarse floor permission (repeatable): read|write|admin|domain:x",
+    help="Coarse floor permission (repeatable): read|write|domain:x",
 )
 @click.pass_context
 async def grants_issue(

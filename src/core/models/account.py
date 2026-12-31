@@ -51,6 +51,9 @@ class AccountSummary(Account):
 
     # Stored on its own (see auth/admin_role.py), never on the account
     admin: bool = False
+    # A grant made them an admin before 0.20.0. It no longer does, and nobody has
+    # given them the role
+    lost_admin_grant: bool = False
 
 
 class AccountCreate(BaseModel):

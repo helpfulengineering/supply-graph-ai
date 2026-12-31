@@ -23,7 +23,7 @@ import { PANEL } from "../../components/ui/surface";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { SECTION_TITLE } from "../../components/ui/typography";
 
-const PERMISSION_OPTIONS = ["read", "write", "admin"] as const;
+const PERMISSION_OPTIONS = ["read", "write"] as const;
 
 export function GrantsPanel() {
   const queryClient = useQueryClient();
@@ -156,7 +156,7 @@ export function GrantsPanel() {
                   <div className="mt-1 flex flex-wrap gap-1">
                     {(g.permissions ?? []).map((p) => (
                       <Badge key={p} variant="blue">
-                        {p}
+                        {p === "admin" ? "admin (no longer works)" : p}
                       </Badge>
                     ))}
                   </div>
@@ -232,7 +232,8 @@ export function GrantsPanel() {
         >
           <p className="text-sm text-muted-foreground">
             Uses the Subject DID field above. Issuer defaults to the local node
-            identity.
+            identity. A grant cannot make someone an admin: use Make admin under
+            People → Members.
           </p>
           <fieldset className="min-w-0">
             <legend className="text-sm font-medium">Permissions</legend>

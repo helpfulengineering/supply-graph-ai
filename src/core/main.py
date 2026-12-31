@@ -196,6 +196,11 @@ async def lifespan(app: FastAPI):
             await auth.warn_of_lost_identities()
         except Exception as e:  # noqa: BLE001 (the files on disk are left alone)
             logger.error("Could not check members' identity keys: %s", e)
+        try:
+            auth = await AuthenticationService.get_instance()
+            await auth.warn_of_admin_grants()
+        except Exception as e:  # noqa: BLE001 (they give nothing, listed or not)
+            logger.error("Could not check for admin grants: %s", e)
 
         # Activate any LLM credential that was saved through the API.
         #

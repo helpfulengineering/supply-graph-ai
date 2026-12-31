@@ -322,6 +322,17 @@ def test_accounts_can_be_made_admins_and_are_listed_as_such(monkeypatch):
     assert "[active, admin]" in outputs[2]
 
 
+def test_accounts_that_lost_an_admin_grant_are_marked(monkeypatch):
+    async def fake(*_, **__):
+        return [{"id": "a1", "kind": "person", "lost_admin_grant": True}]
+
+    monkeypatch.setattr("src.cli.identity._request", fake)
+    result = CliRunner().invoke(
+        identity_group, ["accounts", "list"], obj=CLIContext(CLIConfig())
+    )
+    assert "[active, admin grant no longer works]" in result.output
+
+
 def test_signup_stats_shows_the_bad_days_and_why(monkeypatch):
     nothing = {"opened": 0, "succeeded": 0, "refused": 0, "failed": 0, "reasons": {}}
     reasons = {"server_fault": 1, "invite_expired": 3}
