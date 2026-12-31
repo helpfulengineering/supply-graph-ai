@@ -31,6 +31,8 @@ export type APIKeyResponse = components["schemas"]["APIKeyResponse"];
 export type APIKeyCreate = components["schemas"]["APIKeyCreate"];
 export type Account = components["schemas"]["Account"];
 export type AccountSummary = components["schemas"]["AccountSummary"];
+export type Script = components["schemas"]["Script"];
+export type ScriptWithKey = components["schemas"]["ScriptWithKey"];
 export type AccountCreate = components["schemas"]["AccountCreate"];
 export type Identity = components["schemas"]["Identity"];
 export type IdentityMint = components["schemas"]["IdentityMint"];
@@ -648,6 +650,58 @@ export async function revokeApiKey(keyId: string): Promise<void> {
       requestIdFromError(error, response),
     );
   }
+}
+
+function scriptAnswer<T>(
+  answer: { data?: T; error?: unknown; response: Response },
+  failed: string,
+): T {
+  const { data, error, response } = answer;
+  if (error || !response.ok || !data) {
+    throw new ApiError(
+      response.status,
+      errorMessage(error, failed),
+      requestIdFromError(error, response),
+      reasonFromError(error),
+    );
+  }
+  return data;
+}
+
+export async function listScripts(): Promise<Script[]> {
+  return scriptAnswer(
+    await apiClient.GET("/api/identity/scripts"),
+    "Failed to list scripts",
+  );
+}
+
+export async function addScript(
+  body: components["schemas"]["ScriptCreate"],
+): Promise<ScriptWithKey> {
+  return scriptAnswer(
+    await apiClient.POST("/api/identity/scripts", { body }),
+    "Failed to add the script",
+  );
+}
+
+/** Its next key lasts as long as this one did. */
+export async function replaceScriptKey(id: string): Promise<ScriptWithKey> {
+  return scriptAnswer(
+    await apiClient.POST("/api/identity/scripts/{account_id}/replace-key", {
+      params: { path: { account_id: id } },
+      body: {},
+    }),
+    "Failed to replace the key",
+  );
+}
+
+export async function disableScript(id: string): Promise<Script> {
+  return scriptAnswer(
+    await apiClient.POST("/api/identity/scripts/{account_id}/disable", {
+      params: { path: { account_id: id } },
+    }),
+    "Failed to disable the script",
+  );
 }
 
 export async function listAccounts(): Promise<AccountSummary[]> {

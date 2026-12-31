@@ -28,7 +28,8 @@ An organisation running a node often wants to answer "who among *us* can build
 this" before looking further afield. Matching against **member facilities only**
 keeps the facilities created by this node's members (its enabled person
 accounts) and leaves out everything else: facilities synced from other nodes,
-facilities from Maps of Making, and anything no current member created.
+facilities from Maps of Making, those a [script](get-a-write-key.md#add-a-script)
+added, and anything else no current member created.
 
 On the **Match** page, tick **This node's members' facilities only**. There is no
 facility list to pick from — the match runs against every member facility you

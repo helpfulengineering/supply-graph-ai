@@ -48,6 +48,10 @@ from ...models.auth import (
     RecoveryRedeem,
     RegistrationCreate,
     RegistrationResponse,
+    Script,
+    ScriptCreate,
+    ScriptKeyRequest,
+    ScriptWithKey,
     SetupLinkCheck,
     SetupLinkUse,
 )
@@ -67,6 +71,7 @@ from ...services.storage_service import StorageService
 from ...services.auth_service import (
     SELF_SERVICE_PERMISSIONS,
     AuthenticationService,
+    refuse_longer_key,
     self_service_expiry,
 )
 from ..account_attempts import COUNTS, count, count_link_as
@@ -388,15 +393,8 @@ async def create_key(
             }
         )
     if "admin" not in user.permissions:
-        latest = self_service_expiry()
-        if payload.expires_at and payload.expires_at > latest:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=(
-                    "On this node a key can last at most "
-                    f"{get_security_policy().key_ttl_days} days"
-                ),
-            )
+        if payload.expires_at:
+            refuse_longer_key(payload.expires_at)
         payload = payload.model_copy(
             update={
                 "account_id": user.account_id,
@@ -404,7 +402,7 @@ async def create_key(
                     p for p in payload.permissions if p in SELF_SERVICE_PERMISSIONS
                 ]
                 or list(SELF_SERVICE_PERMISSIONS),
-                "expires_at": payload.expires_at or latest,
+                "expires_at": payload.expires_at or self_service_expiry(),
             }
         )
     return await svc.create_api_key(payload)
@@ -471,6 +469,63 @@ async def renew_key(
     So nothing has to be re-pasted wherever it is already stored.
     """
     return await svc.renew_api_key(user, key_id)
+
+
+@router.get("/scripts", response_model=List[Script], summary="List scripts")
+async def list_scripts(
+    _admin: object = Depends(require_admin),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> List[Script]:
+    """Every script on this node, and when its key expires."""
+    return await svc.list_scripts()
+
+
+@router.post(
+    "/scripts",
+    response_model=ScriptWithKey,
+    status_code=status.HTTP_201_CREATED,
+    summary="Add a script",
+)
+async def add_script(
+    payload: ScriptCreate,
+    _admin: object = Depends(require_admin),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> ScriptWithKey:
+    """Give a script its own account and key. Only this response holds the key.
+
+    It reads what a signed-in member can, and changes only its own records. It is
+    never an admin or a member, and has no DID.
+    """
+    return await svc.add_script(payload)
+
+
+@router.post(
+    "/scripts/{account_id}/replace-key",
+    response_model=ScriptWithKey,
+    summary="Replace a script's key",
+)
+async def replace_script_key(
+    payload: ScriptKeyRequest,
+    account_id: UUID = Path(...),
+    _admin: object = Depends(require_admin),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> ScriptWithKey:
+    """Give a script a new key. The old one stops at once; its records stay its own."""
+    return await svc.replace_script_key(account_id, payload.days)
+
+
+@router.post(
+    "/scripts/{account_id}/disable",
+    response_model=Script,
+    summary="Disable a script",
+)
+async def disable_script(
+    account_id: UUID = Path(...),
+    _admin: object = Depends(require_admin),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> Script:
+    """Refuse a script's key from the next request on. There is no way to undo it."""
+    return await svc.disable_script(account_id)
 
 
 @router.post(

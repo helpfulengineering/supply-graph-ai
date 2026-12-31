@@ -259,6 +259,7 @@ Disable any you do not recognise.
 |---|---|
 | Make someone an admin | **People → Members** |
 | Add a person, or let one back in | Settings → Keys & accounts |
+| [Add a script](get-a-write-key.md#add-a-script), or replace its key | Settings → Keys & accounts |
 | Create an organisation | Settings → Spaces |
 | Paste an admin key / session | Settings → Session (Access) |
 | Grant coordinate | Settings → Grants (Identity) |

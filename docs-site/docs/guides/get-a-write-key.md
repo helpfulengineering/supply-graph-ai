@@ -105,49 +105,62 @@ Without a token the same call returns:
 {"detail":"Missing authentication token. Expected 'Authorization: Bearer <token>' header"}
 ```
 
-## Step 2 — create a named key
+## Step 2 — add a script { #add-a-script }
 
 You *can* write with the bootstrap token. You should not, for the same reason
 you don't hand out the root password: it is admin-scoped, it lives in your
 `.env`, and rotating it means restarting the node.
 
-Make a narrower key instead:
+Add each script instead. It gets its own account and its own key:
+
+1. Open **Settings → Keys & accounts**.
+2. Under **Scripts**, give it a name, say whether it reads or also writes, and choose how
+   long its key lasts.
+3. Choose **Add a script** and copy the key. It is shown once: the node keeps a hash, not
+   the key.
 
 ```bash
-curl -s -X POST http://localhost:8001/v1/api/identity/keys \
+ohm identity scripts add --name facility-editor --access write --days 90
+```
+
+Or over the API:
+
+```bash
+curl -s -X POST http://localhost:8001/v1/api/identity/scripts \
   -H "Authorization: Bearer $YOUR_API_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"name": "facility-editor", "permissions": ["read", "write"]}'
+  -d '{"name": "facility-editor", "access": "write", "days": 90}'
 ```
 
 ```json
 {
-  "key_id": "e987bb03-98dc-4562-bd8c-1be360998b2b",
+  "id": "5b0f6f0e-3c0e-4a53-9c1e-0a6f7f0f6b1d",
   "name": "facility-editor",
-  "permissions": ["read", "write"],
-  "created_at": "2026-08-29T04:04:08.532361",
-  "revoked": false,
+  "access": "write",
+  "created_at": "2027-01-04T04:04:08.532361",
+  "disabled": false,
+  "key_expires_at": "2027-04-04T04:04:08.532361",
+  "key_last_used_at": null,
   "token": "cG0D1wKnYMwClHWv-Xw4yLYEwhhVyEWEfOdf3R5kD3Q"
 }
 ```
 
-**Copy `token` now.** It is returned exactly once. Ask for the key again and the
-field is empty:
+What a script can and cannot do:
 
-```bash
-curl -s http://localhost:8001/v1/api/identity/keys \
-  -H "Authorization: Bearer $YOUR_API_KEY"
-```
+- It reads what any signed-in member can, `members` records included.
+- It changes only the records it made. Two scripts cannot touch each other's.
+- It cannot be an admin, sign in to the website, coordinate, publish for an organisation,
+  or make itself another key.
+- It is not a member. Its facilities are left out when someone matches against
+  [member facilities only](find-who-can-build-it.md).
 
-```json
-[{"key_id": "e987bb03-…", "name": "facility-editor", "revoked": false, "token": null}]
-```
+The longest a key can last depends on the node: 180 days in `peacetime`, 365 in `crisis`,
+30 in `shielded`. That is also what you get if you leave `--days` out.
 
-That is deliberate — the node stores a hash, not the secret. Lose it and you
-create another key; there is no recovery path, and that is the point.
-
-In the web interface the same thing lives under **Settings → Keys & accounts**,
-visible when your current credential carries `admin`.
+A script that has to act as **you**, on records you made, needs
+[a key of your own](signing-in-accounts-and-keys.md#a-key-for-a-script) instead. One that
+runs the node, such as a nightly settings check, needs an admin key:
+`ohm identity keys create --name NAME --permission admin`.
 
 ## Step 3 — use it
 
@@ -175,21 +188,32 @@ If the node refuses the token you paste, the Session page says so and gives the
 reason the node returned: not recognised, revoked, expired, or not shaped like a
 key. It keeps saying so until you save another key or press **Clear session**.
 
-## Step 4 — revoke it when you're done
+## Step 4 — keep it working, and stop it when you're done
+
+A script stops when its key expires. **Settings → Keys & accounts** warns you from 14 days
+before. Choose **Replace key**, and give the script the new one:
 
 ```bash
-curl -s -X DELETE http://localhost:8001/v1/api/identity/keys/$KEY_ID \
-  -H "Authorization: Bearer $YOUR_API_KEY"
+ohm identity scripts list                      # shows when each key expires
+ohm identity scripts replace-key SCRIPT_ID     # prints a new key
+ohm identity scripts disable SCRIPT_ID
 ```
 
-The next write with that token is refused:
+- **Replacing** stops the old key at once, so do it when you can update the script. The
+  script keeps its account, so its records stay its own. The new key lasts as long as the
+  old one did, unless you give `--days`. Do this if a key leaks, too.
+- **Disabling** is for good. Its key gets a `401` from then on, and its records stay.
 
-```
-401
-```
+### Keys from before 0.20.0
 
-and the key stays in the listing with `"revoked": true`, so the record of what
-existed does not disappear along with the access.
+They are under **Older keys**, with the account each belongs to, and they still work. There,
+too, are the keys people made for themselves. A key that belongs to **the node itself**
+shares its records with every other key that does, so scripts using those can change each
+other's.
+
+To move a script over, add it under **Scripts**, give it the new key, then revoke the old
+one. Records it made before stay with the old owner, and the script cannot change them. If it
+has to keep changing those, leave it on its old key.
 
 ## What to expect, in one table
 

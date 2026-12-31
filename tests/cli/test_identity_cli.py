@@ -361,6 +361,84 @@ def test_setup_links_are_created_listed_and_revoked(monkeypatch):
         assert "one of --name, --account-id or --admin" in run("create", *args).output
 
 
+def test_scripts_are_added_listed_and_given_a_new_key(monkeypatch):
+    asked = []
+    script = {
+        "id": "s1",
+        "name": "importer",
+        "access": "write",
+        "disabled": False,
+        "key_expires_at": "2027-06-26T09:30:00",
+    }
+
+    async def fake(cli_ctx, method, path, json=None):
+        asked.append((method, path, json))
+        if method == "GET":
+            return [script, {**script, "id": "s2", "key_expires_at": None}]
+        return {**script, "token": "secret"}
+
+    monkeypatch.setattr("src.cli.identity._request", fake)
+
+    def run(*args):
+        obj = CLIContext(CLIConfig())
+        result = CliRunner().invoke(identity_group, ["scripts", *args], obj=obj)
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    added = run("add", "--name", "importer", "--access", "write", "--days", "30")
+    replaced = run("replace-key", "s1")
+    for output in (added, replaced):
+        assert "secret" in output and "2027-06-26" in output
+    listed = run("list")
+    assert "s1  importer  [write]  expires=2027-06-26" in listed
+    assert "s2  importer  [write]  expires=no working key" in listed
+    assert "Disabled importer" in run("disable", "s1")
+    assert '"token": "secret"' in run("replace-key", "s1", "--json")
+    body = {"name": "importer", "access": "write", "days": 30}
+    assert asked[:4] == [
+        ("POST", "/scripts", body),
+        ("POST", "/scripts/s1/replace-key", {"days": None}),
+        ("GET", "/scripts", None),
+        ("POST", "/scripts/s1/disable", None),
+    ]
+
+
+def test_a_refused_value_is_explained(monkeypatch):
+    limit = "On this node a key can last at most 180 days"
+    transport = httpx.MockTransport(
+        lambda _: httpx.Response(422, json={"detail": limit})
+    )
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        "src.cli.identity.httpx.AsyncClient",
+        lambda **kwargs: real(**{**kwargs, "transport": transport}),
+    )
+    result = CliRunner().invoke(
+        identity_group,
+        ["scripts", "add", "--name", "x", "--days", "999"],
+        obj=CLIContext(CLIConfig()),
+    )
+    assert result.exit_code != 0
+    assert limit in result.output
+
+
+def test_the_key_list_names_the_owner(monkeypatch):
+    async def fake(*_, **__):
+        key = {"key_id": "k", "name": "laptop", "permissions": ["read"]}
+        return [
+            {**key, "owner": {"id": "a1", "name": "Ada"}},
+            {**key, "owner": {"id": "a2", "name": None}},
+            {**key, "owner": None},
+        ]
+
+    monkeypatch.setattr("src.cli.identity._request", fake)
+    result = CliRunner().invoke(
+        identity_group, ["keys", "list"], obj=CLIContext(CLIConfig())
+    )
+    lines = result.output.splitlines()[-3:]
+    assert [line.split("read")[1].strip() for line in lines] == ["Ada", "a2", ""]
+
+
 def test_accounts_that_lost_an_admin_grant_are_marked(monkeypatch):
     async def fake(*_, **__):
         return [{"id": "a1", "kind": "person", "lost_admin_grant": True}]

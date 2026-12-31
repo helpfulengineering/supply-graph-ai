@@ -7,7 +7,7 @@ and it is sent as ``Authorization: Bearer``.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 import click
 import httpx
@@ -48,6 +48,11 @@ async def _request(
         if response.status_code == httpx.codes.CONFLICT:
             # The server says what is in the way; the bare status does not.
             raise click.ClickException(response.json()["detail"])
+        if response.status_code == httpx.codes.UNPROCESSABLE_ENTITY:
+            # A sentence, or a list when a field has the wrong shape
+            detail = response.json().get("detail")
+            if isinstance(detail, str):
+                raise click.ClickException(detail)
         response.raise_for_status()
         return response.json()
 
@@ -813,6 +818,147 @@ async def password(
     cli_ctx.log(result["message"], "success")
 
 
+@identity_group.group(name="scripts")
+def scripts_group() -> None:
+    """Scripts that use this node, each with its own account and key.
+
+    Needs an admin key. A script reads what a signed-in member can, and changes
+    only its own records.
+    """
+    pass
+
+
+async def _script_request(
+    ctx: click.Context,
+    verbose: bool,
+    output_format: str,
+    method: str,
+    path: str = "",
+    json: Optional[dict] = None,
+) -> Any:
+    """The answer, or None when there is nothing left to print."""
+    cli_ctx: CLIContext = ctx.obj
+    cli_ctx.verbose = verbose
+    try:
+        result = await _request(cli_ctx, method, f"/scripts{path}", json=json)
+    except httpx.HTTPStatusError as e:
+        if _handle_auth_error(cli_ctx, e):
+            return None
+        raise
+    if output_format == "json":
+        click.echo(format_llm_output(result, cli_ctx))
+        return None
+    return result
+
+
+def _print_script_key(cli_ctx: CLIContext, done: str, script: dict) -> None:
+    cli_ctx.log(f"{done} {script['name']} ({script['id']})", "success")
+    cli_ctx.log(f"Expires: {script['key_expires_at']} UTC", "success")
+    cli_ctx.log(f"Key (store now, shown once): {script['token']}", "warning")
+
+
+_script_days = click.option(
+    "--days",
+    type=click.IntRange(min=1),
+    help="Days until the key expires. The longest a key can last depends on the node.",
+)
+
+
+@scripts_group.command(name="add")
+@click.option("--name", required=True, help="What the script is for")
+@click.option(
+    "--access",
+    type=click.Choice(["read", "write"]),
+    default="read",
+    show_default=True,
+    help="write also reads",
+)
+@_script_days
+@standard_cli_command(
+    help_text="Add a script and print its key. Shown once.", async_cmd=True
+)
+@click.pass_context
+async def scripts_add(
+    ctx: click.Context,
+    name: str,
+    access: str,
+    days: Optional[int],
+    verbose: bool,
+    output_format: str,
+    **_: Any,
+) -> None:
+    """Give a script its own account and key."""
+    body = {"name": name, "access": access, "days": days}
+    script = await _script_request(ctx, verbose, output_format, "POST", json=body)
+    if script:
+        _print_script_key(ctx.obj, "Added", script)
+
+
+@scripts_group.command(name="list")
+@standard_cli_command(
+    help_text="List scripts and when their keys expire.", async_cmd=True
+)
+@click.pass_context
+async def scripts_list(
+    ctx: click.Context, verbose: bool, output_format: str, **_: Any
+) -> None:
+    """List every script on the node."""
+    scripts = await _script_request(ctx, verbose, output_format, "GET")
+    if scripts is None:
+        return
+    ctx.obj.log(f"Scripts ({len(scripts)})", "success")
+    for script in scripts:
+        state = "disabled" if script["disabled"] else script["access"]
+        expires = script["key_expires_at"] or "no working key"
+        click.echo(f"  {script['id']}  {script['name']}  [{state}]  expires={expires}")
+
+
+@scripts_group.command(name="replace-key")
+@click.argument("script_id")
+@_script_days
+@standard_cli_command(
+    help_text="Give a script a new key. The old one stops at once.", async_cmd=True
+)
+@click.pass_context
+async def scripts_replace_key(
+    ctx: click.Context,
+    script_id: str,
+    days: Optional[int],
+    verbose: bool,
+    output_format: str,
+    **_: Any,
+) -> None:
+    """Replace the key. The script keeps its records.
+
+    Without --days, the new key lasts as long as the old one did.
+    """
+    script = await _script_request(
+        ctx,
+        verbose,
+        output_format,
+        "POST",
+        f"/{script_id}/replace-key",
+        {"days": days},
+    )
+    if script:
+        _print_script_key(ctx.obj, "Replaced the key of", script)
+
+
+@scripts_group.command(name="disable")
+@click.argument("script_id")
+@standard_cli_command(help_text="Stop a script for good.", async_cmd=True)
+@click.pass_context
+async def scripts_disable(
+    ctx: click.Context, script_id: str, verbose: bool, output_format: str, **_: Any
+) -> None:
+    """Refuse a script's key from now on. Its records stay. It cannot be undone."""
+    script = await _script_request(
+        ctx, verbose, output_format, "POST", f"/{script_id}/disable"
+    )
+    if script:
+        ctx.obj.log(f"Disabled {script['name']} ({script['id']})", "success")
+
+
 @identity_group.group(name="keys")
 def keys_group() -> None:
     """Create, list, and revoke API keys."""
@@ -895,7 +1041,11 @@ async def keys_list(
     for key in result:
         state = "revoked" if key.get("revoked") else "active"
         perms = ", ".join(key.get("permissions", []))
-        click.echo(f"  {key.get('key_id')}  {key.get('name')}  [{state}]  {perms}")
+        owner = key.get("owner") or {}
+        named = f"  {owner.get('name') or owner['id']}" if owner else ""
+        click.echo(
+            f"  {key.get('key_id')}  {key.get('name')}  [{state}]  {perms}{named}"
+        )
 
 
 @keys_group.command(name="revoke")

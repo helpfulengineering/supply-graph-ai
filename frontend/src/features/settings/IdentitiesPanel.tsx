@@ -100,11 +100,11 @@ export function IdentitiesPanel() {
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Create a person or space DID on an account, and a first API key for
-          it. The token is shown once. Prefer{" "}
+          it. The token is shown once. For a script, use{" "}
           <a href="/settings/keys" className="underline">
             Keys &amp; accounts
           </a>{" "}
-          when you only need another key on an existing account.
+          instead.
         </p>
         {!mintAllowed && (
           <p className="mt-2 text-sm text-warning" role="status">
@@ -130,7 +130,7 @@ export function IdentitiesPanel() {
             >
               <option value="">Select account…</option>
               {(accounts.data ?? [])
-                .filter((a) => a.id && !a.disabled)
+                .filter((a) => a.id && !a.disabled && a.kind !== "service")
                 .map((a) => (
                   <option key={a.id} value={a.id!}>
                     {a.display_name} ({a.id})

@@ -63,6 +63,9 @@ It can read and write what you can, and never has admin access. It expires, and
 you can renew or revoke it on the same page. Changing your password leaves your keys
 working. Setting a new one with your recovery code turns them all off.
 
+If you run the node, a script can have [an account of its own](get-a-write-key.md#add-a-script)
+instead, so that it does not depend on yours.
+
 See [Use the ohm command line](use-the-cli.md#signing-in) and
 [Use the API](use-the-api.md#authenticating).
 
@@ -93,7 +96,7 @@ for scripts and for emergencies. For everything else, sign in as yourself: the i
 [setup link](run-your-own-node.md#the-first-admin) makes you an admin without it. To use it in the browser, choose **Sign in**, then **Use an admin or script key**. It lasts until
 you close that tab.
 
-See [Get a write key](get-a-write-key.md) for making narrower keys from it.
+See [Get a write key](get-a-write-key.md) for giving a script a narrower key.
 
 ## If something is refused
 

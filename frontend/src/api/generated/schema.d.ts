@@ -3952,6 +3952,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/scripts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List scripts
+         * @description Every script on this node, and when its key expires.
+         */
+        get: operations["list_scripts_api_identity_scripts_get"];
+        put?: never;
+        /**
+         * Add a script
+         * @description Give a script its own account and key. Only this response holds the key.
+         *
+         *     It reads what a signed-in member can, and changes only its own records. It is
+         *     never an admin or a member, and has no DID.
+         */
+        post: operations["add_script_api_identity_scripts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/scripts/{account_id}/replace-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace a script's key
+         * @description Give a script a new key. The old one stops at once; its records stay its own.
+         */
+        post: operations["replace_script_key_api_identity_scripts__account_id__replace_key_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/scripts/{account_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable a script
+         * @description Refuse a script's key from the next request on. There is no way to undo it.
+         */
+        post: operations["disable_script_api_identity_scripts__account_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/accounts": {
         parameters: {
             query?: never;
@@ -4746,6 +4813,7 @@ export interface components {
             revoked: boolean;
             /** Token */
             token?: string | null;
+            owner?: components["schemas"]["KeyOwner"] | null;
         };
         /**
          * APIStatus
@@ -4784,20 +4852,27 @@ export interface components {
         };
         /**
          * AccountCreate
-         * @description Request payload for creating an account.
+         * @description Request payload for creating an account. A script has its own (``ScriptCreate``).
          */
         AccountCreate: {
             /** Display Name */
             display_name: string;
-            /** @default person */
-            kind: components["schemas"]["AccountKind"];
+            /**
+             * Kind
+             * @default person
+             * @enum {string}
+             */
+            kind: "person" | "space";
         };
         /**
          * AccountKind
-         * @description Whether an account represents a human or an organizational space.
+         * @description Who an account is for: a human, an organizational space, or a script.
+         *
+         *     A ``service`` account has no password or DID, and is never an admin or a
+         *     member. Its records are its own, whichever key it uses.
          * @enum {string}
          */
-        AccountKind: "person" | "space";
+        AccountKind: "person" | "space" | "service";
         /**
          * AccountSummary
          * @description An account as an admin sees it.
@@ -7237,6 +7312,20 @@ export interface components {
             uses: number;
             /** Revoked */
             revoked: boolean;
+        };
+        /**
+         * KeyOwner
+         * @description The account a key belongs to. Only the id, if no account is stored for it.
+         */
+        KeyOwner: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name?: string | null;
+            kind?: components["schemas"]["AccountKind"] | null;
         };
         /**
          * LLMAccess
@@ -12080,6 +12169,95 @@ export interface components {
              * @default 1
              */
             v: number;
+        };
+        /**
+         * Script
+         * @description A script's account, and the key it uses.
+         */
+        Script: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Disabled */
+            disabled: boolean;
+            /** Key Expires At */
+            key_expires_at?: string | null;
+            /** Key Last Used At */
+            key_last_used_at?: string | null;
+        };
+        /**
+         * ScriptCreate
+         * @description A script to add. ``write`` includes ``read``.
+         */
+        ScriptCreate: {
+            /**
+             * Days
+             * @description Up to the node's `key_ttl_days`. Left out, a first key gets all of them, and a replacement lasts as long as the key before it
+             */
+            days?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "write";
+        };
+        /**
+         * ScriptKeyRequest
+         * @description How long a script's new key works.
+         */
+        ScriptKeyRequest: {
+            /**
+             * Days
+             * @description Up to the node's `key_ttl_days`. Left out, a first key gets all of them, and a replacement lasts as long as the key before it
+             */
+            days?: number | null;
+        };
+        /**
+         * ScriptWithKey
+         * @description The only answer that holds the key.
+         */
+        ScriptWithKey: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Access
+             * @enum {string}
+             */
+            access: "read" | "write";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Disabled */
+            disabled: boolean;
+            /** Key Expires At */
+            key_expires_at?: string | null;
+            /** Key Last Used At */
+            key_last_used_at?: string | null;
+            /** Token */
+            token: string;
         };
         /**
          * SecurityPolicyResponse
@@ -22590,6 +22768,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["APIKeyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_scripts_api_identity_scripts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Script"][];
+                };
+            };
+        };
+    };
+    add_script_api_identity_scripts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScriptCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptWithKey"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_script_key_api_identity_scripts__account_id__replace_key_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScriptKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptWithKey"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_script_api_identity_scripts__account_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Script"];
                 };
             };
             /** @description Validation Error */

@@ -130,7 +130,7 @@ the reference, since the set changes with releases. In outline:
 | `package` | Build, verify, pin, push and pull packages |
 | `storage` | Read or change a node's storage; `status` and `wipe` |
 | `federation` | Follow peers, sync, and curated lists. See [Connect to other nodes](federation.md) |
-| `identity` | Accounts, keys, invites, grants, the security policy, `whoami` |
+| `identity` | Accounts, scripts, keys, invites, grants, the security policy, `whoami` |
 | `asset` | Asset records for physical units, triage and repair |
 | `llm` | LLM operations and providers |
 | `system`, `utility`, `config` | Health, info, metrics, and the CLI's own settings. See [Checking that a node is up](#checking-that-a-node-is-up) |

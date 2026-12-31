@@ -17,6 +17,7 @@ import { SECTION_TITLE } from "../../components/ui/typography";
 import { useAuth } from "../../context/AuthContext";
 import { utcTime } from "../../lib/site/format";
 import { TokenOnce } from "../auth/TokenOnce";
+import { reloadList } from "./reloadList";
 
 const BUTTON = `${FIELD_SM} font-medium hover:bg-muted`;
 
@@ -43,7 +44,7 @@ export function AccountsPanel() {
     onSuccess: () =>
       void Promise.all(
         ["accounts", "setup-links"].map((list) =>
-          queryClient.invalidateQueries({ queryKey: ["identity", list] }),
+          reloadList(queryClient, list),
         ),
       ),
     onError: reportAuthFailure,
@@ -202,7 +203,7 @@ export function AccountsPanel() {
       {accounts.isLoading && <LoadingSpinner message="Loading accounts…" />}
       {accounts.data && (
         <ul className="mt-4 divide-y divide-border">
-          {accounts.data.map(row)}
+          {accounts.data.filter((a) => a.kind !== "service").map(row)}
         </ul>
       )}
     </section>

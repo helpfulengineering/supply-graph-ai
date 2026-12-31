@@ -6,12 +6,12 @@ authentication, and authorization.
 """
 
 from datetime import datetime, timezone
-from typing import Annotated, List, Optional
+from typing import Annotated, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-from .account import ROOT_ACCOUNT_ID
+from .account import ROOT_ACCOUNT_ID, AccountKind
 
 
 def _naive_utc(value: datetime) -> datetime:
@@ -63,6 +63,14 @@ class APIKeyCreate(BaseModel):
     account_id: Optional[UUID] = None  # owning account; defaults to the root account
 
 
+class KeyOwner(BaseModel):
+    """The account a key belongs to. Only the id, if no account is stored for it."""
+
+    id: UUID
+    name: Optional[str] = None
+    kind: Optional[AccountKind] = None
+
+
 class APIKeyResponse(BaseModel):
     """Response model for API key (without hash)"""
 
@@ -75,6 +83,49 @@ class APIKeyResponse(BaseModel):
     expires_at: Optional[datetime] = None
     revoked: bool = False
     token: Optional[str] = None  # Only returned on creation
+    owner: Optional[KeyOwner] = None  # Only when an admin lists every key
+
+
+class ScriptKeyRequest(BaseModel):
+    """How long a script's new key works."""
+
+    days: Optional[int] = Field(
+        default=None,
+        gt=0,
+        le=3650,
+        description=(
+            "Up to the node's `key_ttl_days`. Left out, a first key gets all of "
+            "them, and a replacement lasts as long as the key before it"
+        ),
+    )
+
+
+class ScriptCreate(ScriptKeyRequest):
+    """A script to add. ``write`` includes ``read``."""
+
+    name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+    ]
+    access: Literal["read", "write"]
+
+
+class Script(BaseModel):
+    """A script's account, and the key it uses."""
+
+    id: UUID
+    name: str
+    access: Literal["read", "write"]
+    created_at: datetime
+    disabled: bool
+    # None when its key was revoked and not replaced
+    key_expires_at: Optional[datetime] = None
+    key_last_used_at: Optional[datetime] = None
+
+
+class ScriptWithKey(Script):
+    """The only answer that holds the key."""
+
+    token: str
 
 
 class LinkUse(BaseModel):

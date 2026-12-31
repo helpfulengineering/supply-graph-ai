@@ -18,7 +18,7 @@ for (const width of [1280, 320]) {
     await expect(
       page.getByLabel("Your password", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("API keys")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Scripts" })).toHaveCount(0);
     await expectNoA11yViolations(page);
   });
 
