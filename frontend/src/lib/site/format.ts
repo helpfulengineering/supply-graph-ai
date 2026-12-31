@@ -51,3 +51,11 @@ export function instant(iso: string | null): string {
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? "" : at.toLocaleString();
 }
+
+/** A time the API sent, in the reader's own zone. The API's are UTC, unmarked. */
+export function utcTime(iso: string): string {
+  return new Date(`${iso.replace(/Z$/, "")}Z`).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}

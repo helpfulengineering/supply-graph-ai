@@ -19,6 +19,8 @@ import {
   accountsFixture,
   identityFixture,
   inventoryFixture,
+  createdSetupLinkFixture,
+  openedSetupLinkFixture,
   recoveredFixture,
   registrationFixture,
   grantsFixture,
@@ -150,9 +152,7 @@ export const handlers = [
     HttpResponse.json(storageConfigureFixture),
   ),
   http.get("*/health", () => HttpResponse.json(healthFixture)),
-  http.get("*/v1/api/utility/version", () =>
-    HttpResponse.json(versionFixture),
-  ),
+  http.get("*/v1/api/utility/version", () => HttpResponse.json(versionFixture)),
   http.get("*/build-info.json", () =>
     HttpResponse.json({ build: versionFixture.build }),
   ),
@@ -295,6 +295,15 @@ export const handlers = [
   ),
   http.post("*/v1/api/identity/register", () =>
     HttpResponse.json(registrationFixture, { status: 201 }),
+  ),
+  http.post("*/v1/api/identity/setup-links", () =>
+    HttpResponse.json(createdSetupLinkFixture, { status: 201 }),
+  ),
+  http.post("*/v1/api/identity/setup-links/check", () =>
+    HttpResponse.json(openedSetupLinkFixture),
+  ),
+  http.post("*/v1/api/identity/setup-links/use", () =>
+    HttpResponse.json(registrationFixture),
   ),
   http.post("*/v1/api/identity/recover", () =>
     HttpResponse.json(recoveredFixture),

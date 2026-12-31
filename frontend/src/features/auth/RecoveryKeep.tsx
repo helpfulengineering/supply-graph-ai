@@ -16,7 +16,7 @@ export function RecoveryKeep({
   onContinue,
 }: {
   code: string;
-  /** Issued by a recovery, which used up the code before it. */
+  /** The account had one before, which has stopped working. */
   replacement?: boolean;
   onContinue: () => void;
 }) {
@@ -40,10 +40,10 @@ export function RecoveryKeep({
         description={
           <>
             {replacement &&
-              "The code you just used no longer works. This one replaces it. "}
-            If you forget your password, this is the only way back in. It is
-            shown once. Keep it somewhere other than this browser, such as a
-            password manager.
+              "Your old recovery code no longer works. This one replaces it. "}
+            If you forget your password, this is your way back in. It is shown
+            once. Keep it somewhere other than this browser, such as a password
+            manager.
           </>
         }
       />

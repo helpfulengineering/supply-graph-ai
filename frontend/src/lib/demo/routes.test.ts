@@ -115,6 +115,7 @@ const WRITE_ONLY = [
   "/api/identity/keys/{key_id}",
   "/api/identity/grants/{grant_id}",
   "/api/identity/invites/{invite_id}/revoke",
+  "/api/identity/setup-links/{account_id}/revoke",
   "/api/identity/coordinate",
   "/api/identity/affiliations/{grant_id}",
   "/api/identity/affiliations/{grant_id}/renew",
@@ -238,7 +239,8 @@ describe("the demo world is the seeded world", () => {
     const csv = resolveDemoRoute("POST", "/v1/api/match/export/contacts");
     // Narrow rather than cast: `kind` is the discriminant, and asserting it
     // first is what makes `body` exist at all.
-    if (csv.kind !== "json") throw new Error(`expected a body, got ${csv.kind}`);
+    if (csv.kind !== "json")
+      throw new Error(`expected a body, got ${csv.kind}`);
     expect(String(csv.body)).toContain("facility_name,location");
   });
 

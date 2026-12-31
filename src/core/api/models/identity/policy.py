@@ -14,7 +14,9 @@ from datetime import date, datetime
 from typing import Dict, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from src.core.auth.setup_links import LinkKind, LinkStatus
 
 
 class SecurityPolicyResponse(BaseModel):
@@ -75,6 +77,53 @@ class InviteSummary(BaseModel):
     use_limit: Optional[int] = None
     uses: int
     revoked: bool
+
+
+class SetupLinkCreate(BaseModel):
+    """Who the link is for: an account that exists, or a new person's name."""
+
+    account_id: Optional[UUID] = None
+    display_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    ttl_days: Optional[int] = Field(
+        default=None,
+        ge=1,
+        le=30,
+        description="Unset, a setup link lasts 7 days and a reset link 1",
+    )
+
+    @model_validator(mode="after")
+    def _one_of_them(self) -> "SetupLinkCreate":
+        if (self.account_id is None) == (self.display_name is None):
+            raise ValueError("Give either account_id or display_name")
+        return self
+
+
+class CreatedSetupLink(BaseModel):
+    """The token exists only in this response. It goes after ``/setup#``."""
+
+    account_id: UUID
+    kind: LinkKind
+    token: str
+    expires_at: datetime
+
+
+class SetupLinkSummary(BaseModel):
+    """An account's latest link. Its secret is not repeated here."""
+
+    account_id: UUID
+    display_name: str
+    status: LinkStatus
+    created_at: datetime
+    expires_at: datetime
+
+
+class OpenedSetupLink(BaseModel):
+    """What the page needs to ask the person who opened a link."""
+
+    kind: LinkKind
+    display_name: str
+    username: Optional[str] = None
+    admin: bool = Field(description="Their password has to be good enough for one")
 
 
 class CoordinateGrant(BaseModel):

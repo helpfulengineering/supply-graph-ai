@@ -4198,6 +4198,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/setup-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List setup and reset links
+         * @description Each account's latest link, newest first. Tokens are not repeated here.
+         */
+        get: operations["list_setup_links_api_identity_setup_links_get"];
+        put?: never;
+        /**
+         * Create a setup or reset link
+         * @description A one-time link for one person, to `/setup#` followed by the token.
+         *
+         *     With `display_name`, adds a person and lets them choose a username and
+         *     password. With `account_id`, does the same for an account nobody can sign in
+         *     to yet, or lets a member who can no longer sign in choose a new password. The
+         *     account does not change until the link is used, and its last link stops working.
+         *
+         *     From a browser, needs your own password entered in the last five minutes.
+         */
+        post: operations["create_setup_link_api_identity_setup_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/setup-links/{account_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel an account's setup or reset link */
+        post: operations["revoke_setup_link_api_identity_setup_links__account_id__revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/setup-links/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look at a setup or reset link
+         * @description What to ask the person who opened a link, or why it does not work.
+         *
+         *     Deliberately unauthenticated: the link is the credential. Does not spend it.
+         */
+        post: operations["check_setup_link_api_identity_setup_links_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/identity/setup-links/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use a setup or reset link
+         * @description Set how you sign in, and sign this browser in.
+         *
+         *     Deliberately unauthenticated: the link is the credential, and works once. A
+         *     setup link needs a `username`. A reset link ends every key and session the
+         *     account had. Both answer with a new recovery code.
+         */
+        post: operations["use_setup_link_api_identity_setup_links_use_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/password": {
         parameters: {
             query?: never;
@@ -4740,6 +4834,8 @@ export interface components {
              * @default false
              */
             lost_admin_grant: boolean;
+            /** Link Kind */
+            link_kind?: ("setup" | "reset") | null;
         };
         /**
          * AdminUnlock
@@ -5073,6 +5169,8 @@ export interface components {
              * @default false
              */
             admin_role: boolean;
+            /** Link Uses */
+            link_uses?: string[];
         };
         /** Body_convert_from_datasheet_api_convert_from_datasheet_post */
         Body_convert_from_datasheet_api_convert_from_datasheet_post: {
@@ -6119,6 +6217,29 @@ export interface components {
         CoordinateGrant: {
             /** Subject Did */
             subject_did: string;
+        };
+        /**
+         * CreatedSetupLink
+         * @description The token exists only in this response. It goes after ``/setup#``.
+         */
+        CreatedSetupLink: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "setup" | "reset";
+            /** Token */
+            token: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /**
          * Credit
@@ -9664,6 +9785,26 @@ export interface components {
             validation_context?: string | null;
         };
         /**
+         * OpenedSetupLink
+         * @description What the page needs to ask the person who opened a link.
+         */
+        OpenedSetupLink: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "setup" | "reset";
+            /** Display Name */
+            display_name: string;
+            /** Username */
+            username?: string | null;
+            /**
+             * Admin
+             * @description Their password has to be good enough for one
+             */
+            admin: boolean;
+        };
+        /**
          * PackageBuildEnvelope
          * @description Envelope for ``POST /api/package/build/{manifest_id}``.
          * @example {
@@ -11008,7 +11149,7 @@ export interface components {
          * RefusalReason
          * @enum {string}
          */
-        RefusalReason: "username_taken" | "username_invalid" | "password_too_short" | "password_too_long" | "password_is_a_name" | "password_common" | "registration_closed" | "invite_required" | "invite_unknown" | "invite_revoked" | "invite_expired" | "invite_used_up" | "wrong_credentials" | "recovery_code_unknown" | "recovery_off" | "no_password" | "admin_password_needed" | "admin_password_weak" | "account_disabled" | "https_required" | "origin_not_allowed" | "rate_limited" | "invalid_request" | "server_fault";
+        RefusalReason: "username_taken" | "username_invalid" | "password_too_short" | "password_too_long" | "password_is_a_name" | "password_common" | "registration_closed" | "invite_required" | "invite_unknown" | "invite_revoked" | "invite_expired" | "invite_used_up" | "wrong_credentials" | "recovery_code_unknown" | "recovery_off" | "setup_link_unknown" | "setup_link_expired" | "setup_link_used" | "setup_link_revoked" | "no_password" | "admin_password_needed" | "admin_password_weak" | "account_disabled" | "https_required" | "origin_not_allowed" | "rate_limited" | "invalid_request" | "server_fault";
         /** RegisterMachinesBody */
         RegisterMachinesBody: {
             /** Machines */
@@ -11959,6 +12100,71 @@ export interface components {
             node_name: string;
             /** Operator Name */
             operator_name: string;
+        };
+        /**
+         * SetupLinkCheck
+         * @description The part of a setup or reset link after the ``#``.
+         */
+        SetupLinkCheck: {
+            /** Token */
+            token: string;
+        };
+        /**
+         * SetupLinkCreate
+         * @description Who the link is for: an account that exists, or a new person's name.
+         */
+        SetupLinkCreate: {
+            /** Account Id */
+            account_id?: string | null;
+            /** Display Name */
+            display_name?: string | null;
+            /**
+             * Ttl Days
+             * @description Unset, a setup link lasts 7 days and a reset link 1
+             */
+            ttl_days?: number | null;
+        };
+        /**
+         * SetupLinkSummary
+         * @description An account's latest link. Its secret is not repeated here.
+         */
+        SetupLinkSummary: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "used" | "expired" | "revoked";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /**
+         * SetupLinkUse
+         * @description How they will sign in. A reset link takes only the password.
+         */
+        SetupLinkUse: {
+            /** Token */
+            token: string;
+            /** Password */
+            password: string;
+            /** Username */
+            username?: string | null;
+            /** Display Name */
+            display_name?: string | null;
         };
         /**
          * SignatureRecord
@@ -22829,6 +23035,228 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RecoveryRedeem"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    list_setup_links_api_identity_setup_links_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupLinkSummary"][];
+                };
+            };
+        };
+    };
+    create_setup_link_api_identity_setup_links_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupLinkCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedSetupLink"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_setup_link_api_identity_setup_links__account_id__revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_setup_link_api_identity_setup_links_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupLinkCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenedSetupLink"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    use_setup_link_api_identity_setup_links_use_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupLinkUse"];
             };
         };
         responses: {

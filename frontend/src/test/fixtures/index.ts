@@ -535,6 +535,7 @@ export const accountsFixture = [
     disabled: false,
     admin: false,
     lost_admin_grant: false,
+    link_kind: null,
   },
   {
     id: "00000000-0000-0000-0000-0000000000ad",
@@ -545,8 +546,23 @@ export const accountsFixture = [
     disabled: false,
     admin: false,
     lost_admin_grant: false,
+    link_kind: "reset",
   },
 ];
+
+export const openedSetupLinkFixture = {
+  kind: "setup",
+  display_name: "Grace Hopper",
+  username: null,
+  admin: false,
+};
+
+export const createdSetupLinkFixture = {
+  account_id: "00000000-0000-0000-0000-0000000000ad",
+  kind: "reset",
+  token: "000000000000000000000000000000ad.link-once",
+  expires_at: "2026-01-02T00:00:00",
+};
 
 export const identityFixture = {
   did: "did:key:z6MktestPerson0000000000000000000000001",
@@ -1634,6 +1650,7 @@ export const fixturesByPath: Record<string, unknown> = {
   "/v1/api/identity/security-policy": securityPolicyFixture,
   "/v1/api/identity/keys": apiKeysFixture,
   "/v1/api/identity/accounts": accountsFixture,
+  "/v1/api/identity/setup-links": [],
   "/v1/api/identity/spaces": spaceClaimsFixture,
   "/v1/api/identity/grants": grantsFixture,
   "/v1/api/identity/attestations": attestationsFixture,

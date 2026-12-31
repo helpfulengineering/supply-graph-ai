@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "../../test/msw/server";
+import { whoamiAdminFixture } from "../../test/fixtures";
 import { AuthProvider, useAuth } from "../../context/AuthContext";
 import { PasswordPanel } from "./PasswordPanel";
 import { markSessionHint } from "./sessionHint";
@@ -56,6 +57,28 @@ beforeEach(() => {
 });
 
 describe("PasswordPanel", () => {
+  it("shows when an admin's link was used to get in", async () => {
+    server.use(
+      http.get("*/v1/api/identity/whoami", () =>
+        HttpResponse.json({
+          ...whoamiAdminFixture,
+          link_uses: ["2026-01-02T12:00:00"],
+        }),
+      ),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <PasswordPanel />
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText(/link from an admin was used.*2026/),
+    ).toBeInTheDocument();
+  });
+
   it("sends both passwords, says it worked and puts the form away", async () => {
     nodeAnswers(200, { success: true, message: "Password changed." });
     await openAndSend("correct horse", "brand new horse");

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { FIELD_MONO, LABEL } from "../../components/ui/field";
+import { FIELD, FIELD_MONO, LABEL } from "../../components/ui/field";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/ohm/client";
 import {
   claimSpace,
+  createAccount,
   fetchWhoami,
   listSpaceClaims,
   mintIdentity,
@@ -42,6 +43,7 @@ export function SpacesPanel() {
   const [spaceTouched, setSpaceTouched] = useState(false);
   const [adminTouched, setAdminTouched] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [organisation, setOrganisation] = useState("");
   const [claimNote, setClaimNote] = useState<string | null>(null);
 
   const whoami = useQuery({
@@ -116,6 +118,18 @@ export function SpacesPanel() {
     },
   });
 
+  const createOrganisation = useMutation({
+    mutationFn: () =>
+      createAccount({ display_name: organisation.trim(), kind: "space" }),
+    onSuccess: () => {
+      setOrganisation("");
+      void queryClient.invalidateQueries({
+        queryKey: ["identity", "accounts"],
+      });
+    },
+    onError: reportAuthFailure,
+  });
+
   const spaceError = didFieldError(spaceDid, spaceTouched);
   const adminError = didFieldError(adminDid, adminTouched);
   const bothValid = isPlausibleDid(spaceDid) && isPlausibleDid(adminDid);
@@ -123,6 +137,53 @@ export function SpacesPanel() {
 
   return (
     <div className="space-y-6">
+      <section aria-labelledby="create-organisation-heading" className={PANEL}>
+        <h2 id="create-organisation-heading" className={SECTION_TITLE}>
+          Create an organisation
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          An account for a lab or group. Nobody signs in to it: people publish
+          for it from their own accounts. Give it an identity under Settings →
+          Identities, then claim that below.
+        </p>
+        <form
+          className="mt-4 space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (organisation.trim()) createOrganisation.mutate();
+          }}
+        >
+          <label className={LABEL}>
+            Organisation name
+            <input
+              value={organisation}
+              onChange={(e) => setOrganisation(e.target.value)}
+              className={`${FIELD} mt-1 block w-full max-w-md`}
+              maxLength={200}
+              required
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={createOrganisation.isPending || !organisation.trim()}
+            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
+          >
+            Create organisation
+          </button>
+          {createOrganisation.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {(createOrganisation.error as Error).message}
+            </p>
+          )}
+          {createOrganisation.data && (
+            <p role="status" className="break-all text-sm">
+              Created {createOrganisation.data.display_name}. Its account ID is{" "}
+              {createOrganisation.data.id}.
+            </p>
+          )}
+        </form>
+      </section>
+
       <section aria-labelledby="claim-space-heading" className={PANEL}>
         <h2 id="claim-space-heading" className={SECTION_TITLE}>
           Claim space
@@ -130,8 +191,8 @@ export function SpacesPanel() {
         <p className="mt-1 text-sm text-muted-foreground">
           Bind a person DID as admin of a space DID. Whoever claims a space
           first becomes its admin (<abbr title="Trust On First Use">TOFU</abbr>{" "}
-          — trust on first use) — there is no ownership to dispute
-          beforehand, and this screen cannot undo a claim once it succeeds.
+          — trust on first use) — there is no ownership to dispute beforehand,
+          and this screen cannot undo a claim once it succeeds.
         </p>
         <form
           className="mt-4 space-y-3"
@@ -158,7 +219,10 @@ export function SpacesPanel() {
                 required
               />
             </label>
-            <p id="space-did-help" className="mt-1 text-xs text-muted-foreground">
+            <p
+              id="space-did-help"
+              className="mt-1 text-xs text-muted-foreground"
+            >
               The space you&apos;re claiming. Creating a new one? Generate a
               fresh DID instead of inventing one.
             </p>
@@ -198,7 +262,10 @@ export function SpacesPanel() {
                 required
               />
             </label>
-            <p id="admin-did-help" className="mt-1 text-xs text-muted-foreground">
+            <p
+              id="admin-did-help"
+              className="mt-1 text-xs text-muted-foreground"
+            >
               Your person DID — shown at Settings → Identities, or mint one
               below if this session doesn&apos;t have one yet.
             </p>
@@ -274,8 +341,8 @@ export function SpacesPanel() {
           )}
         </form>
         <p className="mt-4 text-xs text-muted-foreground">
-          Need something this form doesn&apos;t cover? The full identity API
-          is at{" "}
+          Need something this form doesn&apos;t cover? The full identity API is
+          at{" "}
           <a href="/v1/docs" className="text-primary hover:underline">
             /v1/docs
           </a>

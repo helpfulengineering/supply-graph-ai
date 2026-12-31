@@ -17,9 +17,11 @@ import {
   changePassword,
   loginPerson,
   redeemRecoveryCode,
+  redeemSetupLink,
   registerPerson,
   signOutSettled,
   unlockAdmin,
+  type OpenedSetupLink,
   type RegistrationResponse,
 } from "../../api/ohm/identity";
 import {
@@ -37,11 +39,14 @@ import {
 import { formRefusal, type AccountAction, type Problems } from "./formRefusal";
 
 /**
- * The sign-up, sign-in, recovery, change-password and admin-password forms.
+ * The sign-up, sign-in, recovery, link, change-password and admin-password forms.
  *
  * One of each, wherever it appears: the pages and the box that opens on top of
  * a page share these, so their rules and messages cannot differ.
  */
+
+const DISPLAY_NAME_HINT =
+  "The name other people see on what you share. It does not have to be your real name.";
 
 function Field({
   label,
@@ -239,7 +244,7 @@ export function SignUpForm({
       />
       <Field
         label="Display name"
-        hint="The name other people see on what you share. It does not have to be your real name."
+        hint={DISPLAY_NAME_HINT}
         problem={problems.displayName}
         value={displayName}
         onChange={setDisplayName}
@@ -353,6 +358,78 @@ export function RecoverForm({
       />
       <Submit problem={problems.form} submitting={submitting} busy="Checking…">
         Set new password
+      </Submit>
+    </form>
+  );
+}
+
+/** What a link from an admin asks for: everything, or only a new password. */
+export function SetupForm({
+  token,
+  link,
+  onDone,
+}: {
+  token: string;
+  link: OpenedSetupLink;
+  onDone: (account: RegistrationResponse) => void;
+}) {
+  const isNew = link.kind === "setup";
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState(link.display_name);
+  const { form, problems, submitting } = useAccountForm(
+    isNew ? "sign_up" : "recovery",
+    () => ({
+      username: isNew ? usernameProblem(username) : undefined,
+      password: passwordProblem(password, link.admin),
+      displayName: displayName.trim() ? undefined : "Enter a display name.",
+    }),
+    () =>
+      redeemSetupLink({
+        token,
+        password,
+        ...(isNew && {
+          username: username.trim(),
+          display_name: displayName.trim(),
+        }),
+      }),
+    onDone,
+  );
+
+  return (
+    <form {...form}>
+      {isNew && (
+        <Field
+          label="Username"
+          hint={USERNAME_HINT}
+          problem={problems.username}
+          value={username}
+          onChange={setUsername}
+          autoComplete="username"
+        />
+      )}
+      <Field
+        label={isNew ? "Password" : "New password"}
+        type="password"
+        hint={passwordHint(link.admin)}
+        problem={problems.password}
+        value={password}
+        onChange={setPassword}
+        autoComplete="new-password"
+      />
+      {isNew && (
+        <Field
+          label="Display name"
+          hint={DISPLAY_NAME_HINT}
+          problem={problems.displayName}
+          value={displayName}
+          onChange={setDisplayName}
+          maxLength={200}
+          autoComplete="name"
+        />
+      )}
+      <Submit problem={problems.form} submitting={submitting} busy="Saving…">
+        {isNew ? "Set up account" : "Set new password"}
       </Submit>
     </form>
   );

@@ -4,6 +4,9 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
+import { apiOk } from "./api";
+import { uatEnv } from "./env";
+import { field } from "./ohm";
 
 /**
  * A person is a browser context: its own cookies and its own session storage,
@@ -60,4 +63,38 @@ export async function signIn(
   await expect(
     page.getByRole("banner").getByRole("link", { name: expectedName }),
   ).toBeVisible();
+}
+
+/**
+ * A member made through the API, for a story that starts after sign-up. Uses a
+ * setup link, which works whatever an earlier story set sign-ups to.
+ */
+export async function register(
+  name: string,
+  password: string,
+): Promise<{ id: string; user: string }> {
+  const user = `${name.toLowerCase()}-${Date.now().toString(36)}`;
+  const post = (path: string, body: object) =>
+    apiOk(uatEnv().bootstrapKey, "POST", path, body) as Promise<
+      Record<string, unknown>
+    >;
+  const link = await post("/api/identity/setup-links", { display_name: name });
+  const made = await post("/api/identity/setup-links/use", {
+    token: field(link, "token"),
+    username: user,
+    password,
+  });
+  return { id: field(made, "account_id"), user };
+}
+
+export async function openSettings(page: Page, tab: string) {
+  await page.getByRole("button", { name: "Site menu" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: /^Settings/ })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Settings" })
+    .getByRole("link", { name: tab })
+    .click();
 }

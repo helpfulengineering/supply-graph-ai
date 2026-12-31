@@ -26,7 +26,7 @@ import { RecoveryKeep } from "./RecoveryKeep";
  */
 export function RecoverView() {
   const router = useRouter();
-  const { next, signIn, signUp } = useEntrance();
+  const { next, signIn } = useEntrance();
   const policy = useSecurityPolicy();
   const [newCode, setNewCode] = useState<string | null>(null);
   const proceed = () => router.push(next ?? "/account");
@@ -90,13 +90,8 @@ export function RecoverView() {
       <section className={`${PANEL} mt-4`}>
         <h2 className={SECTION_TITLE}>No recovery code?</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Without the password or the code, there is no way back into that
-          account. You can{" "}
-          <Link href={signUp} className="underline">
-            create a new account
-          </Link>
-          , but the designs and facilities you added stay with the old one, and
-          you cannot edit them from the new one.
+          Ask {operatorName(policy.data)} for a password reset link. It lets you
+          choose a new password, and you keep your account and everything in it.
         </p>
       </section>
     </>

@@ -34,7 +34,8 @@ Next time, choose **Sign in**.
   the page says why and who to ask.
 - **You can change your password** on your account page. That signs you out in
   every other browser.
-- **No email address is asked for**, so nobody can email you a reset link.
+- **No email address is asked for**, so a lost password is not reset by email. Save your
+  recovery code.
 
 [Join a node](join-a-node.md) goes through it step by step.
 
@@ -47,8 +48,8 @@ It sets a new password if you forget yours: choose **Sign in**, then **Forgot yo
 password?** It works once, and you get a new one in return. It is not a password
 and not a key, so it does not work in the sign-in form.
 
-If you have lost both the password and the code, nobody can open that account
-again, including whoever runs the node.
+If you have lost both the password and the code, ask whoever runs the node for a
+[password reset link](join-a-node.md#lost-your-recovery-code). You keep the account.
 
 ## A key for a script
 

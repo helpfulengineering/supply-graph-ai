@@ -25,7 +25,7 @@ resolves an authorization dependency, or is declared in
 things.
 
 **`ANONYMOUS_BY_DESIGN`** is for routes that must never require a credential, and
-each row cites the source that says so. There are four, in two groups:
+each row cites the source that says so. The main groups are:
 
 - the **peer protocol** (`/federation/sync/digest`, `/federation/okw/sync/digest`),
   anonymous by necessity because a peer identifies itself with a DID it signs
@@ -39,6 +39,8 @@ each row cites the source that says so. There are four, in two groups:
   `SecurityPolicy.open_registration`. Unset, that knob still decides.
   `closed` refuses signup even with an invite. `invite` accepts it only with
   a valid link.
+- **links from an admin** (`/identity/setup-links/check`, `/identity/setup-links/use`),
+  because the person has no other credential yet. The link is the credential.
 
 **`READS_EXPRESSED_AS_POST`** is for routes that use a mutating method only
 because the query needs a body. They are not writes, and a write permission on a

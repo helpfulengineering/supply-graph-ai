@@ -7,7 +7,7 @@ self-sovereign ``did:key`` via ``subject_did``.
 
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
@@ -54,6 +54,9 @@ class AccountSummary(Account):
     # A grant made them an admin before 0.20.0. It no longer does, and nobody has
     # given them the role
     lost_admin_grant: bool = False
+    # The link that can be made for them: "setup" while nobody can sign in to the
+    # account, "reset" after that. None for one that no person signs in to
+    link_kind: Optional[Literal["setup", "reset"]] = None
 
 
 class AccountCreate(BaseModel):

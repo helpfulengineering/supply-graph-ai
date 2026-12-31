@@ -308,8 +308,15 @@ def test_the_reason_is_in_the_response_and_in_the_log(
 
 
 def test_every_reason_is_covered_above():
-    # Any admin request can be refused for this one: see test_admin_role.py.
-    elsewhere = {R.ADMIN_PASSWORD_NEEDED}
+    # Any admin request can be refused for the first: see test_admin_role.py. The
+    # others are in test_setup_links.py.
+    elsewhere = {
+        R.ADMIN_PASSWORD_NEEDED,
+        R.SETUP_LINK_UNKNOWN,
+        R.SETUP_LINK_EXPIRED,
+        R.SETUP_LINK_USED,
+        R.SETUP_LINK_REVOKED,
+    }
     assert {reason for _, reason, _, _ in CASES} | elsewhere == set(RefusalReason)
 
 

@@ -27,7 +27,7 @@ from src.config.security_policy import (
 )
 
 from ..auth.origin import assert_password_channel
-from ..auth import admin_role, invites
+from ..auth import admin_role, invites, setup_links
 from ..auth.attempt_counts import AttemptCounts
 from ..auth.registration import (
     Registration,
@@ -1056,14 +1056,7 @@ class AuthenticationService:
             accepted = await self._require_invite(invite)
         else:
             await refuse_uninvited(policy, manager)
-        try:
-            username = validate_username(username)
-        except ValueError as exc:
-            raise Refusal(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
-                RefusalReason.USERNAME_INVALID,
-                str(exc),
-            ) from exc
+        username = self._usable_username(username)
         problem = password_problem(password, username, display_name)
         if problem:
             raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
@@ -1073,36 +1066,21 @@ class AuthenticationService:
         account = Account(
             display_name=display_name, password_hash=hash_password(password)
         )
-        try:
-            await self._account_storage.claim_username(account, username)
-        except UsernameTaken:
-            raise Refusal(
-                status.HTTP_409_CONFLICT,
-                RefusalReason.USERNAME_TAKEN,
-                "That username is already taken.",
-            ) from None
+        await self._claim_username(account, username)
         async with self._all_or_nothing(account):
-            identity = await self.create_identity(
+            await self.create_identity(
                 account.id,
                 IdentityKind.PERSON,
                 display_name,
                 # Sign-ups were open, and on a shielded node only an operator opens them.
                 operator_opened=True,
             )
-            recovery_code = await self._issue_recovery_code(account)
-            token, csrf, _session = await self._issue_session(account)
+            signed_in = await self._first_session(account)
             if accepted is not None:
                 accepted.uses += 1
                 await invites.save(manager, accepted)
         logger.info(f"Registered member {account.id}")
-        body = RegistrationResponse(
-            account_id=account.id,
-            display_name=account.display_name,
-            did=identity.did,
-            key=None,
-            recovery_code=recovery_code,
-        )
-        return body, token, csrf
+        return signed_in
 
     async def login(
         self, username: str, password: str, *, https: bool
@@ -1256,8 +1234,8 @@ class AuthenticationService:
                 revoked += 1
         return revoked
 
-    async def _ensure_identity(self, account: Account) -> str:
-        """The DID ``account`` acts as, making a new one if this node lost it.
+    async def _ensure_identity(self, account: Account, *, lost: bool = True) -> str:
+        """The DID ``account`` acts as, making a new one if it has none.
 
         Only for someone who has just proved the account is theirs. A key that
         is held but cannot be decrypted still has its DID, so it is never
@@ -1269,11 +1247,12 @@ class AuthenticationService:
         identity = await self.create_identity(
             account.id, IdentityKind.PERSON, account.display_name, operator_opened=True
         )
-        logger.warning(
-            "Account %s had no identity on this node, so it was given a new one. "
-            "Roles it held under the old one must be granted again",
-            account.id,
-        )
+        if lost:
+            logger.warning(
+                "Account %s had no identity on this node, so it was given a new one. "
+                "Roles it held under the old one must be granted again",
+                account.id,
+            )
         return identity.did
 
     async def redeem_recovery_code(self, code: str) -> RegistrationResponse:
@@ -1326,24 +1305,229 @@ class AuthenticationService:
         if problem:
             raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
         # Before anything is spent: a failure here must leave the code usable.
-        did = await self._ensure_identity(account)
-        await self._revoke_account_keys(account.id)
-        account.password_hash = hash_password(password)
-        await self._account_storage.save_account(account)
-        replacement = await self._issue_recovery_code(account)
-        token, csrf, _session = await self._issue_session(account)
+        await self._ensure_identity(account)
+        signed_in = await self._sign_in_anew(account, password)
         logger.info(
             f"Recovered {'admin ' if admin else ''}account {account.id} "
             "with a new password"
         )
+        return signed_in
+
+    async def _sign_in_anew(
+        self, account: Account, password: str
+    ) -> tuple[RegistrationResponse, str, str]:
+        """End everything the account had, set ``password`` and sign in.
+
+        Returns what is shown (with a new recovery code), and the session and
+        CSRF values for the cookies.
+        """
+        await self._revoke_account_keys(account.id)
+        account.password_hash = hash_password(password)
+        await self._account_storage.save_account(account)
+        return await self._first_session(account)
+
+    async def _first_session(
+        self, account: Account
+    ) -> tuple[RegistrationResponse, str, str]:
+        """A recovery code and a session, for someone who has just set a password."""
+        recovery_code = await self._issue_recovery_code(account)
+        token, csrf, _session = await self._issue_session(account)
         body = RegistrationResponse(
             account_id=account.id,
             display_name=account.display_name,
-            did=did,
+            did=await self._subject_did_for(account.id),
             key=None,
-            recovery_code=replacement,
+            recovery_code=recovery_code,
         )
         return body, token, csrf
+
+    # ------------------------------------------------------------------
+    # Setup and reset links (see auth/setup_links.py)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _link_kind(account: Account) -> Optional[setup_links.LinkKind]:
+        """The link that can be made for ``account``, if any."""
+        if (
+            account.kind != AccountKind.PERSON
+            or account.disabled
+            or account.id == ROOT_ACCOUNT_ID
+        ):
+            return None
+        return "reset" if account.password_hash else "setup"
+
+    async def create_setup_link(
+        self,
+        by: AuthenticatedUser,
+        account_id: Optional[UUID] = None,
+        display_name: Optional[str] = None,
+        ttl_days: Optional[int] = None,
+    ) -> tuple[setup_links.SetupLink, setup_links.LinkKind, str]:
+        """A link for an account, or for a new one with ``display_name``.
+
+        Changes nothing on the account. Replaces the link it had before. The
+        returned token is not stored.
+        """
+        if account_id:
+            account = await self._managed_account(account_id)
+        else:
+            account = await self.create_account(
+                AccountCreate(display_name=display_name)
+            )
+        kind = self._link_kind(account)
+        if kind is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "That account is disabled, so nobody can sign in to it."
+                    if account.disabled
+                    else "Nobody signs in to that account, so it cannot have a link."
+                ),
+            )
+        manager = self._settings_manager()
+        previous = await setup_links.load(manager, account.id)
+        token = f"{account.id.hex}.{self._generate_token()}"
+        now = datetime.utcnow()
+        link = setup_links.SetupLink(
+            account_id=account.id,
+            digest=self._token_digest(token),
+            created_at=now,
+            expires_at=now
+            + (timedelta(days=ttl_days) if ttl_days else setup_links.LASTS[kind]),
+            uses=previous.uses if previous else [],
+        )
+        await setup_links.save(manager, link)
+        logger.info(
+            f"Created a {kind} link for account {account.id} by {by.account_id}"
+        )
+        return link, kind, token
+
+    async def list_setup_links(self) -> List[Tuple[setup_links.SetupLink, str]]:
+        """Each account's latest link, newest first, with the account's name."""
+        names = {a.id: a.display_name for a in await self.list_accounts()}
+        links = await setup_links.list_all(self._settings_manager())
+        links.sort(key=lambda link: link.created_at, reverse=True)
+        return [(link, names.get(link.account_id, "")) for link in links]
+
+    async def revoke_setup_link(
+        self, account_id: UUID, by: AuthenticatedUser
+    ) -> setup_links.SetupLink:
+        manager = self._settings_manager()
+        link = await setup_links.load(manager, account_id)
+        if link is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="That account has no link.",
+            )
+        link.revoked = True
+        await setup_links.save(manager, link)
+        logger.info(f"Cancelled the link for account {account_id} by {by.account_id}")
+        return link
+
+    async def link_uses(self, account_id: UUID) -> List[datetime]:
+        """When a link was used to set this account's password."""
+        link = await setup_links.load(self._settings_manager(), account_id)
+        return link.uses if link else []
+
+    async def open_setup_link(
+        self, token: str
+    ) -> tuple[setup_links.SetupLink, Account, setup_links.LinkKind]:
+        """The link and its account, if it can be used now. Does not spend it."""
+        account_id = setup_links.token_account(token)
+        link = account_id and await setup_links.load(
+            self._settings_manager(), account_id
+        )
+        account = link and await self._account_storage.load_account(link.account_id)
+        if not account or not secrets.compare_digest(
+            self._token_digest(token), link.digest
+        ):
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.SETUP_LINK_UNKNOWN,
+                "That link is not complete, or a newer one has replaced it.",
+            )
+        if link.status in setup_links.ENDED:
+            raise Refusal(status.HTTP_403_FORBIDDEN, *setup_links.ENDED[link.status])
+        kind = self._link_kind(account)
+        if kind is None:
+            raise Refusal(
+                status.HTTP_403_FORBIDDEN,
+                RefusalReason.ACCOUNT_DISABLED,
+                "That account is disabled",
+            )
+        return link, account, kind
+
+    async def use_setup_link(
+        self,
+        link: setup_links.SetupLink,
+        account: Account,
+        kind: setup_links.LinkKind,
+        password: str,
+        username: Optional[str] = None,
+        display_name: Optional[str] = None,
+    ) -> tuple[RegistrationResponse, str, str]:
+        """Set how they sign in, and sign them in. Returns as recovery does.
+
+        A setup link leaves the keys and records the account has. A reset link
+        ends its keys and sessions, since someone else may hold them. Spent last,
+        so a link that was refused or broke half way can be used again.
+        """
+        if kind == "setup":
+            username = self._usable_username(username or "")
+            account.display_name = display_name or account.display_name
+        elif username and normalize_username(username) != account.username:
+            raise Refusal(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                RefusalReason.USERNAME_INVALID,
+                f"This account already has the username {account.username}.",
+            )
+        problem = password_problem(
+            password,
+            username or account.username or "",
+            account.display_name,
+            admin=await self.has_admin_role(account.id),
+        )
+        if problem:
+            raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
+        if kind == "setup":
+            self._identity_store.require_writable()
+            account.password_hash = hash_password(password)
+            await self._claim_username(account, username, new_account=False)
+            await self._ensure_identity(account, lost=False)
+            signed_in = await self._first_session(account)
+        else:
+            await self._ensure_identity(account)
+            signed_in = await self._sign_in_anew(account, password)
+        link.used = True
+        link.uses.append(datetime.utcnow())
+        await setup_links.save(self._settings_manager(), link)
+        logger.info(f"Account {account.id} was opened with a {kind} link")
+        return signed_in
+
+    @staticmethod
+    def _usable_username(username: str) -> str:
+        try:
+            return validate_username(username)
+        except ValueError as exc:
+            raise Refusal(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                RefusalReason.USERNAME_INVALID,
+                str(exc),
+            ) from exc
+
+    async def _claim_username(
+        self, account: Account, username: str, *, new_account: bool = True
+    ) -> None:
+        try:
+            await self._account_storage.claim_username(
+                account, username, new_account=new_account
+            )
+        except UsernameTaken:
+            raise Refusal(
+                status.HTTP_409_CONFLICT,
+                RefusalReason.USERNAME_TAKEN,
+                "That username is already taken.",
+            ) from None
 
     async def change_password(
         self, user: AuthenticatedUser, current: str, new: str, *, https: bool
@@ -1584,6 +1768,7 @@ class AuthenticationService:
                 **account.model_dump(),
                 admin=account.id in admins,
                 lost_admin_grant=account.id in lost,
+                link_kind=self._link_kind(account),
             )
             for account in accounts
         ]
@@ -1635,9 +1820,12 @@ class AuthenticationService:
         """Accounts nobody can sign in to or act as.
 
         Before 0.19.0 each sign-up refused for a taken username left one. An
-        account an admin made and has not used yet looks the same.
+        account an admin made looks the same, unless a link to it is waiting.
         """
         in_use = {str(ROOT_ACCOUNT_ID)}
+        for link, _name in await self.list_setup_links():
+            if link.status == "waiting":
+                in_use.add(str(link.account_id))
         if self._auth_storage:
             in_use |= {str(k.created_by) for k in await self._auth_storage.list_keys()}
         if self._identity_store:

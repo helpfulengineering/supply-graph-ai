@@ -1,6 +1,7 @@
 """One log line for every sign-up, sign-in, recovery, password change and admin unlock.
 
-The first three are counted too.
+The first three are counted too. So is using a link from an admin: as a sign-up, or
+as a recovery when it is for someone who could already sign in.
 
 The request middleware records the attempt once it is over. Whatever refuses it
 in between notes its reason on the request.
@@ -20,13 +21,17 @@ from fastapi.responses import JSONResponse, Response
 
 from ..auth.attempt_counts import AttemptCounts
 from ..auth.refusals import Refusal, RefusalReason
+from ..auth.setup_links import LinkKind
 
 logger = logging.getLogger(__name__)
 
+_OPEN_LINK = "/v1/api/identity/setup-links/check"
 _ACTIONS = {
     "/v1/api/identity/register": "sign_up",
     "/v1/api/identity/login": "sign_in",
     "/v1/api/identity/recover": "recovery",
+    _OPEN_LINK: "setup_link",
+    "/v1/api/identity/setup-links/use": "setup_link",
     "/v1/api/identity/password": "password_change",
     "/v1/api/identity/admin/unlock": "admin_unlock",
 }
@@ -48,6 +53,11 @@ def note_reason(request: Request, reason: RefusalReason) -> str:
     """Remember why this request failed. Returns the reason as it is sent."""
     request.state.refusal_reason = reason.value
     return reason.value
+
+
+def count_link_as(request: Request, kind: LinkKind) -> None:
+    """Say what using this link amounts to. Until then it counts as a sign-up."""
+    request.state.count_as = "recovery" if kind == "reset" else "sign_up"
 
 
 def count(action: str, outcome: str, reason: Optional[str] = None) -> None:
@@ -79,6 +89,8 @@ def record_attempt(request: Request, status_code: int) -> None:
     action = account_action(request)
     if action is None:
         return
+    if request.url.path == _OPEN_LINK and status_code < 400:
+        return  # Only a look. A link that does not open ends the attempt, though.
     reason = getattr(request.state, "refusal_reason", None)
     level, outcome = logging.INFO, "refused"
     if status_code >= 500:
@@ -97,8 +109,11 @@ def record_attempt(request: Request, status_code: int) -> None:
             "status_code": status_code,
         },
     )
-    if action in _COUNTED:
-        count(action, outcome, reason)
+    counted = action
+    if action == "setup_link":
+        counted = getattr(request.state, "count_as", "sign_up")
+    if counted in _COUNTED:
+        count(counted, outcome, reason)
 
 
 async def refusal_handler(request: Request, exc: Refusal) -> JSONResponse:

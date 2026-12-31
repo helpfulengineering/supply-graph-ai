@@ -3,10 +3,7 @@ import { CHECKBOX, CHOICE_ROW, FIELD, LABEL } from "../../components/ui/field";
 import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  createAccount,
   createApiKey,
-  disableAccount,
-  listAccounts,
   listApiKeys,
   revokeApiKey,
 } from "../../api/ohm/identity";
@@ -16,6 +13,7 @@ import { useAuth } from "../../context/AuthContext";
 import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
 import { TokenOnce } from "../auth/TokenOnce";
+import { AccountsPanel } from "./AccountsPanel";
 
 const PERMISSION_OPTIONS = ["read", "write", "admin"] as const;
 
@@ -25,16 +23,10 @@ export function KeysAccountsPanel() {
   const [keyName, setKeyName] = useState("");
   const [permissions, setPermissions] = useState<string[]>(["read"]);
   const [createdToken, setCreatedToken] = useState<string | null>(null);
-  const [accountName, setAccountName] = useState("");
-  const [accountKind, setAccountKind] = useState<"person" | "space">("person");
 
   const keys = useQuery({
     queryKey: ["identity", "keys"],
     queryFn: () => listApiKeys(),
-  });
-  const accounts = useQuery({
-    queryKey: ["identity", "accounts"],
-    queryFn: listAccounts,
   });
 
   const createKey = useMutation({
@@ -51,27 +43,6 @@ export function KeysAccountsPanel() {
     mutationFn: (keyId: string) => revokeApiKey(keyId),
     onSuccess: () =>
       void queryClient.invalidateQueries({ queryKey: ["identity", "keys"] }),
-    onError: reportAuthFailure,
-  });
-
-  const createAcc = useMutation({
-    mutationFn: () =>
-      createAccount({ display_name: accountName.trim(), kind: accountKind }),
-    onSuccess: () => {
-      setAccountName("");
-      void queryClient.invalidateQueries({
-        queryKey: ["identity", "accounts"],
-      });
-    },
-    onError: reportAuthFailure,
-  });
-
-  const disableAcc = useMutation({
-    mutationFn: (id: string) => disableAccount(id),
-    onSuccess: () =>
-      void queryClient.invalidateQueries({
-        queryKey: ["identity", "accounts"],
-      }),
     onError: reportAuthFailure,
   });
 
@@ -203,87 +174,7 @@ export function KeysAccountsPanel() {
         )}
       </section>
 
-      <section aria-labelledby="accounts-heading" className={PANEL}>
-        <h2 id="accounts-heading" className={SECTION_TITLE}>
-          Accounts
-        </h2>
-
-        <form
-          className="mt-4 space-y-3 border-b border-border pb-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (accountName.trim()) createAcc.mutate();
-          }}
-        >
-          <label className={LABEL}>
-            Display name
-            <input
-              value={accountName}
-              onChange={(e) => setAccountName(e.target.value)}
-              className={`${FIELD} mt-1 w-full max-w-md`}
-              required
-            />
-          </label>
-          <label className={LABEL}>
-            Kind
-            <select
-              value={accountKind}
-              onChange={(e) =>
-                setAccountKind(e.target.value as "person" | "space")
-              }
-              className={`${FIELD} mt-1 block`}
-            >
-              <option value="person">person</option>
-              <option value="space">space</option>
-            </select>
-          </label>
-          <button
-            type="submit"
-            disabled={createAcc.isPending || !accountName.trim()}
-            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
-          >
-            Create account
-          </button>
-        </form>
-
-        {accounts.isLoading && <LoadingSpinner message="Loading accounts…" />}
-        {accounts.data && (
-          <ul className="mt-4 divide-y divide-border">
-            {accounts.data.map((a) => (
-              <li
-                key={a.id ?? a.display_name}
-                className="flex flex-wrap items-center justify-between gap-2 py-3"
-              >
-                <div>
-                  <p className="font-medium text-foreground">
-                    {a.display_name}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {a.kind}
-                    {a.id ? ` · ${a.id}` : ""}
-                  </p>
-                  {a.disabled && <Badge variant="red">disabled</Badge>}
-                </div>
-                {a.id && !a.disabled && (
-                  <button
-                    type="button"
-                    className={FIELD}
-                    onClick={() => {
-                      if (
-                        window.confirm(`Disable account “${a.display_name}”?`)
-                      ) {
-                        disableAcc.mutate(a.id!);
-                      }
-                    }}
-                  >
-                    Disable
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <AccountsPanel />
     </div>
   );
 }

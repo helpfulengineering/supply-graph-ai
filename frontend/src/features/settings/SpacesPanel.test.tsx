@@ -26,6 +26,30 @@ function renderPanel() {
 }
 
 describe("SpacesPanel", () => {
+  it("creates an organisation and gives the ID its identity needs", async () => {
+    const user = userEvent.setup();
+    let asked: unknown;
+    server.use(
+      http.post("*/v1/api/identity/accounts", async ({ request }) => {
+        asked = await request.json();
+        return HttpResponse.json({
+          id: "the-new-id",
+          display_name: "Fab Lab",
+          kind: "space",
+        });
+      }),
+    );
+    renderPanel();
+
+    await user.type(screen.getByLabelText("Organisation name"), "Fab Lab");
+    await user.click(
+      screen.getByRole("button", { name: "Create organisation" }),
+    );
+
+    expect(await screen.findByText(/the-new-id/)).toBeInTheDocument();
+    expect(asked).toMatchObject({ display_name: "Fab Lab", kind: "space" });
+  });
+
   it("explains TOFU and links the fields to where their values come from", async () => {
     renderPanel();
 
