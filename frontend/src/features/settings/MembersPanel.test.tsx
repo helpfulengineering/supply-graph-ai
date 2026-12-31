@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +97,30 @@ describe("MembersPanel", () => {
       await user.click(screen.getByRole("button", { name: "Remove admin" }));
       expect(await screen.findByRole("button", make)).toBeInTheDocument();
       expect(change.mock.calls).toEqual([["PUT"], ["DELETE"]]);
+    });
+
+    it("lists who lost admin access with their grant, until they are an admin", async () => {
+      server.use(
+        http.get("*/v1/api/identity/accounts", () =>
+          HttpResponse.json([
+            { ...accountsFixture[1], admin, lost_admin_grant: !admin },
+          ]),
+        ),
+      );
+      renderPanel();
+      const user = userEvent.setup();
+      const list = await screen.findByRole("region", {
+        name: "No longer admins",
+      });
+      expect(list).toHaveTextContent("Ada Lovelace (ada)");
+      await user.click(
+        within(list).getByRole("button", { name: "Make admin: Ada Lovelace" }),
+      );
+      await user.click(
+        within(list).getByRole("button", { name: "Make admin" }),
+      );
+      await waitFor(() => expect(list).not.toBeInTheDocument());
+      expect(change.mock.calls).toEqual([["PUT"]]);
     });
 
     it("says why the last admin stays one", async () => {

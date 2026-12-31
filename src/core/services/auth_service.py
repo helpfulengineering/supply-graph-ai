@@ -1578,10 +1578,58 @@ class AuthenticationService:
             self.list_unused_accounts() if unused else self.list_accounts()
         )
         admins = await self._role_holders()
+        lost = await self._lost_admin_grants()
         return [
-            AccountSummary(**account.model_dump(), admin=account.id in admins)
+            AccountSummary(
+                **account.model_dump(),
+                admin=account.id in admins,
+                lost_admin_grant=account.id in lost,
+            )
             for account in accounts
         ]
+
+    async def _lost_admin_grants(self) -> Set[UUID]:
+        """Accounts a grant made an admin until 0.20.0, and that are not one now.
+
+        Someone who should still be an admin has to be given the role by hand.
+        """
+        scope = self.local_node_scope()
+        if not (scope and self._grant_store and self._identity_store):
+            return set()
+        subjects = {
+            grant.subject_did
+            for grant in await self._grant_store.list_all()
+            if "admin" in [*grant.permissions, *grant.coarse_floor]
+            and await self._grant_counts(grant, scope)
+        }
+        identities = [await self._identity_store.load_identity(d) for d in subjects]
+        owners = {i.account_id for i in identities if i}
+        if not owners:
+            return set()
+        admins = await self._role_holders()
+        return {
+            account.id
+            for account in await self.list_accounts()
+            if str(account.id) in owners
+            and not account.disabled
+            and account.id not in admins
+            # A grant to an identity they have since replaced already gave nothing
+            and await self._subject_did_for(account.id) in subjects
+        }
+
+    async def warn_of_admin_grants(self) -> int:
+        """Log who lost admin access with their grant. Returns how many."""
+        lost = await self._lost_admin_grants()
+        if lost:
+            logger.warning(
+                "%d account(s) had admin access through a grant, which no longer "
+                "gives it: %s. For anyone who should still be an admin, choose Make "
+                "admin under People > Members, or run `ohm identity accounts "
+                "make-admin ACCOUNT_ID`",
+                len(lost),
+                ", ".join(sorted(map(str, lost))),
+            )
+        return len(lost)
 
     async def list_unused_accounts(self) -> List[Account]:
         """Accounts nobody can sign in to or act as.
@@ -1647,7 +1695,7 @@ class AuthenticationService:
         return rows
 
     async def _admin_accounts(self) -> Set[UUID]:
-        """Accounts that can act as admin now, through the role, a key or a grant."""
+        """Accounts that can act as admin now, through the role or a key."""
         auth_mode = getattr(settings, "AUTH_MODE", AUTH_MODE_HYBRID)
         admins: Set[UUID] = set()
         if auth_mode != AUTH_MODE_STORAGE and any(getattr(settings, "API_KEYS", [])):
@@ -1659,9 +1707,7 @@ class AuthenticationService:
                 user.account_id not in admins
                 and not key.revoked
                 and not (key.expires_at and key.expires_at < now)
-                and await self.check_permission(
-                    user, ["admin"], scope=self.local_node_scope()
-                )
+                and "admin" in user.permissions
                 and not await self._is_disabled(user.account_id)
             ):
                 admins.add(user.account_id)
@@ -1875,6 +1921,14 @@ class AuthenticationService:
         """
         if not self._grant_store:
             raise RuntimeError("Grant store not available")
+        if "admin" in {*permissions, *(coarse_floor or [])}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "A grant cannot make someone an admin. Use Make admin under "
+                    "People > Members, or `ohm identity accounts make-admin`"
+                ),
+            )
         signing_key = await self._signing_key_for(issuer_did)
         if not signing_key:
             raise HTTPException(
@@ -1995,9 +2049,19 @@ class AuthenticationService:
 
         Known verbs from ``permissions`` unioned with the coarse floor (the floor
         is honored even when the node does not understand the richer verbs).
+        Never ``admin``: a grant would give it to a session that has not entered a
+        password. Grants from before 0.20.0 can still name it.
         """
         known = {p for p in grant.permissions if is_known_verb(p)}
-        return known | set(grant.coarse_floor)
+        return (known | set(grant.coarse_floor)) - {"admin"}
+
+    async def _grant_counts(self, grant: CapabilityGrant, scope: Scope) -> bool:
+        """Whether a grant is for ``scope``, valid now, and from a trusted issuer."""
+        return (
+            grant.scope.key() == scope.key()
+            and self.verify_grant(grant)
+            and await self._is_issuer_trusted(grant)
+        )
 
     async def resolve_capabilities(self, subject_did: str, scope: Scope) -> Set[str]:
         """Effective permissions for ``subject_did`` on ``scope`` (fully offline).
@@ -2010,13 +2074,8 @@ class AuthenticationService:
             return set()
         effective: Set[str] = set()
         for grant in await self._grant_store.list_for_subject(subject_did):
-            if grant.scope.key() != scope.key():
-                continue
-            if not self.verify_grant(grant):
-                continue
-            if not await self._is_issuer_trusted(grant):
-                continue  # untrusted issuer -> contributes nothing
-            effective |= self._grant_effective_permissions(grant)
+            if await self._grant_counts(grant, scope):
+                effective |= self._grant_effective_permissions(grant)
         return effective
 
     # ------------------------------------------------------------------

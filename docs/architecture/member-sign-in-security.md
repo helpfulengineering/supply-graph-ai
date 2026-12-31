@@ -236,6 +236,10 @@ server, and only then does it carry `admin`.
   sign-in, and the endpoint has its own per-address limit.
 - A locked admin gets `403` with the reason `admin_password_needed`. The web app
   asks for the password and sends the same request again.
+- A capability grant never carries `admin`, or a member's session would have admin
+  access with no password entered. Grants from before 0.20.0 that name it are listed
+  to admins (`lost_admin_grant` on `GET /api/identity/accounts`) and logged by
+  account ID at startup, and never turned into the role.
 - An unlocked session cannot create an admin key, which would outlive the lock.
 - Taking a role or an unlock away is a write and never a delete, because storage
   answers a failed delete the same way as a missing object. Neither is a field on

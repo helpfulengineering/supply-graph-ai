@@ -159,6 +159,19 @@ ohm identity accounts remove-admin ACCOUNT_ID
 On a new node nobody has the role yet. Create an account for yourself, then make it an
 admin with the [admin key](signing-in-accounts-and-keys.md#the-admin-key).
 
+### People who were admins through a grant
+
+Before 0.20.0 a grant could give someone admin access. Grants no longer do, because
+that access never asked for a password. After the upgrade, those people keep their
+account and everything else they had, and lose only the admin part.
+
+If there are any, **People → Members** names them to admins under **No longer admins**. Nobody is made an admin for you: choose **Make admin** beside each person who
+should still be one. They drop off the list when you do, or when the old grant
+expires. `ohm identity accounts list` marks them `admin grant no longer works`, and
+the node logs their account IDs each time it starts.
+
+A script that relied on such a grant needs an admin key instead.
+
 What admins see when they sign in is in
 [Signing in, accounts and keys](signing-in-accounts-and-keys.md#if-you-are-an-admin).
 

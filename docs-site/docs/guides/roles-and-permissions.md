@@ -24,6 +24,9 @@ every request.
 | **Organisation admin** | A node admin [claims an organisation](publish-for-an-organisation.md) with you as its admin | A member who can affiliate people with that organisation and publish its curated lists |
 | **Node admin** | An admin [makes your account an admin](manage-people.md#make-someone-an-admin), or you hold a key with `admin` | Configures the node, after entering their password again. Does **not** see other people's private records |
 
+A grant cannot make anyone an admin. Any made before 0.20.0 [no longer
+work](manage-people.md#people-who-were-admins-through-a-grant).
+
 Registering never makes you an admin. Self-service registration, recovery and
 minting a second key all stop at `read` and `write`, so a node cannot hand out
 operator rights to anyone who can reach it.

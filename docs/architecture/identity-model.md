@@ -62,9 +62,13 @@ A grant is a signed statement: *"issuer_did says subject_did may do
 - **Scope** is versioned — `{kind, target, v}` — where `kind` is one of
   `node` / `space` / `pool` / `record`. An **unknown scope kind denies all**
   (fail closed).
-- **Permissions** reuse the base vocabulary (`read` / `write` / `admin` /
-  `domain:x`) plus richer verbs (`publish` / `certify` / `moderate` / `own`).
+- **Permissions** reuse the base vocabulary (`read` / `write` / `domain:x`) plus
+  richer verbs (`publish` / `certify` / `moderate` / `own` / `coordinate`).
   Verbs a node does not understand are dropped at resolution.
+- **Never `admin`**, in the permissions or the floor. Issuing one is refused with
+  `409`, and `admin` in a grant from before 0.20.0 is dropped at resolution, whoever
+  signed it. The rest of that grant still counts. A person becomes an admin only
+  through [the role on their account](member-sign-in-security.md#7a-admin-in-a-browser-session).
 - **`coarse_floor`** is a subset of the base vocabulary that is honored even by a
   node unaware of the richer verbs — the guaranteed minimum.
 - **Expiry, not revocation lists.** Grants are short-lived and renewed by
