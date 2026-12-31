@@ -270,6 +270,9 @@ To rebuild an already-published tag (e.g. add arm64 to `0.8.0`), re-run **Releas
 
 ## Rollback
 
+Going from 0.20.0 back to 0.19.2 on the same data brings old admin grants back to life. Read
+[Roll back](../docs-site/docs/guides/upgrades-and-backups.md#from-0200-to-0192) first.
+
 Pin a known-good image tag instead of `latest`:
 
 ```bash

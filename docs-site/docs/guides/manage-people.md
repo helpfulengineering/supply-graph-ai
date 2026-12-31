@@ -215,8 +215,9 @@ that access never asked for a password. After the upgrade, those people keep the
 account and everything else they had, and lose only the admin part.
 
 If there are any, **People → Members** names them to admins under **No longer admins**. Nobody is made an admin for you: choose **Make admin** beside each person who
-should still be one. They drop off the list when you do, or when the old grant
-expires. `ohm identity accounts list` marks them `admin grant no longer works`, and
+should still be one. They drop off the list when you do, when the old grant expires, or
+when you revoke it. Revoke it if they should not be an admin and you might
+[go back to 0.19](upgrades-and-backups.md#from-0200-to-0192), where it would work again. `ohm identity accounts list` marks them `admin grant no longer works`, and
 the node logs their account IDs each time it starts.
 
 A script that relied on such a grant needs an admin key instead.

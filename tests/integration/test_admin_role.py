@@ -611,9 +611,10 @@ def test_an_admin_sees_whose_admin_grants_stopped_working(node, log):
 
     def listed():
         rows = node.client.get("/api/identity/accounts", headers=node.key).json()
-        return {row["id"] for row in rows if row["lost_admin_grant"]}
+        return {r["id"]: r["lost_admin_did"] for r in rows if r["lost_admin_did"]}
 
-    assert listed() == {browser.id for browser in affected}
+    # With the DID, because revoking a grant takes one
+    assert listed() == {b.id: b.me()["subject_did"] for b in affected}
     assert node.run(lambda service: service.warn_of_admin_grants()) == 2
     for browser in affected:
         assert browser.id in log.getvalue()
@@ -622,11 +623,11 @@ def test_an_admin_sees_whose_admin_grants_stopped_working(node, log):
     # Nobody was made an admin by the upgrade. Doing it takes them off the list.
     assert affected[0].me()["admin_role"] is False
     assert node.change("PUT", affected[0].id).status_code == 200
-    assert listed() == {affected[1].id}
+    assert list(listed()) == [affected[1].id]
     node.client.post(
         f"/api/identity/accounts/{affected[1].id}/disable", headers=node.key
     )
-    assert listed() == set()
+    assert listed() == {}
 
 
 @pytest.mark.parametrize(

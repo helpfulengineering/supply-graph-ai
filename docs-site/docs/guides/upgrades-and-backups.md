@@ -222,7 +222,10 @@ OHM_DATA_DIR=<your data dir> sh install.sh
 
 The second run prints `Credentials: reused from …`, and the admin key stays the same.
 Everybody signs in as before. If the node has no admin yet, the installer prints a
-[setup link](run-your-own-node.md#the-first-admin).
+[setup link](run-your-own-node.md#the-first-admin). It makes a new account. To
+[make the account you already have an admin](manage-people.md#make-someone-an-admin)
+instead, do that, then choose **Cancel link** beside **Admin** under **Settings → Keys &
+accounts**, because the link works for a day if nobody cancels it.
 
 !!! warning "A node installed by an older installer"
 
@@ -277,7 +280,31 @@ Check three things before you trust it.
 
 If an upgrade goes wrong, restore the backup you took and start the version you came
 from. Don't count on being able to start an older version against data that a newer
-one has written to: we haven't tested that, so the backup is your way back.
+one has written to: except for the case below we haven't tested that, so the backup is
+your way back.
+
+#### From 0.20.0 to 0.19.2
+
+We have rehearsed this one on the same data. Accounts, records, passwords, recovery codes
+and keys keep working, and what 0.20.0 added is waiting if you upgrade again. While you
+are on 0.19.2:
+
+- **Admins need an admin key.** 0.19.2 does not know the admin role. The key is
+  `API_KEYS` in your [secrets file](#where-yours-are).
+- **Old admin grants work again.** Before going back, look under **No longer admins** in
+  **People → Members**. For each person there, copy the identifier that starts with
+  `did:key:` and revoke their `admin` grant, under **Settings → Grants** or with:
+
+    ```bash
+    ohm identity accounts list                      # shows the same identifiers
+    ohm identity grants list --subject-did DID
+    ohm identity grants revoke GRANT_ID
+    ```
+
+    If you have already gone back, revoke the grant and then restart the node.
+- **[Scripts](get-a-write-key.md#add-a-script) stop.** Their keys get `401`, and 0.19.2
+  leaves them out of its lists. Keys from before 0.20.0 work.
+- **Setup and reset links do not open.**
 
 ## If the secrets are lost
 

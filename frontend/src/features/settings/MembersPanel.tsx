@@ -118,7 +118,7 @@ export function MembersPanel() {
 
   const seen = isAdmin ? (accounts.data ?? []) : [];
   const byUsername = new Map(seen.map((a) => [a.username, a]));
-  const lostAdmin = seen.filter((a) => a.lost_admin_grant);
+  const lostAdmin = seen.filter((a) => a.lost_admin_did);
 
   return (
     <section className={PANEL}>
@@ -152,7 +152,9 @@ export function MembersPanel() {
           </h3>
           <p>
             These people had admin access through a grant. Grants no longer give
-            it. Choose Make admin for anyone who should still have it.
+            it. Choose Make admin for anyone who should still have it. To take a
+            name off this list, revoke their grant under Settings → Grants with
+            the identifier shown.
           </p>
           <ul className="space-y-3">
             {lostAdmin.map((account) => (
@@ -160,10 +162,15 @@ export function MembersPanel() {
                 key={account.id}
                 className="flex flex-wrap items-center justify-between gap-2"
               >
-                <p>
-                  {account.display_name}
-                  {account.username ? ` (${account.username})` : ""}
-                </p>
+                <div className="min-w-0">
+                  <p>
+                    {account.display_name}
+                    {account.username ? ` (${account.username})` : ""}
+                  </p>
+                  <p className="break-all font-mono text-xs text-muted-foreground">
+                    {account.lost_admin_did}
+                  </p>
+                </div>
                 <AdminRole account={account} name={account.display_name} />
               </li>
             ))}

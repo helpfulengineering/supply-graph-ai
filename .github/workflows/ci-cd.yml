@@ -360,7 +360,9 @@ jobs:
       # account would look optional.
       ENVIRONMENT: production
       STORAGE_PROVIDER: local
-      LLM_ENABLED: "false"
+      # On, as on an installed node, so that an admin can change who may use it. No
+      # provider is connected, so nothing runs.
+      LLM_ENABLED: "true"
       OHM_FEDERATION_ENABLED: "true"
       OHM_FEDERATION_NODE_NAME: Field node
       OHM_NODE_OPERATOR: Ada's workshop

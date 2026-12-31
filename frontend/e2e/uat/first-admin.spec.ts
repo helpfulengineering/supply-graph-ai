@@ -5,7 +5,7 @@ import { shot } from "./shot";
 
 /**
  * Someone who has just installed a node opens the link it printed, becomes its
- * admin and gets to its storage settings. They never paste a key.
+ * admin, changes how it is run and locks it again. They never paste a key.
  */
 const PASSWORD = "a much longer phrase";
 
@@ -56,6 +56,34 @@ test("@new-visitor sets up a new node with the link it printed", async ({
         main.getByRole("heading", { name: "Change backend" }),
       ).toBeVisible();
       await shot(page, testInfo, "first-admin-03-storage");
+    });
+
+    await test.step("they change a setting, and the node keeps it", async () => {
+      await page
+        .getByRole("navigation", { name: "Settings" })
+        .getByRole("link", { name: "LLM providers" })
+        .click();
+      const off = main.getByRole("radio", { name: /^Off/ });
+      await expect(off).not.toBeChecked();
+      await off.check();
+      const access = main.getByRole("region", {
+        name: "Who can use the language model",
+      });
+      await access.getByRole("button", { name: "Save" }).click();
+      await expect(access.getByText(/^Saved\./)).toBeVisible();
+      await page.reload();
+      await expect(off).toBeChecked();
+      await shot(page, testInfo, "first-admin-04-setting");
+    });
+
+    await test.step("they lock it, and it stays locked", async () => {
+      await main.getByRole("button", { name: "Lock now" }).click();
+      const password = main.getByLabel("Your password", { exact: true });
+      await expect(password).toBeVisible();
+      await page.reload();
+      await expect(password).toBeVisible();
+      await expect(main.getByRole("radio", { name: /^Off/ })).toHaveCount(0);
+      await shot(page, testInfo, "first-admin-05-locked");
     });
 
     await test.step("no key was put in the browser", async () => {

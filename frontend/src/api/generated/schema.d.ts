@@ -4906,11 +4906,8 @@ export interface components {
              * @default false
              */
             admin: boolean;
-            /**
-             * Lost Admin Grant
-             * @default false
-             */
-            lost_admin_grant: boolean;
+            /** Lost Admin Did */
+            lost_admin_did?: string | null;
             /** Link Kind */
             link_kind?: ("setup" | "reset") | null;
         };
