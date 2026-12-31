@@ -23,8 +23,8 @@ Choose **Create account** at the top of any page, or go to `/register`.
 
 1. **Choose a username.** You sign in with it. 3 to 32 characters: letters,
    digits, dots, underscores and hyphens. It is not an email address.
-2. **Choose a password** of at least 10 characters. **Show** lets you check what
-   you typed.
+2. **Choose a password** of at least 10 characters. One that many people use,
+   such as `password123`, is refused. **Show** lets you check what you typed.
 3. **Choose a display name.** This is what other people see on what you share.
    It does not have to be your real name.
 4. **Save your recovery code.** It is shown once, on the page after the form.
@@ -65,6 +65,15 @@ working, choose **Sign in again**. What you typed stays on the page.
 | Too many attempts | Wait one minute, then try again |
 | The account is disabled | Contact the person the message names |
 
+## Change your password
+
+On `/account`, choose **Change password**, then enter your current password and a
+new one. You stay signed in on this browser and are signed out in every other
+one. Your keys and your recovery code keep working.
+
+If someone else may have had your keys too, also choose **Revoke every key but
+this one** on the same page.
+
 ## Forgot your password
 
 1. Choose **Forgot your password?** on the sign-in page, or go to `/recover`.
@@ -100,7 +109,7 @@ way until you say otherwise. See
 
 `/account` shows who you are on this node: your display name, your account id,
 your DID (the public identifier attached to what you publish), your sessions and
-your records. **People** is for invites, members and organisations, when you
+your records. You can [change your password](#change-your-password) there. **People** is for invites, members and organisations, when you
 coordinate or administer them. **Settings** is for operators configuring the node.
 
 ## Keys for scripts
@@ -123,6 +132,9 @@ shown when you create it.
 On the command line, `ohm identity register` creates an account and prints a key,
 and `ohm identity recover --code` uses a recovery code and prints a new one. The
 second still prints a key for one release only.
+
+`ohm identity password` changes the password of the account your key belongs to.
+It asks for the current one, and signs out every browser.
 
 To use a key in the browser, open **Sign in** and choose **Use an admin or
 script key**. It lasts for that tab only, so an admin key pasted on a shared

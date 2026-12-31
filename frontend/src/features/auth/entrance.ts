@@ -93,11 +93,11 @@ export function useSecurityPolicy(enabled = true) {
  * Counts that someone came for a form, once each time `shown` becomes true.
  *
  * Without it, a form nobody manages to send looks the same to the operator as a
- * form nobody opened.
+ * form nobody opened. Changing a password is not counted: that person is in.
  */
 export function useCountOpened(form: AccountAction, shown = true) {
   useEffect(() => {
-    if (shown) reportFormOpened(form);
+    if (shown && form !== "password_change") reportFormOpened(form);
   }, [form, shown]);
 }
 

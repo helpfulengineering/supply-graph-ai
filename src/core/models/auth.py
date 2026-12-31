@@ -138,6 +138,14 @@ class RegistrationResponse(BaseModel):
     recovery_code: Optional[str] = None
 
 
+class PasswordChange(BaseModel):
+    """The password in use now, and the one to replace it."""
+
+    # Bounded as in RegistrationCreate
+    current_password: str = Field(..., min_length=1, max_length=1024)
+    new_password: str = Field(..., min_length=1, max_length=1024)
+
+
 class RecoveryRedeem(BaseModel):
     """Request payload for redeeming a recovery code.
 

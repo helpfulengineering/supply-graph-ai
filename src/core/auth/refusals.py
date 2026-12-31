@@ -1,4 +1,4 @@
-"""Why a sign-up, sign-in or recovery was refused.
+"""Why a sign-up, sign-in, recovery or password change was refused.
 
 Each refusal carries a fixed reason beside its message, so the web app and the
 log never depend on wording. A reason is part of the API: add one, never rename
@@ -20,17 +20,21 @@ class RefusalReason(str, Enum):
     PASSWORD_TOO_SHORT = "password_too_short"
     PASSWORD_TOO_LONG = "password_too_long"
     PASSWORD_IS_A_NAME = "password_is_a_name"
+    PASSWORD_COMMON = "password_common"
     REGISTRATION_CLOSED = "registration_closed"
     INVITE_REQUIRED = "invite_required"
     INVITE_UNKNOWN = "invite_unknown"
     INVITE_REVOKED = "invite_revoked"
     INVITE_EXPIRED = "invite_expired"
     INVITE_USED_UP = "invite_used_up"
-    # Signing in. Never says whether the username exists.
+    # Signing in (never says whether the username exists), or the current
+    # password when changing it
     WRONG_CREDENTIALS = "wrong_credentials"
     # Recovering
     RECOVERY_CODE_UNKNOWN = "recovery_code_unknown"
     RECOVERY_OFF = "recovery_off"
+    # Changing a password on an account that has none
+    NO_PASSWORD = "no_password"
     # Any of them
     ACCOUNT_DISABLED = "account_disabled"
     HTTPS_REQUIRED = "https_required"
@@ -41,7 +45,7 @@ class RefusalReason(str, Enum):
 
 
 class RefusalBody(BaseModel):
-    """What a refused sign-up, sign-in or recovery answers with."""
+    """What a refused sign-up, sign-in, recovery or password change answers with."""
 
     detail: str
     reason: RefusalReason

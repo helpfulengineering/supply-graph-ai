@@ -1,5 +1,6 @@
 """Password, username and session rules for member sign-in (#570)."""
 
+import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -12,12 +13,15 @@ from src.core.auth.login_limit import (
     note_login_failure,
 )
 from src.core.auth.passwords import (
+    COMMON_PASSWORDS,
+    MIN_PASSWORD_LENGTH,
     hash_password,
     password_needs_rehash,
     password_problem,
     verify_password,
 )
 from src.core.auth.origin import assert_password_channel
+from src.core.auth.refusals import RefusalReason
 from src.core.auth.sessions import (
     HOST_SESSION_COOKIE,
     SESSION_COOKIE,
@@ -47,6 +51,39 @@ def test_a_short_password_is_refused_and_a_long_one_is_not():
 def test_a_password_that_is_the_username_or_display_name_is_refused():
     assert password_problem("ada-lovelace", "Ada-Lovelace", "Someone")
     assert password_problem("Ada Lovelace", "ada", "ada lovelace")
+
+
+@pytest.mark.parametrize(
+    "password", ["password123", "Password1234", "1234567890", "passwordpassword"]
+)
+def test_a_common_password_is_refused_however_it_is_capitalised(password):
+    reason, said = password_problem(password, "ada", "Ada")
+    assert reason is RefusalReason.PASSWORD_COMMON
+    assert "Choose another" in said
+
+
+def test_part_of_a_common_password_is_not_a_common_password():
+    assert password_problem("password123 and more", "ada", "Ada") is None
+
+
+def test_an_admin_password_is_longer():
+    fourteen, fifteen = "fourteen chars", "fifteen chars !"
+    assert password_problem(fourteen, "ada", "Ada") is None
+    reason, said = password_problem(fourteen, "ada", "Ada", admin=True)
+    assert reason is RefusalReason.PASSWORD_TOO_SHORT
+    assert "15" in said
+    assert password_problem(fifteen, "ada", "Ada", admin=True) is None
+    reason, _ = password_problem("passwordpassword", "ada", "Ada", admin=True)
+    assert reason is RefusalReason.PASSWORD_COMMON
+
+
+def test_the_common_list_holds_only_what_the_length_rule_lets_through():
+    """Shorter entries are never reached, and email addresses are personal data."""
+    entries = COMMON_PASSWORDS.read_text(encoding="utf-8").splitlines()
+    assert len(entries) > 100_000
+    assert min(map(len, entries)) >= MIN_PASSWORD_LENGTH
+    assert all(entry == entry.casefold() for entry in entries)
+    assert not [entry for entry in entries if re.search(r"@[^@]+\.[a-z]", entry)]
 
 
 def test_usernames_are_folded_and_constrained():

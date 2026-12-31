@@ -39,6 +39,7 @@ from ...models.auth import (
     APIKeyResponse,
     AuthenticatedUser,
     LoginRequest,
+    PasswordChange,
     RecoveryRedeem,
     RegistrationCreate,
     RegistrationResponse,
@@ -632,6 +633,36 @@ async def recover(
         _set_session(request, response, token, csrf)
         return body
     return await svc.redeem_recovery_code(payload.code)
+
+
+@router.post(
+    "/password",
+    response_model=SuccessResponse,
+    summary="Change your password",
+    responses=_REFUSALS,
+)
+async def change_password(
+    payload: PasswordChange,
+    request: Request,
+    user: AuthenticatedUser = Depends(get_current_user),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> SuccessResponse:
+    """Replace your own password. Asks for the one in use now.
+
+    Signs out every other browser. API keys and the recovery code keep working.
+    A wrong current password answers `403`: a `401` means the credential on the
+    request itself was not accepted.
+    """
+    signed_out = await svc.change_password(
+        user,
+        payload.current_password,
+        payload.new_password,
+        https=request_is_https(request),
+    )
+    return SuccessResponse(
+        success=True,
+        message=f"Password changed. Signed out {signed_out} other browser(s).",
+    )
 
 
 # --- Self-sovereign identities (Slice 2) -------------------------------------

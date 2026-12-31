@@ -11,10 +11,13 @@ import {
 import Link from "next/link";
 import { FIELD, HINT, LABEL } from "../../components/ui/field";
 import { useAuth } from "../../context/AuthContext";
+import { ApiError } from "../../api/ohm/client";
 import {
+  changePassword,
   loginPerson,
   redeemRecoveryCode,
   registerPerson,
+  signOutSettled,
   type RegistrationResponse,
 } from "../../api/ohm/identity";
 import {
@@ -32,7 +35,7 @@ import {
 import { formRefusal, type AccountAction, type Problems } from "./formRefusal";
 
 /**
- * The sign-up, sign-in and recovery forms.
+ * The sign-up, sign-in, recovery and change-password forms.
  *
  * One of each, wherever it appears: the pages and the box that opens on top of
  * a page share these, so their rules and messages cannot differ.
@@ -114,7 +117,7 @@ function useAccountForm<T>(
   send: () => Promise<T>,
   onDone: (result: T) => void,
 ) {
-  const { noteSession } = useAuth();
+  const { noteSession, reportAuthFailure } = useAuth();
   const policy = useSecurityPolicy().data;
   const ref = useRef<HTMLFormElement>(null);
   const [problems, setProblems] = useState<Problems>({});
@@ -132,10 +135,20 @@ function useAccountForm<T>(
     if (Object.values(found).some(Boolean)) return;
     setSubmitting(true);
     try {
+      await signOutSettled();
       const result = await send();
-      await noteSession();
+      // Changing a password keeps the session they already have.
+      if (action !== "password_change") await noteSession();
       onDone(result);
     } catch (err) {
+      if (
+        action === "password_change" &&
+        err instanceof ApiError &&
+        err.status === 401
+      ) {
+        // The session ended while the form was open.
+        return reportAuthFailure(err);
+      }
       setProblems(formRefusal(action, err, operatorName(policy)));
     } finally {
       setSubmitting(false);
@@ -341,6 +354,51 @@ export function RecoverForm({
       <Submit problem={problems.form} submitting={submitting} busy="Checking…">
         Set new password
       </Submit>
+    </form>
+  );
+}
+
+export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
+  const { recover } = useEntrance();
+  const [current, setCurrent] = useState("");
+  const [password, setPassword] = useState("");
+  const { form, problems, submitting } = useAccountForm(
+    "password_change",
+    () => ({
+      currentPassword: current ? undefined : "Enter your current password.",
+      password: passwordProblem(password),
+    }),
+    () => changePassword(current, password),
+    onDone,
+  );
+
+  return (
+    <form {...form}>
+      <Field
+        label="Current password"
+        type="password"
+        problem={problems.currentPassword}
+        value={current}
+        onChange={setCurrent}
+        autoComplete="current-password"
+      />
+      <Field
+        label="New password"
+        type="password"
+        hint={PASSWORD_HINT}
+        problem={problems.password}
+        value={password}
+        onChange={setPassword}
+        autoComplete="new-password"
+      />
+      <Submit problem={problems.form} submitting={submitting} busy="Changing…">
+        Set new password
+      </Submit>
+      <p className="text-sm">
+        <Link href={recover} className="underline">
+          Forgot your current password?
+        </Link>
+      </p>
     </form>
   );
 }

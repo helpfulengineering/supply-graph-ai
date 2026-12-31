@@ -17,6 +17,8 @@ const REASONS: Record<RefusalReason, string> = {
   password_too_short: "password too short",
   password_too_long: "password too long",
   password_is_a_name: "password same as a name",
+  password_common: "password too common",
+  no_password: "account has no password",
   registration_closed: "sign-ups closed",
   invite_required: "no invite",
   invite_unknown: "invite not recognised",

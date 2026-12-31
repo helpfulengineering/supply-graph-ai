@@ -31,6 +31,8 @@ Next time, choose **Sign in**.
   needs its own account.
 - **You may need an invite.** Each node decides who can join. If there is no form,
   the page says why and who to ask.
+- **You can change your password** on your account page. That signs you out in
+  every other browser.
 - **No email address is asked for**, so nobody can email you a reset link.
 
 [Join a node](join-a-node.md) goes through it step by step.
@@ -56,8 +58,8 @@ shown once. Give it to the `ohm` command as `OHM_API_KEY`, or send it as
 `Authorization: Bearer <key>`.
 
 It can read and write what you can, and never has admin access. It expires, and
-you can renew or revoke it on the same page. Setting a new password with your
-recovery code turns off every key you made.
+you can renew or revoke it on the same page. Changing your password leaves your keys
+working. Setting a new one with your recovery code turns them all off.
 
 See [Use the ohm command line](use-the-cli.md#signing-in) and
 [Use the API](use-the-api.md#authenticating).

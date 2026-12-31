@@ -4123,6 +4123,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/identity/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change your password
+         * @description Replace your own password. Asks for the one in use now.
+         *
+         *     Signs out every other browser. API keys and the recovery code keep working.
+         *     A wrong current password answers `403`: a `401` means the credential on the
+         *     request itself was not accepted.
+         */
+        post: operations["change_password_api_identity_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/identity/identities": {
         parameters: {
             query?: never;
@@ -10510,6 +10534,16 @@ export interface components {
              */
             has_previous: boolean;
         };
+        /**
+         * PasswordChange
+         * @description The password in use now, and the one to replace it.
+         */
+        PasswordChange: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
         /** PeerDiscoverResponse */
         PeerDiscoverResponse: {
             /** Updated */
@@ -10834,7 +10868,7 @@ export interface components {
         };
         /**
          * RefusalBody
-         * @description What a refused sign-up, sign-in or recovery answers with.
+         * @description What a refused sign-up, sign-in, recovery or password change answers with.
          */
         RefusalBody: {
             /** Detail */
@@ -10845,7 +10879,7 @@ export interface components {
          * RefusalReason
          * @enum {string}
          */
-        RefusalReason: "username_taken" | "username_invalid" | "password_too_short" | "password_too_long" | "password_is_a_name" | "registration_closed" | "invite_required" | "invite_unknown" | "invite_revoked" | "invite_expired" | "invite_used_up" | "wrong_credentials" | "recovery_code_unknown" | "recovery_off" | "account_disabled" | "https_required" | "origin_not_allowed" | "rate_limited" | "invalid_request" | "server_fault";
+        RefusalReason: "username_taken" | "username_invalid" | "password_too_short" | "password_too_long" | "password_is_a_name" | "password_common" | "registration_closed" | "invite_required" | "invite_unknown" | "invite_revoked" | "invite_expired" | "invite_used_up" | "wrong_credentials" | "recovery_code_unknown" | "recovery_off" | "no_password" | "account_disabled" | "https_required" | "origin_not_allowed" | "rate_limited" | "invalid_request" | "server_fault";
         /** RegisterMachinesBody */
         RegisterMachinesBody: {
             /** Machines */
@@ -22517,6 +22551,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalBody"];
+                };
+            };
+        };
+    };
+    change_password_api_identity_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"];
                 };
             };
             /** @description Unauthorized */

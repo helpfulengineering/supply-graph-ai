@@ -6,6 +6,7 @@ import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "../../")))
 
 import httpx
+import pytest
 from click.testing import CliRunner
 
 from src.cli.base import CLIConfig, CLIContext
@@ -126,12 +127,67 @@ def test_recover_passes_on_why_the_node_refused(monkeypatch):
     assert refusal in result.output
 
 
+def _change_password(monkeypatch, answer, typed="old one\nnew one\nnew one\n"):
+    sent = []
+
+    async def fake(cli_ctx, method, path, json=None):
+        sent.append((method, path, json))
+        request = httpx.Request("POST", "http://node/v1/api/identity/password")
+        response = httpx.Response(answer[0], json=answer[1], request=request)
+        response.raise_for_status()
+        return response.json()
+
+    monkeypatch.setattr("src.cli.identity._request", fake)
+    result = CliRunner().invoke(
+        identity_group, ["password"], input=typed, obj=CLIContext(CLIConfig())
+    )
+    return result, sent
+
+
+def test_password_asks_for_both_and_shows_neither(monkeypatch):
+    result, sent = _change_password(
+        monkeypatch, (200, {"message": "Password changed."})
+    )
+    assert result.exit_code == 0, result.output
+    assert sent == [
+        (
+            "POST",
+            "/password",
+            {"current_password": "old one", "new_password": "new one"},
+        )
+    ]
+    assert "Password changed." in result.output
+    assert "old one" not in result.output and "new one" not in result.output
+
+
+def test_a_mistyped_new_password_is_asked_for_again(monkeypatch):
+    typed = "old one\nnew one\nnew two\nnew one\nnew one\n"
+    _result, sent = _change_password(monkeypatch, (200, {"message": "ok"}), typed)
+    assert sent[0][2]["new_password"] == "new one"
+
+
+@pytest.mark.parametrize(
+    "status, detail, shown",
+    [
+        (403, "That is not your current password.", "not your current password"),
+        (422, "Many people use that password.", "Many people use"),
+        (429, "Too many attempts.", "Too many attempts"),
+        (401, "Missing authentication token.", "key from your own account page"),
+    ],
+)
+def test_password_passes_on_why_the_node_refused(monkeypatch, status, detail, shown):
+    result, _ = _change_password(monkeypatch, (status, {"detail": detail}))
+    assert result.exit_code == 1
+    assert shown in result.output
+
+
 def test_identity_group_exposes_subcommands():
     runner = CliRunner()
     result = runner.invoke(identity_group, ["--help"])
     assert result.exit_code == 0
     for cmd in (
         "whoami",
+        "password",
         "keys",
         "accounts",
         "identities",

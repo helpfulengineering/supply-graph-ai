@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "../../test/msw/server";
+import { logoutSession } from "../../api/ohm/identity";
 import { AuthProvider } from "../../context/AuthContext";
 import { SignInForm, SignUpForm } from "./AccountForms";
 
@@ -99,6 +100,42 @@ describe("SignUpForm", () => {
 });
 
 describe("SignInForm", () => {
+  it("waits for a sign-out that is still going", async () => {
+    // Its answer deletes the session cookie, whichever session that is by then.
+    const order: string[] = [];
+    server.use(
+      http.post("*/v1/api/identity/logout", async () => {
+        await delay(300);
+        order.push("signed out");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post("*/v1/api/identity/login", () => {
+        order.push("sign-in sent");
+        return HttpResponse.json({});
+      }),
+    );
+    const user = renderForm(<SignInForm onDone={onDone} />);
+    await user.type(screen.getByLabelText("Username"), "ada");
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    void logoutSession();
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(order).toEqual(["signed out", "sign-in sent"]);
+  });
+
+  it("still signs in when the sign-out never got through", async () => {
+    server.use(
+      http.post("*/v1/api/identity/logout", () => HttpResponse.error()),
+      http.post("*/v1/api/identity/login", () => HttpResponse.json({})),
+    );
+    const user = renderForm(<SignInForm onDone={onDone} />);
+    await user.type(screen.getByLabelText("Username"), "ada");
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    logoutSession().catch(() => undefined);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
   it("announces a refusal and has the way to recovery beside it", async () => {
     server.use(
       http.post("*/v1/api/identity/login", () =>
