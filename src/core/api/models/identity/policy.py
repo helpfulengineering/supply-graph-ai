@@ -80,21 +80,27 @@ class InviteSummary(BaseModel):
 
 
 class SetupLinkCreate(BaseModel):
-    """Who the link is for: an account that exists, or a new person's name."""
+    """Who the link is for: an account, a new person, or the node's first admin."""
 
     account_id: Optional[UUID] = None
     display_name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    first_admin: Optional[bool] = Field(
+        default=None,
+        description="Using the link makes the person an admin. Refused with 409 "
+        "once the node has one",
+    )
     ttl_days: Optional[int] = Field(
         default=None,
         ge=1,
         le=30,
-        description="Unset, a setup link lasts 7 days and a reset link 1",
+        description="Unset, a setup link lasts 7 days, and a reset link or one for "
+        "the first admin 1",
     )
 
     @model_validator(mode="after")
     def _one_of_them(self) -> "SetupLinkCreate":
-        if (self.account_id is None) == (self.display_name is None):
-            raise ValueError("Give either account_id or display_name")
+        if sum(map(bool, (self.account_id, self.display_name, self.first_admin))) != 1:
+            raise ValueError("Give one of account_id, display_name or first_admin")
         return self
 
 
@@ -113,6 +119,7 @@ class SetupLinkSummary(BaseModel):
     account_id: UUID
     display_name: str
     status: LinkStatus
+    admin: bool = Field(description="Using it makes the account an admin")
     created_at: datetime
     expires_at: datetime
 

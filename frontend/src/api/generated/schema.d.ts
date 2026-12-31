@@ -4220,6 +4220,8 @@ export interface paths {
          *     to yet, or lets a member who can no longer sign in choose a new password. The
          *     account does not change until the link is used, and its last link stops working.
          *
+         *     With `first_admin`, the person who uses it becomes the node's first admin.
+         *
          *     From a browser, needs your own password entered in the last five minutes.
          */
         post: operations["create_setup_link_api_identity_setup_links_post"];
@@ -5170,7 +5172,7 @@ export interface components {
              */
             admin_role: boolean;
             /** Link Uses */
-            link_uses?: string[];
+            link_uses?: components["schemas"]["LinkUse"][];
         };
         /** Body_convert_from_datasheet_api_convert_from_datasheet_post */
         Body_convert_from_datasheet_api_convert_from_datasheet_post: {
@@ -7606,6 +7608,22 @@ export interface components {
              * @enum {string}
              */
             unit: "mm" | "cm" | "m" | "in";
+        };
+        /**
+         * LinkUse
+         * @description A link from an admin set this account's password.
+         */
+        LinkUse: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * By
+             * @description The admin who made the link
+             */
+            by: string;
         };
         /**
          * ListMark
@@ -12111,7 +12129,7 @@ export interface components {
         };
         /**
          * SetupLinkCreate
-         * @description Who the link is for: an account that exists, or a new person's name.
+         * @description Who the link is for: an account, a new person, or the node's first admin.
          */
         SetupLinkCreate: {
             /** Account Id */
@@ -12119,8 +12137,13 @@ export interface components {
             /** Display Name */
             display_name?: string | null;
             /**
+             * First Admin
+             * @description Using the link makes the person an admin. Refused with 409 once the node has one
+             */
+            first_admin?: boolean | null;
+            /**
              * Ttl Days
-             * @description Unset, a setup link lasts 7 days and a reset link 1
+             * @description Unset, a setup link lasts 7 days, and a reset link or one for the first admin 1
              */
             ttl_days?: number | null;
         };
@@ -12141,6 +12164,11 @@ export interface components {
              * @enum {string}
              */
             status: "waiting" | "used" | "expired" | "revoked";
+            /**
+             * Admin
+             * @description Using it makes the account an admin
+             */
+            admin: boolean;
             /**
              * Created At
              * Format: date-time

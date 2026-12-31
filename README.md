@@ -95,9 +95,10 @@ inspectable, and it would be odd to ask you to pipe a remote script to your
 shell unread. On macOS use `shasum -a 256 -c`.
 
 **Install and configure are two steps.** The installer finishes at a healthy
-node on local storage and prints a URL and an admin key — save the key, it is
-shown once. Then paste it into `/settings/session` and, if you want storage
-other than local, configure it at `/settings/storage`.
+node on local storage and prints a setup link. Open it and choose a username and
+password: that makes you the node's admin. If you want storage other than local,
+configure it under **Settings → Storage**. The admin key and encryption secrets are
+saved in `~/.ohm/<name>-secrets.env`; keep that file with your backups.
 
 ### Option B: Published Docker image (the container by hand)
 

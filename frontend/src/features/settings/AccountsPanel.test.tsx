@@ -29,13 +29,10 @@ function open(links: object[] = []) {
       asked(await request.json());
       return HttpResponse.json(createdSetupLinkFixture, { status: 201 });
     }),
-    http.post(
-      "*/v1/api/identity/setup-links/:account/revoke",
-      ({ params }) => {
-        asked(params.account);
-        return HttpResponse.json({ success: true, message: "Cancelled." });
-      },
-    ),
+    http.post("*/v1/api/identity/setup-links/:account/revoke", ({ params }) => {
+      asked(params.account);
+      return HttpResponse.json({ success: true, message: "Cancelled." });
+    }),
   );
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -100,7 +97,11 @@ describe("AccountsPanel", () => {
   });
 
   it("shows which links still work and cancels one", async () => {
-    const link = { display_name: "", created_at: "2026-01-01T00:00:00" };
+    const link = {
+      display_name: "",
+      created_at: "2026-01-01T00:00:00",
+      admin: true,
+    };
     const user = open([
       {
         ...link,
@@ -120,6 +121,8 @@ describe("AccountsPanel", () => {
       await screen.findByRole("button", { name: "Cancel link: Grace Hopper" }),
     );
     expect(asked).toHaveBeenCalledExactlyOnceWith(newcomer.id);
-    expect(screen.getAllByText(/Has a link that works until/)).toHaveLength(1);
+    expect(
+      screen.getAllByText(/Has a link that works until.*makes them an admin/),
+    ).toHaveLength(1);
   });
 });

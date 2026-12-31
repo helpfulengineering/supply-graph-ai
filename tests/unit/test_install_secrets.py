@@ -27,6 +27,7 @@ _DOCKER = """#!/bin/sh
 echo "$@" >> "$FAKE_DOCKER_LOG"
 case "$1 $2" in
     "ps -q") echo abc123 ;;
+    "exec -u") printf '%b\\n' "$FAKE_SETUP_LINK" ;;
 esac
 exit 0
 """
@@ -97,10 +98,30 @@ def test_a_first_install_saves_what_it_minted_where_only_its_user_can_read(node)
     started = _started_with(node)
     for name in ("API_KEYS", "OHM_ENCRYPTION_SALT", "OHM_ENCRYPTION_PASSWORD"):
         assert f"{name}={started[name]}" in saved.read_text()
-    # It tells the operator where the file is, and no longer claims the key is
-    # shown once and kept nowhere.
+    # It tells the operator where the file is, and leaves the key there.
     assert str(saved) in result.stdout
-    assert "not stored anywhere" not in result.stdout
+    assert started["API_KEYS"] not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "answer, says",
+    [
+        (
+            "Setup link for account a1\\n  /setup#a1.secret\\n  Put your node's",
+            "http://localhost:8080/setup#a1.secret\n",
+        ),
+        ("Error: This node already has an admin. An admin", "sign in as usual"),
+        ("Error: No such command 'setup-link'.", "/settings/session"),
+    ],
+    ids=["first admin", "has an admin", "older image"],
+)
+def test_it_ends_with_the_way_in_that_this_node_has(node, answer, says):
+    result = _install(node, FAKE_SETUP_LINK=answer)
+
+    assert result.returncode == 0, result.stderr
+    assert says in result.stdout
+    ways_in = ("/setup#", "sign in as usual", "/settings/session")
+    assert sum(way in result.stdout for way in ways_in) == 1
 
 
 def test_the_secrets_are_not_kept_inside_the_directory_the_container_mounts(node):

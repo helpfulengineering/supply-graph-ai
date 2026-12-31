@@ -320,10 +320,15 @@ def setup_link_group() -> None:
 @click.option("--name", "display_name", help="Add a new person with this display name")
 @click.option("--account-id", help="Or an account that is already on the node")
 @click.option(
+    "--admin",
+    is_flag=True,
+    help="Or the first admin, on a node that has none. Open the link yourself.",
+)
+@click.option(
     "--ttl-days",
     type=click.IntRange(1, 30),
     default=None,
-    help="Days until it expires. Default: 7 for a setup link, 1 for a reset link.",
+    help="Days until it expires. Default: 7 for a new person, 1 otherwise.",
 )
 @standard_cli_command(
     help_text="Create a one-time setup or reset link. Shown once.", async_cmd=True
@@ -333,6 +338,7 @@ async def setup_link_create(
     ctx: click.Context,
     display_name: Optional[str],
     account_id: Optional[str],
+    admin: bool,
     ttl_days: Optional[int],
     verbose: bool,
     output_format: str,
@@ -342,17 +348,18 @@ async def setup_link_create(
     quality_level: str,
     strict_mode: bool,
 ) -> None:
-    """Create a link for a new person (--name) or an account (--account-id).
+    """Create a link for a new person, an account, or a node's first admin.
 
     Needs an admin key. A new link for an account replaces its last one.
     """
     cli_ctx: CLIContext = ctx.obj
     cli_ctx.verbose = verbose
-    if bool(display_name) == bool(account_id):
-        raise click.UsageError("Give either --name or --account-id")
+    if [bool(display_name), bool(account_id), admin].count(True) != 1:
+        raise click.UsageError("Give one of --name, --account-id or --admin")
     asked = {
         "display_name": display_name,
         "account_id": account_id,
+        "first_admin": admin or None,
         "ttl_days": ttl_days,
     }
     body = {name: value for name, value in asked.items() if value is not None}
@@ -372,8 +379,9 @@ async def setup_link_create(
     )
     click.echo(f"  /setup#{result['token']}")
     click.echo(
-        "  Put your node's web address in front, and send it to that person only. "
-        f"It works once, until {result['expires_at']} UTC."
+        "  Put your node's web address in front, and "
+        + ("open it yourself. " if admin else "send it to that person only. ")
+        + f"It works once, until {result['expires_at']} UTC."
     )
 
 
@@ -409,7 +417,8 @@ async def setup_link_list(
     for row in result:
         click.echo(
             f"  {row['account_id']}  {row['display_name']}  [{row['status']}]  "
-            f"expires={row['expires_at']}"
+            + ("makes them an admin  " if row["admin"] else "")
+            + f"expires={row['expires_at']}"
         )
 
 

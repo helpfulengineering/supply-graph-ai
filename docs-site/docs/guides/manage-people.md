@@ -111,8 +111,8 @@ the password and the code:
 
 They choose a new password and keep their account and records. Nothing changes until they
 use the link. When they do, every browser is signed out, every key on the account stops
-working, and they get a new recovery code. Their account page shows when it was used, and
-the node logs who created it.
+working, and they get a new recovery code. Their account page shows when it was used and which admin
+made it, and the node logs that too.
 
 ## Coordinator reach
 
@@ -203,8 +203,10 @@ ohm identity accounts remove-admin ACCOUNT_ID
 - The only admin cannot be removed. The admin key the node was set up with counts as one,
   unless the node ignores it (`AUTH_MODE=storage`).
 
-On a new node nobody has the role yet. Create an account for yourself, then make it an
-admin with the [admin key](signing-in-accounts-and-keys.md#the-admin-key).
+On a new node nobody has the role yet. The installer's setup link makes you the
+[first admin](run-your-own-node.md#the-first-admin). On a node that is already in use,
+sign in with your ordinary account, then make it an admin once with the
+[admin key](signing-in-accounts-and-keys.md#the-admin-key).
 
 ### People who were admins through a grant
 

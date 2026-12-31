@@ -82,6 +82,29 @@ describe("SetupView", () => {
     expect(screen.queryByText(/old recovery code/)).not.toBeInTheDocument();
   });
 
+  it("does not name the first admin for them, and sends them to Settings", async () => {
+    linkOpens({ display_name: "Admin", admin: true });
+    const user = open();
+
+    await user.type(await screen.findByLabelText("Username"), "grace");
+    expect(screen.getByText(/the admin of this node/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    expect(screen.getByLabelText("Display name")).toHaveValue("");
+    await user.type(screen.getByLabelText("Display name"), "Grace");
+    const send = screen.getByRole("button", { name: "Set up account" });
+    await user.click(send);
+    // Long enough for a member, not for an admin
+    expect(sent).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Password"), " battery");
+    await user.click(send);
+
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      screen.getByRole("link", { name: /where this node keeps its data/ }),
+    ).toHaveAttribute("href", "/settings/storage");
+  });
+
   it("asks someone who is locked out only for a new password", async () => {
     linkOpens({ kind: "reset", username: "grace" });
     const user = open();

@@ -17,7 +17,7 @@ scripts, or to look after a node.
 | Add a design, list a facility, save your work | **An account** | [Create an account](#an-account) |
 | Get back in after forgetting your password | **Your recovery code** | [It was shown when you made the account](#a-recovery-code) |
 | Have a script, or the command line, write to a node | **A key** | [Create one on your account page](#a-key-for-a-script) |
-| Set up a node you run | **The admin key** | [The installer printed it](#the-admin-key) |
+| Set up a node you run | **A setup link** | [The installer prints it](run-your-own-node.md#then-configure-it) |
 | Look after a node from the browser | **An account that is an admin** | [An admin makes it one](#if-you-are-an-admin) |
 
 If you use OHM in a browser and do not run the node, an account is all you need.
@@ -84,14 +84,13 @@ for your password again.
 
 ## The admin key
 
-Only the person who runs a node has this. The installer prints it and saves it in
-`~/.ohm/<name>-secrets.env`. If you set the node up another way, it is the value
+Only the person who runs a node has this. The installer saves it in
+`~/.ohm/<name>-secrets.env`, as `API_KEYS`. If you set the node up another way, it is the value
 you gave `API_KEYS`.
 
 It can change every setting on the node and works from anywhere, so keep it for setup,
-for scripts and for emergencies. Use it once to
-[make your own account an admin](manage-people.md#make-someone-an-admin), then sign in as
-yourself. To use it in the browser, choose **Sign in**, then **Use an admin or script key**. It lasts until
+for scripts and for emergencies. For everything else, sign in as yourself: the installer's
+[setup link](run-your-own-node.md#the-first-admin) makes you an admin without it. To use it in the browser, choose **Sign in**, then **Use an admin or script key**. It lasts until
 you close that tab.
 
 See [Get a write key](get-a-write-key.md) for making narrower keys from it.

@@ -517,23 +517,50 @@ else
     API_REACH="published on ${API_BIND} — reachable from other machines"
 fi
 
+# The operator's own way in: a one-time link that makes them the first admin. The
+# node decides, and refuses when it has an admin, so a reinstall does not hand out
+# a new way in. Run in the container, where the key already is: here it would show
+# in the host's process list. As the app's user, or its log files would be root's.
+made=$($DOCKER exec -u ohm "$API_NAME" sh -c \
+    'OHM_API_KEY="${API_KEYS%%,*}" ohm identity setup-link create --admin' 2>&1) || true
+SETUP_PATH=$(printf '%s\n' "$made" | sed -n 's/^ *\(\/setup#[^ ]*\).*/\1/p' | head -n 1)
+
+if [ -n "$SETUP_PATH" ]; then
+    NEXT="  Next: open this link and choose a username and password. It makes you this
+  node's admin. It works once, for 24 hours, so do not share it:
+
+    http://localhost:${PORT}${SETUP_PATH}
+
+  From another computer, put this machine's address in place of localhost.
+  If you already have an account on this node, make that one an admin instead:
+    http://localhost:${PORT}/docs/guides/manage-people/#make-someone-an-admin"
+else
+    case "$made" in
+    *"already has an admin"*)
+        NEXT="  Next: open http://localhost:${PORT} and sign in as usual." ;;
+    *)
+        NEXT="  A link to set up your admin account could not be made. Use the admin key
+  instead: open http://localhost:${PORT}/settings/session and paste API_KEYS from
+  the file above." ;;
+    esac
+fi
+
 cat <<EOF
 
   Your node is running.
 
     Open        http://localhost:${PORT}
     API         http://localhost:${API_PORT}  (${API_REACH})
-    Admin key   ${ADMIN_KEY}
 
-  It is saved, with this node's encryption secrets, in
+  Its admin key and encryption secrets are saved in
     ${SECRETS_FILE}
   (readable only by you). Keep that file with your backups: reinstalling reuses
   it, and the node's saved settings cannot be read without it.
 
-  Next: open http://localhost:${PORT}/settings/session and paste the key, then
-  configure storage at http://localhost:${PORT}/settings/storage. The node
-  starts on local storage in ${DATA_DIR}, which works — point it at a cloud
-  provider when you want to.
+${NEXT}
+
+  The node starts on local storage in ${DATA_DIR}, which works. Point it at a
+  cloud provider under Settings → Storage when you want to.
 
     docker logs ${API_NAME}                  what the API is doing
     docker stop ${API_NAME} ${WEB_NAME}      stop the node

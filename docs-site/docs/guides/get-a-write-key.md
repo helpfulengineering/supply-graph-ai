@@ -67,7 +67,12 @@ says. See [Security Modes](https://github.com/helpfulengineering/supply-graph-ai
 
 ## Step 1 — the bootstrap credential
 
-A new node has no users, so the first credential comes from the environment:
+To run the node from the browser you do not need this page:
+[set up the first admin](run-your-own-node.md#the-first-admin) and sign in. This is for
+scripts and the API.
+
+A new node has no users, so the first credential comes from the environment. `install.sh`
+has already made one: it is `API_KEYS` in `~/.ohm/<name>-secrets.env`. With Compose:
 
 ```bash
 echo "API_KEYS=$(openssl rand -hex 32)" >> .env

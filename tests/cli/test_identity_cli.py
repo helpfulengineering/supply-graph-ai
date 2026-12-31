@@ -332,6 +332,7 @@ def test_setup_links_are_created_listed_and_revoked(monkeypatch):
             "display_name": "Ada",
             "kind": "setup",
             "status": "waiting",
+            "admin": False,
             "token": "a1.secret",
             "expires_at": "2027-01-09T00:00:00",
         }
@@ -346,16 +347,18 @@ def test_setup_links_are_created_listed_and_revoked(monkeypatch):
     made = run("create", "--name", "Ada")
     assert "/setup#a1.secret" in made.output and "2027-01-09" in made.output
     run("create", "--account-id", "a1", "--ttl-days", "3")
+    assert "open it yourself" in run("create", "--admin").output
     assert "a1  Ada  [waiting]" in run("list").output
     run("revoke", "a1")
     assert asked == [
         ("POST", "/setup-links", {"display_name": "Ada"}),
         ("POST", "/setup-links", {"account_id": "a1", "ttl_days": 3}),
+        ("POST", "/setup-links", {"first_admin": True}),
         ("GET", "/setup-links", None),
         ("POST", "/setup-links/a1/revoke", None),
     ]
-    for args in ([], ["--name", "Ada", "--account-id", "a1"]):
-        assert "either --name or --account-id" in run("create", *args).output
+    for args in ([], ["--name", "Ada", "--admin"]):
+        assert "one of --name, --account-id or --admin" in run("create", *args).output
 
 
 def test_accounts_that_lost_an_admin_grant_are_marked(monkeypatch):
