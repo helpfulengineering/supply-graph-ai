@@ -393,16 +393,17 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-      # Keys that exist only for this run. API_KEYS also goes to the next steps,
-      # because the membership suite makes its operator with it.
+      # Keys that exist only for this run. The next steps get them too: the
+      # membership suite makes its operator with API_KEYS, and runs the ohm CLI,
+      # which will not start in production without the encryption settings.
       - name: Start a throwaway node
         run: |
           for name in API_KEYS OHM_ENCRYPTION_SALT OHM_ENCRYPTION_PASSWORD; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
             export "$name=$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
           done
-          echo "API_KEYS=$API_KEYS" >> "$GITHUB_ENV"
           export LOCAL_STORAGE_PATH="$RUNNER_TEMP/node/storage"
           export OHM_STORAGE_CONFIG_PATH="$RUNNER_TEMP/node/storage.json"
           export OHM_FEDERATION_DATA_DIR="$RUNNER_TEMP/node/federation"

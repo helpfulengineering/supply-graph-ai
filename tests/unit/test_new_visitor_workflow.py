@@ -38,6 +38,20 @@ def test_the_new_visitor_check_reports_on_every_pull_request():
     assert "@new-visitor" in str(job["steps"])
 
 
+def test_the_suites_get_the_settings_the_cli_needs():
+    """The membership suite runs `ohm`, which refuses to start in production
+    without the encryption settings. A developer's own .env hides that."""
+    steps = _jobs("ci-cd.yml")["new-visitor"]["steps"]
+    script = next(s["run"] for s in steps if s.get("name") == "Start a throwaway node")
+    names, loop = re.search(
+        r"for name in ([^;]+); do\n(.*?)\ndone", script, re.S
+    ).groups()
+    assert {"API_KEYS", "OHM_ENCRYPTION_SALT", "OHM_ENCRYPTION_PASSWORD"} <= set(
+        names.split()
+    )
+    assert '"$name=$value" >> "$GITHUB_ENV"' in loop
+
+
 @pytest.mark.parametrize(
     "path",
     [
