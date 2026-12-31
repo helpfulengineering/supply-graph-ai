@@ -1,8 +1,9 @@
 # Sign-up and sign-in: plan for steps 1 and 2
 
 Status: **approved 2026-12-28**, with the language model setting and the fixes in
-slices 1, 3 and 4 added afterwards. Step 3, the account model, is being decided
-separately. See [Decided](#decided).
+slices 1, 3 and 4 added afterwards. **All six slices have merged (2026-12-30).** Step 3,
+the account model, is [decided](#decided) and has its own
+[build plan](account-model-build-plan.md).
 
 A new visitor should be able to join, get back in, and return to what they were
 doing without learning what an API key is. When that fails, the visitor should
