@@ -56,9 +56,9 @@ class AccountSummary(Account):
 
     # Stored on its own (see auth/admin_role.py), never on the account
     admin: bool = False
-    # A grant made them an admin before 0.20.0. It no longer does, and nobody has
-    # given them the role
-    lost_admin_grant: bool = False
+    # Set when a grant made them an admin before 0.20.0. It no longer does, and nobody
+    # has given them the role. It is the DID that revoking the grant takes
+    lost_admin_did: Optional[str] = None
     # The link that can be made for them: "setup" while nobody can sign in to the
     # account, "reset" after that. None for one that no person signs in to
     link_kind: Optional[Literal["setup", "reset"]] = None

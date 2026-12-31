@@ -1217,8 +1217,8 @@ async def accounts_list(
         state = "disabled" if acc.get("disabled") else "active"
         if acc.get("admin"):
             state += ", admin"
-        if acc.get("lost_admin_grant"):
-            state += ", admin grant no longer works"
+        if acc.get("lost_admin_did"):
+            state += f", admin grant no longer works: {acc['lost_admin_did']}"
         if acc.get("link_kind") == "setup":
             state += ", cannot sign in yet"
         click.echo(

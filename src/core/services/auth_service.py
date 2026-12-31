@@ -1809,20 +1809,21 @@ class AuthenticationService:
             AccountSummary(
                 **account.model_dump(),
                 admin=account.id in admins,
-                lost_admin_grant=account.id in lost,
+                lost_admin_did=lost.get(account.id),
                 link_kind=self._link_kind(account),
             )
             for account in accounts
         ]
 
-    async def _lost_admin_grants(self) -> Set[UUID]:
-        """Accounts a grant made an admin until 0.20.0, and that are not one now.
+    async def _lost_admin_grants(self) -> Dict[UUID, str]:
+        """Accounts a grant made an admin until 0.20.0, and that are not one now,
+        each with the DID the grant names.
 
         Someone who should still be an admin has to be given the role by hand.
         """
         scope = self.local_node_scope()
         if not (scope and self._grant_store and self._identity_store):
-            return set()
+            return {}
         subjects = {
             grant.subject_did
             for grant in await self._grant_store.list_all()
@@ -1832,17 +1833,16 @@ class AuthenticationService:
         identities = [await self._identity_store.load_identity(d) for d in subjects]
         owners = {i.account_id for i in identities if i}
         if not owners:
-            return set()
+            return {}
         admins = await self._role_holders()
-        return {
-            account.id
-            for account in await self.list_accounts()
-            if str(account.id) in owners
-            and not account.disabled
-            and account.id not in admins
-            # A grant to an identity they have since replaced already gave nothing
-            and await self._subject_did_for(account.id) in subjects
-        }
+        lost = {}
+        for account in await self.list_accounts():
+            if str(account.id) in owners and not account.disabled:
+                did = await self._subject_did_for(account.id)
+                # A grant to an identity they have since replaced already gave nothing
+                if did in subjects and account.id not in admins:
+                    lost[account.id] = did
+        return lost
 
     async def warn_of_admin_grants(self) -> int:
         """Log who lost admin access with their grant. Returns how many."""

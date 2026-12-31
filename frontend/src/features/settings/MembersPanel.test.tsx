@@ -103,7 +103,11 @@ describe("MembersPanel", () => {
       server.use(
         http.get("*/v1/api/identity/accounts", () =>
           HttpResponse.json([
-            { ...accountsFixture[1], admin, lost_admin_grant: !admin },
+            {
+              ...accountsFixture[1],
+              admin,
+              lost_admin_did: admin ? null : "did:key:zAda",
+            },
           ]),
         ),
       );
@@ -113,6 +117,7 @@ describe("MembersPanel", () => {
         name: "No longer admins",
       });
       expect(list).toHaveTextContent("Ada Lovelace (ada)");
+      expect(list).toHaveTextContent("did:key:zAda");
       await user.click(
         within(list).getByRole("button", { name: "Make admin: Ada Lovelace" }),
       );

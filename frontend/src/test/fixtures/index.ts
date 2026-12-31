@@ -551,7 +551,7 @@ export const accountsFixture = [
     created_at: "2026-01-01T00:00:00Z",
     disabled: false,
     admin: false,
-    lost_admin_grant: false,
+    lost_admin_did: null,
     link_kind: null,
   },
   {
@@ -562,7 +562,7 @@ export const accountsFixture = [
     created_at: "2026-01-01T00:00:00Z",
     disabled: false,
     admin: false,
-    lost_admin_grant: false,
+    lost_admin_did: null,
     link_kind: "reset",
   },
 ];

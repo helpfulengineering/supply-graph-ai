@@ -183,6 +183,13 @@ loses nothing.
 - Extend the new-visitor test: open a setup link, unlock, change a setting, lock.
 - Try it with a few people who have never run a node.
 
+**Rehearsed 2026-12-31**, on throwaway nodes going 0.19.2 → new → 0.19.2 → new over the same
+data: once with two server processes, and once with the installer and the published 0.19.2
+images, as far as going back. Accounts, records, passwords and keys survived each step. One
+thing was not expected: after going back, an old admin grant gives admin again. The new
+version now shows the identifier needed to revoke it, and
+[the upgrade guide](../../docs-site/docs/guides/upgrades-and-backups.md#from-0200-to-0192) says to.
+
 ## Risks
 
 | Risk | What limits it |
