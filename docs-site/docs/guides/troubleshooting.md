@@ -106,6 +106,9 @@ that cause the most confusion:
   [ownership, not permissions](federation.md#what-arrives-and-who-can-see-it): the
   node's root admin key owns it, and other accounts don't.
 
+- A **script that suddenly gets `401`** usually has an expired key. **Settings → Keys &
+  accounts** shows which, and [**Replace key**](get-a-write-key.md#add-a-script) fixes it.
+
 **`429` with `Rate limit exceeded`** and a suggestion to `try again after` a time:
 you, or the address you're calling from, made too many requests in a minute. Wait
 until the time it gives. A node syncing too often gets a different message, covered

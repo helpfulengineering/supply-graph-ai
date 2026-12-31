@@ -12,7 +12,7 @@ import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional, Set, Tuple, Union
 from uuid import UUID, uuid4
 
 import bcrypt
@@ -73,8 +73,12 @@ from ..models.auth import (
     APIKeyCreate,
     APIKeyResponse,
     AuthenticatedUser,
+    KeyOwner,
     LinkUse,
     RegistrationResponse,
+    Script,
+    ScriptCreate,
+    ScriptWithKey,
 )
 from ..models.capability import (
     COORDINATE_GRANT_TTL_DAYS,
@@ -131,6 +135,18 @@ SELF_SERVICE_PERMISSIONS = ["read", "write"]
 def self_service_expiry() -> datetime:
     """When a key issued without an operator expires, and the latest it may."""
     return datetime.utcnow() + timedelta(days=get_security_policy().key_ttl_days)
+
+
+def refuse_longer_key(expires_at: datetime) -> None:
+    """Refuse a key that would outlast what this node allows."""
+    if expires_at > self_service_expiry():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                "On this node a key can last at most "
+                f"{get_security_policy().key_ttl_days} days"
+            ),
+        )
 
 
 #: One message for a wrong password, an unknown username, and a username that
@@ -620,8 +636,14 @@ class AuthenticationService:
             APIKeyResponse with generated token (only time it's returned)
 
         Raises:
-            HTTPException with 409 if the owning account is disabled
+            HTTPException with 409 if the owning account is disabled, or a script
         """
+        await self._refuse_script(
+            key_data.account_id, "Replace its key to give it a new one"
+        )
+        return await self._create_key(key_data)
+
+    async def _create_key(self, key_data: APIKeyCreate) -> APIKeyResponse:
         if not self._auth_storage:
             raise RuntimeError("Storage not available for API key creation")
 
@@ -659,15 +681,12 @@ class AuthenticationService:
         logger.info(f"Created new API key: {api_key.key_id}")
 
         # Return response with token (only time it's returned)
+        return self._key_response(api_key, token=token)
+
+    @staticmethod
+    def _key_response(key: APIKey, **more: Any) -> APIKeyResponse:
         return APIKeyResponse(
-            key_id=api_key.key_id,
-            name=api_key.name,
-            description=api_key.description,
-            permissions=api_key.permissions,
-            created_at=api_key.created_at,
-            expires_at=api_key.expires_at,
-            revoked=api_key.revoked,
-            token=token,
+            **key.model_dump(include=set(APIKeyResponse.model_fields)), **more
         )
 
     async def revoke_api_key(self, key_id: UUID) -> None:
@@ -704,20 +723,24 @@ class AuthenticationService:
         """The keys ``user`` may see: their own, or all of them for an admin.
 
         Same scoping move #403 made for records, applied to the identity plane.
-        An admin's node-wide view is unchanged; what changes is that an ordinary
-        person now has one at all, over their own keys.
+        An admin's node-wide view also names each key's owner; an ordinary person
+        has one over their own keys.
         """
-        keys = await self.list_api_keys()
-        if "admin" in user.permissions and not mine:
-            return keys
-        owned = {
-            k.key_id
-            for k in (
-                await self._auth_storage.list_keys() if self._auth_storage else []
-            )
-            if self._owns(k, user.account_id)
-        }
-        return [k for k in keys if k.key_id in owned]
+        if not self._auth_storage:
+            return []
+        keys = [k for k in await self._auth_storage.list_keys() if k.kind != "session"]
+        if "admin" not in user.permissions or mine:
+            return [
+                self._key_response(k) for k in keys if self._owns(k, user.account_id)
+            ]
+        accounts = {a.id: a for a in await self.list_accounts()}
+        answer = []
+        for key in keys:
+            owner = KeyOwner(id=self._account_id_from_key(key))
+            if account := accounts.get(owner.id):
+                owner.name, owner.kind = account.display_name, account.kind
+            answer.append(self._key_response(key, owner=owner))
+        return answer
 
     async def revoke_api_key_for(self, user: AuthenticatedUser, key_id: UUID) -> None:
         """Revoke ``key_id`` if ``user`` may.
@@ -776,19 +799,12 @@ class AuthenticationService:
                 status_code=status.HTTP_409_CONFLICT,
                 detail="A revoked key cannot be renewed",
             )
+        await self._refuse_script(
+            self._account_id_from_key(key), "Replace its key instead of renewing it"
+        )
         key.expires_at = self_service_expiry()
         await self._auth_storage.save_key(key)
-        return APIKeyResponse(
-            key_id=key.key_id,
-            name=key.name,
-            description=key.description,
-            permissions=key.permissions,
-            created_at=key.created_at,
-            last_used_at=key.last_used_at,
-            expires_at=key.expires_at,
-            revoked=key.revoked,
-            token=None,
-        )
+        return self._key_response(key)
 
     async def list_api_keys(self) -> List[APIKeyResponse]:
         """
@@ -800,21 +816,9 @@ class AuthenticationService:
         if not self._auth_storage:
             return []
 
-        keys = await self._auth_storage.list_keys()
-
         return [
-            APIKeyResponse(
-                key_id=key.key_id,
-                name=key.name,
-                description=key.description,
-                permissions=key.permissions,
-                created_at=key.created_at,
-                last_used_at=key.last_used_at,
-                expires_at=key.expires_at,
-                revoked=key.revoked,
-                token=None,  # Never return tokens in list
-            )
-            for key in keys
+            self._key_response(key)
+            for key in await self._auth_storage.list_keys()
             if key.kind != "session"
         ]
 
@@ -1987,6 +1991,121 @@ class AuthenticationService:
         return account
 
     # ------------------------------------------------------------------
+    # Scripts: accounts of kind ``service``, each with one key
+    # ------------------------------------------------------------------
+
+    async def _refuse_script(self, account_id: Optional[UUID], instead: str) -> None:
+        """Refuse what would let a script outgrow the key it was given."""
+        account = (
+            await self._account_storage.load_account(account_id)
+            if account_id and self._account_storage
+            else None
+        )
+        if account and account.kind == AccountKind.SERVICE:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"That account is a script. {instead}",
+            )
+
+    async def _script_account(self, account_id: UUID) -> Account:
+        account = await self._managed_account(account_id)
+        if account.kind != AccountKind.SERVICE:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Script not found"
+            )
+        return account
+
+    @staticmethod
+    def _script(account: Account, key: Union[APIKey, APIKeyResponse, None]) -> Script:
+        """``key`` is the newest the account has had."""
+        working = None if key is None or key.revoked else key
+        return Script(
+            id=account.id,
+            name=account.display_name,
+            access="write" if key and "write" in key.permissions else "read",
+            created_at=account.created_at,
+            disabled=account.disabled,
+            key_expires_at=working and working.expires_at,
+            key_last_used_at=working and working.last_used_at,
+        )
+
+    async def _newest_keys(self) -> Dict[UUID, APIKey]:
+        """The key each account was given last, revoked or not."""
+        keys = await self._auth_storage.list_keys() if self._auth_storage else []
+        keys.sort(key=lambda key: key.created_at)
+        return {self._account_id_from_key(key): key for key in keys}
+
+    async def _give_script_key(
+        self, account: Account, access: str, expires_at: datetime
+    ) -> ScriptWithKey:
+        key = await self._create_key(
+            APIKeyCreate(
+                name=account.display_name,
+                permissions=["read", "write"] if access == "write" else ["read"],
+                expires_at=expires_at,
+                account_id=account.id,
+            )
+        )
+        script = self._script(account, key)
+        return ScriptWithKey(**script.model_dump(), token=key.token)
+
+    async def list_scripts(self) -> List[Script]:
+        """Every script on this node, by name."""
+        keys = await self._newest_keys()
+        scripts = [
+            self._script(account, keys.get(account.id))
+            for account in await self.list_accounts()
+            if account.kind == AccountKind.SERVICE
+        ]
+        return sorted(scripts, key=lambda script: script.name.lower())
+
+    async def add_script(self, data: ScriptCreate) -> ScriptWithKey:
+        """Give a script an account and its first key."""
+        expires_at = self._script_expiry(data.days)
+        if not self._account_storage:
+            raise RuntimeError("Storage not available for account creation")
+        account = Account(display_name=data.name, kind=AccountKind.SERVICE)
+        await self._account_storage.save_account(account)
+        made = await self._give_script_key(account, data.access, expires_at)
+        logger.info(f"Added script {account.id}")
+        return made
+
+    @staticmethod
+    def _script_expiry(days: Optional[int]) -> datetime:
+        if days is None:
+            return self_service_expiry()
+        expires_at = datetime.utcnow() + timedelta(days=days)
+        refuse_longer_key(expires_at)
+        return expires_at
+
+    async def replace_script_key(
+        self, account_id: UUID, days: Optional[int] = None
+    ) -> ScriptWithKey:
+        """Give a script a new key, and stop the one it had."""
+        account = await self._script_account(account_id)
+        old = (await self._newest_keys()).get(account_id)
+        expires_at = self._script_expiry(days)
+        if days is None and old and old.expires_at:
+            lasted = old.expires_at - old.created_at
+            expires_at = min(expires_at, datetime.utcnow() + lasted)
+        made = await self._give_script_key(
+            account, self._script(account, old).access, expires_at
+        )
+        # Only now, so that a failure above leaves the script working
+        replacement = self._token_digest(made.token)
+        await self._revoke_account_keys(
+            account_id, lambda key: key.token_digest != replacement
+        )
+        logger.info(f"Replaced the key of script {account_id}")
+        return made
+
+    async def disable_script(self, account_id: UUID) -> Script:
+        """Refuse a script's key from the next request on. Its records stay."""
+        await self._script_account(account_id)
+        account = await self.disable_account(account_id)
+        return self._script(account, (await self._newest_keys()).get(account_id))
+
+    # ------------------------------------------------------------------
     # Self-sovereign identity (Slice 2)
     # ------------------------------------------------------------------
 
@@ -2064,6 +2183,9 @@ class AuthenticationService:
         """
         if not self._identity_store:
             raise RuntimeError("Identity store not available")
+        await self._refuse_script(
+            account_id, "Only a person or a space has an identity"
+        )
         if not operator_opened and not get_security_policy().custodial_keys_allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,

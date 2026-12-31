@@ -1,179 +1,103 @@
-import { useState } from "react";
-import { CHECKBOX, CHOICE_ROW, FIELD, LABEL } from "../../components/ui/field";
-import { cn } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  createApiKey,
-  listApiKeys,
-  revokeApiKey,
-} from "../../api/ohm/identity";
+import { listApiKeys, revokeApiKey } from "../../api/ohm/identity";
 import { Badge } from "../../components/ui/Badge";
-import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
-import { useAuth } from "../../context/AuthContext";
+import { FIELD_SM } from "../../components/ui/field";
+import { PanelGuide } from "../../components/ui/PanelGuide";
 import { PANEL } from "../../components/ui/surface";
 import { SECTION_TITLE } from "../../components/ui/typography";
-import { TokenOnce } from "../auth/TokenOnce";
+import { useAuth } from "../../context/AuthContext";
+import { keyExpiry } from "../auth/keyExpiry";
 import { AccountsPanel } from "./AccountsPanel";
+import { ScriptsPanel } from "./ScriptsPanel";
 
-const PERMISSION_OPTIONS = ["read", "write", "admin"] as const;
+/** Owns keys that were made for no account in particular. */
+const ROOT_ACCOUNT_ID = "00000000-0000-0000-0000-000000000001";
 
-export function KeysAccountsPanel() {
+/** Working keys that belong to a person, an organisation or the node itself. */
+function OlderKeys() {
   const queryClient = useQueryClient();
-  const { reportAuthFailure, user } = useAuth();
-  const [keyName, setKeyName] = useState("");
-  const [permissions, setPermissions] = useState<string[]>(["read"]);
-  const [createdToken, setCreatedToken] = useState<string | null>(null);
-
+  const { reportAuthFailure } = useAuth();
   const keys = useQuery({
     queryKey: ["identity", "keys"],
     queryFn: () => listApiKeys(),
   });
-
-  const createKey = useMutation({
-    mutationFn: () => createApiKey({ name: keyName.trim(), permissions }),
-    onSuccess: (res) => {
-      setCreatedToken(res.token ?? null);
-      setKeyName("");
-      void queryClient.invalidateQueries({ queryKey: ["identity", "keys"] });
-    },
-    onError: reportAuthFailure,
-  });
-
   const revoke = useMutation({
-    mutationFn: (keyId: string) => revokeApiKey(keyId),
+    mutationFn: revokeApiKey,
     onSuccess: () =>
-      void queryClient.invalidateQueries({ queryKey: ["identity", "keys"] }),
+      queryClient.invalidateQueries({ queryKey: ["identity", "keys"] }),
     onError: reportAuthFailure,
   });
-
-  function togglePermission(p: string) {
-    setPermissions((prev) =>
-      prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p],
-    );
-  }
+  const problem = keys.error ?? revoke.error;
+  const older = (keys.data ?? []).filter(
+    (k) => !k.revoked && k.owner?.kind !== "service",
+  );
+  if (!problem && older.length === 0) return null;
 
   return (
-    <div className="space-y-6">
-      <p className="text-sm text-muted-foreground">
-        To rotate a key: create a replacement, switch Session to it, then revoke
-        the old key.
-      </p>
-
-      {createdToken && (
-        <TokenOnce
-          token={createdToken}
-          description="It will not be shown again."
-          onDismiss={() => setCreatedToken(null)}
-        />
+    <section aria-labelledby="older-keys-heading" className={PANEL}>
+      <h2 id="older-keys-heading" className={SECTION_TITLE}>
+        Older keys
+      </h2>
+      <PanelGuide intro="Keys that act as the account that owns them. They keep working. If a script uses one, add it under Scripts, give it the new key, then revoke this one. Records it already made stay with the old owner. People also make keys for themselves, and those are listed here too." />
+      {Boolean(problem) && (
+        <p role="alert" className="mt-3 text-sm text-destructive">
+          {(problem as Error).message}
+        </p>
       )}
-
-      <section aria-labelledby="keys-heading" className={PANEL}>
-        <h2 id="keys-heading" className={SECTION_TITLE}>
-          API keys
-        </h2>
-
-        <form
-          className="mt-4 space-y-3 border-b border-border pb-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (keyName.trim() && permissions.length) createKey.mutate();
-          }}
-        >
-          <label className={LABEL}>
-            Name
-            <input
-              value={keyName}
-              onChange={(e) => setKeyName(e.target.value)}
-              className={`${FIELD} mt-1 w-full max-w-md`}
-              required
-            />
-          </label>
-          <fieldset className="min-w-0">
-            <legend className="text-sm font-medium">Permissions</legend>
-            <div className="mt-2 flex flex-wrap gap-3">
-              {PERMISSION_OPTIONS.filter(
-                // The node never makes an admin key for someone in a browser.
-                (p) => p !== "admin" || !user?.admin_role,
-              ).map((p) => (
-                <label key={p} className={cn(CHOICE_ROW, "w-auto")}>
-                  <input
-                    type="checkbox"
-                    className={CHECKBOX}
-                    checked={permissions.includes(p)}
-                    onChange={() => togglePermission(p)}
-                  />
-                  {p}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <button
-            type="submit"
-            disabled={createKey.isPending || !keyName.trim()}
-            className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-on-accent disabled:opacity-50"
-          >
-            Create key
-          </button>
-          {createKey.isError && (
-            <p className="text-sm text-destructive" role="alert">
-              {createKey.error instanceof Error
-                ? createKey.error.message
-                : "Failed to create key"}
-            </p>
-          )}
-        </form>
-
-        {keys.isLoading && <LoadingSpinner message="Loading keys…" />}
-        {keys.isError && (
-          <p className="mt-3 text-sm text-destructive" role="alert">
-            {keys.error.message}
-          </p>
-        )}
-        {keys.data && (
-          <ul className="mt-4 divide-y divide-border">
-            {keys.data.map((k) => (
-              <li
-                key={k.key_id}
-                className="flex flex-wrap items-center justify-between gap-2 py-3"
-              >
-                <div>
-                  <p className="font-medium text-foreground">{k.name}</p>
-                  <p className="font-mono text-xs text-muted-foreground">
-                    {k.key_id}
-                  </p>
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {k.permissions.map((p) => (
-                      <Badge key={p} variant="blue">
-                        {p}
-                      </Badge>
-                    ))}
-                    {k.revoked && <Badge variant="red">revoked</Badge>}
-                  </div>
+      <ul className="mt-4 divide-y divide-border">
+        {older.map((k) => {
+          const note = keyExpiry(k.expires_at, 14);
+          return (
+            <li
+              key={k.key_id}
+              className="flex flex-wrap items-center justify-between gap-2 py-3"
+            >
+              <div className="min-w-0">
+                <p className="break-words font-medium text-foreground">
+                  {k.name}
+                </p>
+                <p className="break-all text-xs text-muted-foreground">
+                  Belongs to{" "}
+                  {k.owner?.name ??
+                    (k.owner?.id === ROOT_ACCOUNT_ID
+                      ? "the node itself"
+                      : k.owner?.id)}{" "}
+                  · {k.key_id}
+                </p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {k.permissions.map((p) => (
+                    <Badge key={p} variant="blue">
+                      {p}
+                    </Badge>
+                  ))}
+                  {note && <Badge variant="yellow">{note}</Badge>}
                 </div>
-                {!k.revoked && (
-                  <button
-                    type="button"
-                    className={`${FIELD} border-destructive text-destructive hover:bg-destructive/10`}
-                    onClick={() => {
-                      if (window.confirm(`Revoke key “${k.name}”?`)) {
-                        revoke.mutate(k.key_id);
-                      }
-                    }}
-                  >
-                    Revoke
-                  </button>
-                )}
-              </li>
-            ))}
-            {keys.data.length === 0 && (
-              <li className="py-3 text-sm text-muted-foreground">
-                No keys yet.
-              </li>
-            )}
-          </ul>
-        )}
-      </section>
+              </div>
+              <button
+                type="button"
+                className={`${FIELD_SM} border-destructive text-destructive hover:bg-destructive/10`}
+                aria-label={`Revoke: ${k.name}`}
+                onClick={() => {
+                  if (window.confirm(`Revoke key “${k.name}”?`)) {
+                    revoke.mutate(k.key_id);
+                  }
+                }}
+              >
+                Revoke
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
+export function KeysAccountsPanel() {
+  return (
+    <div className="space-y-6">
+      <ScriptsPanel />
+      <OlderKeys />
       <AccountsPanel />
     </div>
   );

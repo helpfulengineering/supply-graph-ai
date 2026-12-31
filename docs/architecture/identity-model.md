@@ -24,7 +24,8 @@ signature against the issuer's DID — no network, no central authority.
 
 An identity is a keypair whose public half is encoded as a
 [`did:key`](https://w3c-ccg.github.io/did-key-spec/) (the same primitive the
-federation node uses). Identities are minted for an **account** (person or space)
+federation node uses). Identities are minted for an **account** (person or space;
+a [script](#scripts) has none)
 and are **custodial** at first — the node holds the private key on the owner's
 behalf until they claim it.
 
@@ -214,6 +215,25 @@ that link names the node and its operator.
 
 This is what keeps a well-known node from being a structurally special one: any
 node that accepts registrations is as good a place to start as any other.
+
+## Scripts
+
+A script is an account of kind `service` with one key (`/api/identity/scripts`,
+`ohm identity scripts`). Its records belong to the account, so replacing the key loses
+nothing, and two scripts cannot change each other's.
+
+- **It has no DID**, and none can be minted for it. Grants, coordination, affiliation and
+  organisation claims all name a DID, so it can hold none of them. Its records carry its
+  account id and are published unsigned.
+- **It has no password**, so it cannot sign in, and cannot be an admin. `POST /keys` refuses
+  to make a key for one, so it can never hold `admin` either.
+- **Its key cannot create or renew keys.** Otherwise a leaked or read-only key could make
+  itself another that outlives its expiry and its replacement.
+- **It is not a member**: `member_account_ids()` and the member list take `person` accounts
+  only.
+- `key_ttl_days` is the longest its key can last, whoever adds it.
+- 0.19 does not know the kind. After going back to it, listing accounts leaves scripts out and
+  their keys are refused, until the node is upgraded again.
 
 ## Managing your own keys
 

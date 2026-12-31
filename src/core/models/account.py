@@ -1,4 +1,4 @@
-"""Account model — the custodial unit of identity (person or space).
+"""Account model — the custodial unit of identity (person, space or script).
 
 An ``Account`` is who a write is attributed to and what an API key belongs to.
 In Slice 1 accounts are custodial (no keypair); Slice 2 binds them to a
@@ -14,10 +14,15 @@ from pydantic import BaseModel, Field
 
 
 class AccountKind(str, Enum):
-    """Whether an account represents a human or an organizational space."""
+    """Who an account is for: a human, an organizational space, or a script.
+
+    A ``service`` account has no password or DID, and is never an admin or a
+    member. Its records are its own, whichever key it uses.
+    """
 
     PERSON = "person"
     SPACE = "space"
+    SERVICE = "service"
 
 
 # The synthetic account that env-configured API keys map to. Deployments that
@@ -60,7 +65,7 @@ class AccountSummary(Account):
 
 
 class AccountCreate(BaseModel):
-    """Request payload for creating an account."""
+    """Request payload for creating an account. A script has its own (``ScriptCreate``)."""
 
     display_name: str
-    kind: AccountKind = AccountKind.PERSON
+    kind: Literal[AccountKind.PERSON, AccountKind.SPACE] = AccountKind.PERSON

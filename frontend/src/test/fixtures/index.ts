@@ -523,6 +523,23 @@ export const apiKeysFixture = [
     expires_at: null,
     revoked: false,
     token: null,
+    owner: {
+      id: "00000000-0000-0000-0000-000000000001",
+      name: null,
+      kind: null,
+    },
+  },
+];
+
+export const scriptsFixture = [
+  {
+    id: "00000000-0000-0000-0000-0000000000b1",
+    name: "nightly-import",
+    access: "write",
+    created_at: "2026-01-01T00:00:00Z",
+    disabled: false,
+    key_expires_at: "2099-01-01T00:00:00",
+    key_last_used_at: null,
   },
 ];
 
@@ -1649,6 +1666,7 @@ export const fixturesByPath: Record<string, unknown> = {
   "/v1/api/identity/whoami": whoamiAdminFixture,
   "/v1/api/identity/security-policy": securityPolicyFixture,
   "/v1/api/identity/keys": apiKeysFixture,
+  "/v1/api/identity/scripts": scriptsFixture,
   "/v1/api/identity/accounts": accountsFixture,
   "/v1/api/identity/setup-links": [],
   "/v1/api/identity/spaces": spaceClaimsFixture,

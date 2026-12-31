@@ -49,6 +49,35 @@ function open(links: object[] = []) {
 beforeEach(() => asked.mockClear());
 
 describe("AccountsPanel", () => {
+  it("lists a person added while the list was still loading", async () => {
+    const user = open();
+    let added = false;
+    let answerFirst = () => {};
+    const first = new Promise<void>((resolve) => (answerFirst = resolve));
+    server.use(
+      http.get("*/v1/api/identity/accounts", async () => {
+        const accounts = added ? [member, newcomer] : [member];
+        if (!added) await first;
+        return HttpResponse.json(accounts);
+      }),
+      http.post("*/v1/api/identity/setup-links", () => {
+        added = true;
+        return HttpResponse.json(createdSetupLinkFixture, { status: 201 });
+      }),
+    );
+    await user.type(screen.getByLabelText("Display name"), "Grace Hopper");
+    await user.click(screen.getByRole("button", { name: "Add a person" }));
+    await screen.findByRole("group", {
+      name: "Send this link to Grace Hopper",
+    });
+    answerFirst();
+    expect(
+      await screen.findByRole("button", {
+        name: "Create setup link: Grace Hopper",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("adds a person and shows the link to send them, once", async () => {
     const user = open();
 

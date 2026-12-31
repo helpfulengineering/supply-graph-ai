@@ -17,6 +17,7 @@ import {
   signupStatsFixture,
   apiKeysFixture,
   accountsFixture,
+  scriptsFixture,
   identityFixture,
   inventoryFixture,
   createdSetupLinkFixture,
@@ -316,6 +317,9 @@ export const handlers = [
     HttpResponse.json(signupStatsFixture),
   ),
   http.get("*/v1/api/identity/keys", () => HttpResponse.json(apiKeysFixture)),
+  http.get("*/v1/api/identity/scripts", () =>
+    HttpResponse.json(scriptsFixture),
+  ),
   http.get("*/v1/api/identity/accounts", () =>
     HttpResponse.json(accountsFixture),
   ),

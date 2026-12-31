@@ -24,6 +24,10 @@ every request.
 | **Organisation admin** | A node admin [claims an organisation](publish-for-an-organisation.md) with you as its admin | A member who can affiliate people with that organisation and publish its curated lists |
 | **Node admin** | An admin [makes your account an admin](manage-people.md#make-someone-an-admin), or you hold a key with `admin` | Configures the node, after entering their password again. Does **not** see other people's private records |
 
+A **script** an admin [adds](get-a-write-key.md#add-a-script) is not a person and has none of
+these roles. It reads what a member can, writes only if it was added with write access, and
+changes only the records it made.
+
 A grant cannot make anyone an admin. Any made before 0.20.0 [no longer
 work](manage-people.md#people-who-were-admins-through-a-grant).
 
@@ -81,6 +85,7 @@ ones are owned by the node's root account. See
 | Grant `coordinate` | No | No | No | No | Yes |
 | Make someone an admin, or stop them being one | No | No | No | No | Yes, with a password entered in the last 5 minutes |
 | Add a person, or give a locked-out member a reset link | No | No | No | No | Yes, with a password entered in the last 5 minutes |
+| Add a script, replace its key, or disable it | No | No | No | No | Yes |
 | Affiliate people with an organisation | No | No | No | Yes, for its own | No, unless they are that organisation's admin |
 | Create or claim an organisation, issue grants | No | No | No | No | Yes |
 

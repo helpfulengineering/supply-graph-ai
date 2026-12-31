@@ -18,19 +18,8 @@ import {
   revokeApiKey,
   revokeOtherApiKeys,
 } from "../../api/ohm/identity";
+import { keyExpiry } from "./keyExpiry";
 import { TokenOnce } from "./TokenOnce";
-
-/** Expiry is only worth showing when it is close enough to act on. */
-function expiryNote(expiresAt: string | null | undefined): string | null {
-  if (!expiresAt) return null;
-  const days = Math.ceil(
-    (new Date(expiresAt).getTime() - Date.now()) / 86_400_000,
-  );
-  if (days < 0) return "expired";
-  if (days === 0) return "expires today";
-  if (days <= 30) return `expires in ${days} day${days === 1 ? "" : "s"}`;
-  return null;
-}
 
 /**
  * Your keys, on your own account.
@@ -128,7 +117,7 @@ export function MyKeysPanel() {
       ) : (
         <ul className="mt-4 divide-y divide-border">
           {rows.map((key) => {
-            const note = expiryNote(key.expires_at);
+            const note = keyExpiry(key.expires_at, 30);
             const isCurrent = key.key_id === user?.key_id;
             return (
               <li
