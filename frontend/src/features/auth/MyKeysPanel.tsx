@@ -47,7 +47,11 @@ export function MyKeysPanel() {
   const [name, setName] = useState("");
   const [created, setCreated] = useState<APIKeyResponse | null>(null);
 
-  const keys = useQuery({ queryKey: ["identity", "keys"], queryFn: listApiKeys });
+  // An admin may see everyone's, but this list is their own.
+  const keys = useQuery({
+    queryKey: ["identity", "keys", "mine"],
+    queryFn: () => listApiKeys(true),
+  });
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ["identity", "keys"] });
 
@@ -131,7 +135,9 @@ export function MyKeysPanel() {
                 key={key.key_id}
                 className="flex flex-wrap items-center gap-2 py-2 text-sm"
               >
-                <span className="flex-1 min-w-32 text-foreground">{key.name}</span>
+                <span className="flex-1 min-w-32 text-foreground">
+                  {key.name}
+                </span>
                 {isCurrent && <Badge variant="blue">this session</Badge>}
                 {note && <Badge variant="yellow">{note}</Badge>}
                 <button
@@ -147,7 +153,11 @@ export function MyKeysPanel() {
                   disabled={isCurrent}
                   // Revoking the key you are holding would sign you out mid-click
                   // with no way back except the recovery code.
-                  title={isCurrent ? "Sign out instead — this is the key in use" : undefined}
+                  title={
+                    isCurrent
+                      ? "Sign out instead — this is the key in use"
+                      : undefined
+                  }
                   onClick={() => revoke.mutate(key.key_id)}
                 >
                   Revoke

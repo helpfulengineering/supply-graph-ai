@@ -25,7 +25,7 @@ from src.config import settings
 from src.config.security_policy import SecurityMode, get_security_policy
 from src.core.auth.registration import effective as effective_registration
 
-from ...models.account import Account, AccountCreate
+from ...models.account import Account, AccountCreate, AccountSummary
 from ...models.attestation import Attestation, AttestationIssue, CertifyRequest
 from ...auth.origin import assert_allowed_origin, request_is_https
 from ...auth.refusals import Refusal, RefusalBody, RefusalReason
@@ -35,6 +35,7 @@ from ...auth.sessions import (
     read_session_cookie,
 )
 from ...models.auth import (
+    AdminUnlock,
     APIKeyCreate,
     APIKeyResponse,
     AuthenticatedUser,
@@ -68,6 +69,7 @@ from ..dependencies import (
     require_admin,
     require_admin_strict,
     require_coordinate,
+    require_recent_admin,
 )
 from ..models.base import SuccessResponse
 from ..models.identity.policy import (
@@ -105,9 +107,12 @@ async def whoami(
     """Return the identity (key + account) behind the presented credential.
 
     ``capabilities`` are the verbs a grant on this node adds. A coordinator
-    is named here and is still not an admin.
+    is named here and is still not an admin. ``admin_role`` says the account is
+    one, and ``permissions`` has ``admin`` only while it is unlocked.
     """
     svc = await get_auth_service()
+    if user.is_session:
+        user.admin_role = await svc.has_admin_role(user.account_id)
     scope = svc.local_node_scope()
     if scope is not None and user.subject_did:
         granted = await svc.resolve_capabilities(user.subject_did, scope)
@@ -349,8 +354,28 @@ async def create_key(
     their own account — a second one for the CLI, a replacement before revoking
     the old — and cannot mint for anyone else, above the self-service floor, or
     for longer than the policy's ``key_ttl_days``. An admin keeps all three
-    abilities.
+    abilities, except that an admin key is not made from a browser: a script
+    injected into a page could use one long after the browser locks.
     """
+    if user.is_session:
+        for_someone_else = payload.account_id not in (None, user.account_id)
+        if for_someone_else and "admin" not in user.permissions:
+            await svc.refuse_locked_admin(user)
+        if "admin" in payload.permissions and await svc.has_admin_role(user.account_id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "An admin key cannot be created from a browser. Use "
+                    "`ohm identity keys create` with an admin key"
+                ),
+            )
+        # Someone signed in means themselves, not the node, unless they say so.
+        payload = payload.model_copy(
+            update={
+                "account_id": payload.account_id or user.account_id,
+                "expires_at": payload.expires_at or self_service_expiry(),
+            }
+        )
     if "admin" not in user.permissions:
         latest = self_service_expiry()
         if payload.expires_at and payload.expires_at > latest:
@@ -376,6 +401,7 @@ async def create_key(
 
 @router.get("/keys", response_model=List[APIKeyResponse], summary="List API keys")
 async def list_keys(
+    mine: bool = Query(False, description="Only your own, for an admin too"),
     user: AuthenticatedUser = Depends(get_current_user),
     svc: AuthenticationService = Depends(get_auth_service),
 ) -> List[APIKeyResponse]:
@@ -383,7 +409,7 @@ async def list_keys(
 
     Tokens are never returned here.
     """
-    return await svc.list_api_keys_for(user)
+    return await svc.list_api_keys_for(user, mine)
 
 
 @router.delete(
@@ -450,7 +476,7 @@ async def create_account(
     return await svc.create_account(payload)
 
 
-@router.get("/accounts", response_model=List[Account], summary="List accounts")
+@router.get("/accounts", response_model=List[AccountSummary], summary="List accounts")
 async def list_accounts(
     unused: bool = Query(
         False,
@@ -461,8 +487,8 @@ async def list_accounts(
     ),
     _admin: object = Depends(require_admin),
     svc: AuthenticationService = Depends(get_auth_service),
-) -> List[Account]:
-    return await (svc.list_unused_accounts() if unused else svc.list_accounts())
+) -> List[AccountSummary]:
+    return await svc.account_summaries(unused)
 
 
 @router.post(
@@ -476,6 +502,80 @@ async def disable_account(
     svc: AuthenticationService = Depends(get_auth_service),
 ) -> Account:
     return await svc.disable_account(account_id)
+
+
+@router.put(
+    "/accounts/{account_id}/admin",
+    response_model=Account,
+    summary="Make an account an admin",
+)
+async def make_admin(
+    account_id: UUID = Path(...),
+    admin: AuthenticatedUser = Depends(require_recent_admin),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> Account:
+    """Give a person the admin role. They enter their password to use it.
+
+    From a browser, needs your own password entered in the last five minutes.
+    """
+    return await svc.make_admin(account_id, admin)
+
+
+@router.delete(
+    "/accounts/{account_id}/admin",
+    response_model=Account,
+    summary="Remove an account's admin role",
+)
+async def remove_admin(
+    account_id: UUID = Path(...),
+    admin: AuthenticatedUser = Depends(require_recent_admin),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> Account:
+    """Take the role away from their next request on, and revoke their admin keys.
+
+    Refused for the last admin. From a browser, needs your own password entered
+    in the last five minutes.
+    """
+    return await svc.remove_admin(account_id, admin)
+
+
+@router.post(
+    "/admin/unlock",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Unlock admin access",
+    responses=_REFUSALS,
+)
+async def unlock_admin(
+    payload: AdminUnlock,
+    request: Request,
+    user: AuthenticatedUser = Depends(get_current_user),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> None:
+    """Enter your own password to use the admin role in this browser.
+
+    Locks after 30 minutes without an admin request, and 4 hours after the
+    password. When the answer is `admin_password_weak`, send the same password
+    again with a `new_password`. A wrong password answers `403`, as in changing it.
+    """
+    await svc.unlock_admin(
+        user,
+        payload.password,
+        payload.new_password,
+        https=request_is_https(request),
+    )
+
+
+@router.post(
+    "/admin/lock",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Lock admin access",
+)
+async def lock_admin(
+    user: AuthenticatedUser = Depends(get_current_user),
+    svc: AuthenticationService = Depends(get_auth_service),
+) -> None:
+    """End admin access in this browser now, and stay signed in."""
+    await svc.lock_admin(user)
 
 
 # --- Self-service onboarding (#403) ------------------------------------------

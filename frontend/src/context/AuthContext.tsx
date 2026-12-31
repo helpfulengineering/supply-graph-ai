@@ -32,7 +32,10 @@ import {
 export type AuthContextValue = {
   token: string | null;
   user: AuthenticatedUser | null;
+  /** An admin, whether or not their admin access is unlocked. */
   isAdmin: boolean;
+  /** An admin who has to enter their password before doing admin work. */
+  adminLocked: boolean;
   /** A node-scoped coordinate grant. Not an admin. */
   isCoordinator: boolean;
   hasWrite: boolean;
@@ -89,6 +92,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     enabled: sessionHint || Boolean(token),
     retry: false,
     staleTime: 60_000,
+    // Admin access locks on the node by itself, so keep what the page says true.
+    refetchInterval: ({ state: { data } }) =>
+      data?.admin_role && data.permissions.includes("admin") ? 60_000 : false,
   });
 
   useEffect(() => {
@@ -170,7 +176,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (err: unknown) => {
       if (!(err instanceof ApiError)) return;
       if (err.status === 403) {
-        setAuthFailure("You do not have permission to do that.");
+        setAuthFailure(
+          err.reason === "admin_password_needed"
+            ? err.message
+            : "You do not have permission to do that.",
+        );
       } else if (err.status === 401) {
         setAuthFailure("You need to sign in to do that.");
         // Whatever this tab believed about who is signed in is out of date.
@@ -184,7 +194,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const user = whoami.data ?? null;
   const permissions = user?.permissions ?? [];
-  const isAdmin = permissions.includes("admin");
+  const adminUnlocked = permissions.includes("admin");
+  const isAdmin = adminUnlocked || Boolean(user?.admin_role);
+  const adminLocked = isAdmin && !adminUnlocked;
   const isCoordinator = (user?.capabilities ?? []).includes("coordinate");
   const hasWrite = isAdmin || permissions.includes("write");
   const signedIn = Boolean(token) || sessionHint;
@@ -194,11 +206,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       user,
       isAdmin,
+      adminLocked,
       isCoordinator,
       hasWrite,
       isLoading:
         (Boolean(token) || sessionHint) &&
-        (whoami.isPending || whoami.isFetching),
+        // Not while checking again: pages put a spinner in place of a form.
+        (whoami.isPending || (whoami.isFetching && !user)),
       authError: whoami.error instanceof Error ? whoami.error : null,
       setToken,
       signedIn,
@@ -215,6 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       user,
       isAdmin,
+      adminLocked,
       isCoordinator,
       hasWrite,
       whoami.isPending,

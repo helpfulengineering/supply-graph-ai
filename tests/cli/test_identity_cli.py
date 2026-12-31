@@ -271,7 +271,7 @@ def test_accounts_subgroup_commands():
     runner = CliRunner()
     result = runner.invoke(identity_group, ["accounts", "--help"])
     assert result.exit_code == 0
-    for cmd in ("create", "list", "disable"):
+    for cmd in ("create", "list", "disable", "make-admin", "remove-admin"):
         assert cmd in result.output
 
 
@@ -289,6 +289,37 @@ def test_accounts_list_can_show_only_the_unused_ones(monkeypatch):
         )
         assert result.exit_code == 0
     assert asked == ["/accounts", "/accounts?unused=true"]
+
+
+def test_accounts_can_be_made_admins_and_are_listed_as_such(monkeypatch):
+    asked = []
+
+    async def fake(cli_ctx, method, path, json=None):
+        asked.append((method, path))
+        row = {"id": "a1", "display_name": "Ada", "kind": "person", "admin": True}
+        return [row] if method == "GET" else row
+
+    monkeypatch.setattr("src.cli.identity._request", fake)
+    outputs = [
+        CliRunner()
+        .invoke(
+            identity_group, args, obj=CLIContext(CLIConfig()), catch_exceptions=False
+        )
+        .output
+        for args in (
+            ["accounts", "make-admin", "a1"],
+            ["accounts", "remove-admin", "a1"],
+            ["accounts", "list"],
+        )
+    ]
+    assert asked == [
+        ("PUT", "/accounts/a1/admin"),
+        ("DELETE", "/accounts/a1/admin"),
+        ("GET", "/accounts"),
+    ]
+    assert "a1 is an admin" in outputs[0]
+    assert "a1 is no longer an admin" in outputs[1]
+    assert "[active, admin]" in outputs[2]
 
 
 def test_signup_stats_shows_the_bad_days_and_why(monkeypatch):

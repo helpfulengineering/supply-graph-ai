@@ -37,3 +37,7 @@ def test_the_form_and_the_node_agree_on_usernames():
 def test_the_form_and_the_node_agree_on_password_length():
     assert int(_constant("MIN_PASSWORD_LENGTH")) == passwords.MIN_PASSWORD_LENGTH
     assert int(_constant("MAX_PASSWORD_LENGTH")) == passwords.MAX_PASSWORD_LENGTH
+    assert (
+        int(_constant("MIN_ADMIN_PASSWORD_LENGTH"))
+        == passwords.MIN_ADMIN_PASSWORD_LENGTH
+    )

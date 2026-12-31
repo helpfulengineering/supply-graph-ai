@@ -434,6 +434,15 @@ export const whoamiAdminFixture = {
   permissions: ["read", "write", "admin"],
   account_id: "00000000-0000-0000-0000-000000000001",
   subject_did: null,
+  admin_role: false,
+};
+
+/** An admin signed in with a password, before entering it again. */
+export const lockedAdminFixture = {
+  ...whoamiAdminFixture,
+  name: "Grace",
+  permissions: ["read", "write"],
+  admin_role: true,
 };
 
 export const securityPolicyFixture = {
@@ -524,6 +533,16 @@ export const accountsFixture = [
     kind: "person",
     created_at: "2026-01-01T00:00:00Z",
     disabled: false,
+    admin: false,
+  },
+  {
+    id: "00000000-0000-0000-0000-0000000000ad",
+    display_name: "Ada Lovelace",
+    username: "ada",
+    kind: "person",
+    created_at: "2026-01-01T00:00:00Z",
+    disabled: false,
+    admin: false,
   },
 ];
 

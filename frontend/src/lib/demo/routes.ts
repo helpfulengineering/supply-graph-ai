@@ -1,4 +1,5 @@
 import {
+  accountsFixture,
   apiKeysFixture,
   assetDetailFixture,
   attestationsFixture,
@@ -418,6 +419,18 @@ export function resolveDemoRoute(method: string, pathname: string): DemoRoute {
   }
   if (verb === "POST" && pathname === "/v1/api/identity/password") {
     return json({ success: true, message: "Password changed." });
+  }
+  if (
+    verb === "POST" &&
+    /^\/v1\/api\/identity\/admin\/(un)?lock$/.test(pathname)
+  ) {
+    return json(null);
+  }
+  if (
+    (verb === "PUT" || verb === "DELETE") &&
+    /^\/v1\/api\/identity\/accounts\/[^/]+\/admin$/.test(pathname)
+  ) {
+    return json(accountsFixture[0]);
   }
   if (verb === "POST" && pathname === "/v1/api/identity/recover") {
     return json(recoveredFixture);

@@ -5,6 +5,7 @@ This module provides dependencies for authentication and authorization
 in FastAPI routes.
 """
 
+from datetime import datetime
 from typing import Any, Callable, Optional
 
 from fastapi import Depends, HTTPException, Request, status
@@ -12,6 +13,7 @@ from fastapi.security import HTTPBearer
 
 from src.config import get_security_policy
 
+from ..auth.admin_role import RECENT_PASSWORD
 from ..auth.origin import assert_allowed_origin
 from ..auth.sessions import UNSAFE_METHODS, read_session_cookie
 from ..models.auth import AuthenticatedUser
@@ -149,6 +151,29 @@ async def get_viewer(
         return None
 
 
+async def _authorize(user: AuthenticatedUser, permission: str) -> None:
+    """Refuse ``user`` unless a key, an unlocked admin role or a grant allows it.
+
+    Grants count on the local node scope, so a DID-backed user can be authorized
+    by a signed grant and not only by flat key permissions.
+    """
+    auth_service = await AuthenticationService.get_instance()
+    scope = auth_service.local_node_scope()
+    if not await auth_service.check_permission(user, [permission], scope=scope):
+        await auth_service.refuse_locked_admin(user)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"This operation requires the '{permission}' permission",
+        )
+    await _record_admin_use(user, permission)
+
+
+async def _record_admin_use(user: AuthenticatedUser, permission: str) -> None:
+    """Only admin work keeps admin access unlocked, so not an ordinary write."""
+    if permission != "write":
+        await (await AuthenticationService.get_instance()).record_admin_use(user)
+
+
 def require_permission(permission: str):
     """Build a dependency that authorizes a mutating request, gated by policy.
 
@@ -170,24 +195,18 @@ def require_permission(permission: str):
             if not _presented(request, auth_header):
                 return None
             try:
-                return await get_current_user(request, auth_header)
+                user = await get_current_user(request, auth_header)
             except HTTPException as exc:
                 # A failed CSRF check is a refusal, even when writes are open.
                 # A stale credential stays lenient, so dev flows keep working.
                 if exc.status_code == status.HTTP_403_FORBIDDEN:
                     raise
                 return None
+            await _record_admin_use(user, permission)
+            return user
 
         user = await get_current_user(request, auth_header)
-        auth_service = await AuthenticationService.get_instance()
-        # Consult capability grants on the local node scope so a DID-backed user
-        # can be authorized by a signed grant, not only by flat key permissions.
-        scope = auth_service.local_node_scope()
-        if not await auth_service.check_permission(user, [permission], scope=scope):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"This operation requires the '{permission}' permission",
-            )
+        await _authorize(user, permission)
         return user
 
     return dependency
@@ -237,13 +256,7 @@ async def require_coordinate(
     Strict, like :func:`require_admin_strict`: development does not relax it.
     """
     user = await get_current_user(request, auth_header)
-    auth_service = await AuthenticationService.get_instance()
-    scope = auth_service.local_node_scope()
-    if not await auth_service.check_permission(user, ["coordinate"], scope=scope):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This operation requires the 'coordinate' permission",
-        )
+    await _authorize(user, "coordinate")
     return user
 
 
@@ -257,12 +270,27 @@ async def require_admin_strict(
     ``ENVIRONMENT != production`` (e.g. LLM provider credential management).
     """
     user = await get_current_user(request, auth_header)
-    auth_service = await AuthenticationService.get_instance()
-    scope = auth_service.local_node_scope()
-    if not await auth_service.check_permission(user, ["admin"], scope=scope):
+    await _authorize(user, "admin")
+    return user
+
+
+async def require_recent_admin(
+    request: Request,
+    auth_header: Optional[str] = Depends(API_KEY_HEADER),
+) -> AuthenticatedUser:
+    """An admin who has just entered their password.
+
+    For handing out access, so that a browser left unlocked is not enough. A
+    request made with an admin key passes: it has no password.
+    """
+    user = await require_admin_strict(request, auth_header)
+    if user.is_session and not (
+        user.unlocked_at and datetime.utcnow() - user.unlocked_at < RECENT_PASSWORD
+    ):
+        await (await AuthenticationService.get_instance()).refuse_locked_admin(user)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="This operation requires the 'admin' permission",
+            detail="This operation requires the admin role",
         )
     return user
 

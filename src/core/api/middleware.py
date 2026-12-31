@@ -381,6 +381,7 @@ SENSITIVE_PATH_LIMITS = {
     "/v1/api/identity/login": 5,
     # It asks for the current password, so it can be guessed at too.
     "/v1/api/identity/password": 5,
+    "/v1/api/identity/admin/unlock": 5,
 }
 
 

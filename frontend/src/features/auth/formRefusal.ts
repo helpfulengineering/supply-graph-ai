@@ -3,7 +3,9 @@ import { ApiError } from "../../api/ohm/client";
 
 export type RefusalReason = components["schemas"]["RefusalReason"];
 export type AccountAction =
-  components["schemas"]["FormOpened"]["form"] | "password_change";
+  | components["schemas"]["FormOpened"]["form"]
+  | "password_change"
+  | "admin_unlock";
 export type Problems = Partial<
   Record<
     | "username"
@@ -42,6 +44,8 @@ const ANSWERS: Record<Exclude<RefusalReason, "server_fault">, Say> = {
   password_is_a_name: onPassword,
   password_common: onPassword,
   no_password: wholeForm,
+  admin_password_needed: wholeForm,
+  admin_password_weak: onPassword,
   // These three already say who to contact.
   registration_closed: wholeForm,
   invite_required: wholeForm,
@@ -51,7 +55,7 @@ const ANSWERS: Record<Exclude<RefusalReason, "server_fault">, Say> = {
   invite_expired: newLink,
   invite_used_up: newLink,
   wrong_credentials: (said, _operator, action) =>
-    action === "password_change"
+    action === "password_change" || action === "admin_unlock"
       ? { currentPassword: `${said} Check it and try again.` }
       : {
           form: "That username and password do not match an account on this node. Check both, or set a new password with your recovery code.",
@@ -73,7 +77,7 @@ const ANSWERS: Record<Exclude<RefusalReason, "server_fault">, Say> = {
 };
 
 /**
- * What a refused sign-up, sign-in, recovery or password change says, and beside which field.
+ * What a refused form says, and beside which field.
  *
  * Each message ends in something to do. The node's own sentence is kept
  * wherever it is specific ("That invite has expired."), and a next step is

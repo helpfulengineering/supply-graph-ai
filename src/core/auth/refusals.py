@@ -35,6 +35,10 @@ class RefusalReason(str, Enum):
     RECOVERY_OFF = "recovery_off"
     # Changing a password on an account that has none
     NO_PASSWORD = "no_password"
+    # Admin work: the password has to be entered (again), or replaced by one
+    # that is good enough for an admin
+    ADMIN_PASSWORD_NEEDED = "admin_password_needed"
+    ADMIN_PASSWORD_WEAK = "admin_password_weak"
     # Any of them
     ACCOUNT_DISABLED = "account_disabled"
     HTTPS_REQUIRED = "https_required"

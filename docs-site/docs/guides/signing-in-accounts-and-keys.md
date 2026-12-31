@@ -17,7 +17,8 @@ scripts, or to look after a node.
 | Add a design, list a facility, save your work | **An account** | [Create an account](#an-account) |
 | Get back in after forgetting your password | **Your recovery code** | [It was shown when you made the account](#a-recovery-code) |
 | Have a script, or the command line, write to a node | **A key** | [Create one on your account page](#a-key-for-a-script) |
-| Set up or look after a node you run | **The admin key** | [The installer printed it](#the-admin-key) |
+| Set up a node you run | **The admin key** | [The installer printed it](#the-admin-key) |
+| Look after a node from the browser | **An account that is an admin** | [An admin makes it one](#if-you-are-an-admin) |
 
 If you use OHM in a browser and do not run the node, an account is all you need.
 
@@ -64,15 +65,32 @@ working. Setting a new one with your recovery code turns them all off.
 See [Use the ohm command line](use-the-cli.md#signing-in) and
 [Use the API](use-the-api.md#authenticating).
 
+## If you are an admin
+
+An admin [makes your account an admin](manage-people.md#make-someone-an-admin). You sign
+in as before. When you open **Settings**, or do something else only an admin can, OHM asks
+for your password again.
+
+- **It stays unlocked in that browser** until 30 minutes pass without admin work, or 4
+  hours after you entered your password. **Lock now** ends it at once, and so does signing
+  out.
+- **If it locks while you are filling in a form**, OHM asks for your password and then sends
+  the same form. What you typed stays.
+- **Your password needs at least 15 characters.** If yours is shorter, OHM asks you to
+  choose a longer one the first time you unlock.
+- **You cannot make an admin key in the browser.** Scripts that need one get it from the
+  command line, with an existing admin key.
+
 ## The admin key
 
 Only the person who runs a node has this. The installer prints it and saves it in
 `~/.ohm/<name>-secrets.env`. If you set the node up another way, it is the value
 you gave `API_KEYS`.
 
-It can change every setting on the node, so use it for setup and for looking after
-the node, and use an account of your own for everything else. To use it in the
-browser, choose **Sign in**, then **Use an admin or script key**. It lasts until
+It can change every setting on the node and works from anywhere, so keep it for setup,
+for scripts and for emergencies. Use it once to
+[make your own account an admin](manage-people.md#make-someone-an-admin), then sign in as
+yourself. To use it in the browser, choose **Sign in**, then **Use an admin or script key**. It lasts until
 you close that tab.
 
 See [Get a write key](get-a-write-key.md) for making narrower keys from it.

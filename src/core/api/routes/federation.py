@@ -94,6 +94,7 @@ async def _signing_identity(
         if not await auth.check_permission(
             user, ["admin"], scope=auth.local_node_scope()
         ):
+            await auth.refuse_locked_admin(user)
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="This operation requires the 'admin' permission",

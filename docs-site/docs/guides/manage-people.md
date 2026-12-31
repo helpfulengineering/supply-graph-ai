@@ -133,6 +133,35 @@ The numbers are attempts, not people: someone who tries three times counts three
 times. They cannot tell you who it was. What is counted and what is not is in
 [Who can see your data](who-can-see-your-data.md#what-is-counted-when-you-sign-in).
 
+## Make someone an admin
+
+An admin is a member with a role. They sign in as themselves and enter their password
+to change the node, so nobody has to share the admin key.
+
+Open **People → Members** and choose **Make admin** beside their name. **Remove admin**
+is in the same place, and takes effect on their next request. Only admins see these
+buttons. From a terminal, with an admin key:
+
+```bash
+ohm identity accounts list
+ohm identity accounts make-admin ACCOUNT_ID
+ohm identity accounts remove-admin ACCOUNT_ID
+```
+
+- Making or removing an admin in the browser needs your password entered in the last 5
+  minutes. OHM asks if it was longer ago.
+- Only a person with a username and password can be an admin.
+- Removing the role also turns off any admin keys on that account. The account, its other
+  keys and its records stay.
+- The only admin cannot be removed. The admin key the node was set up with counts as one,
+  unless the node ignores it (`AUTH_MODE=storage`).
+
+On a new node nobody has the role yet. Create an account for yourself, then make it an
+admin with the [admin key](signing-in-accounts-and-keys.md#the-admin-key).
+
+What admins see when they sign in is in
+[Signing in, accounts and keys](signing-in-accounts-and-keys.md#if-you-are-an-admin).
+
 ## Disable an account
 
 ```bash
@@ -165,6 +194,7 @@ Disable any you do not recognise.
 
 | Task | Where |
 |---|---|
+| Make someone an admin | **People → Members** |
 | Paste an admin key / session | Settings → Session (Access) |
 | Grant coordinate | Settings → Grants (Identity) |
 | Mint invites, see members | **People** |

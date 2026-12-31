@@ -136,15 +136,17 @@ The API sends the same `reason` beside its message, so a program can read it.
 |---|---|---|
 | `username_taken` | Someone has that username | They choose another. |
 | `username_invalid` | Not 3 to 32 letters, digits, dots, underscores or hyphens | They choose another. An email address is a common cause. |
-| `password_too_short`, `password_too_long` | Not 10 to 256 characters | They choose another. |
+| `password_too_short`, `password_too_long` | Not 10 to 256 characters, or 15 to 256 for an admin | They choose another. |
 | `password_is_a_name` | The password is the username or display name | They choose another. |
 | `password_common` | It is on the list of common passwords that comes with OHM | They choose another. A password already in use is never checked. |
 | `no_password` | The account is used with a key and has no password to change | Nothing. |
+| `admin_password_weak` | An admin unlocked with a password that is too short or common for an admin | They choose a longer one in the same form. |
+| `admin_password_needed` | An admin's access is locked in that browser | They enter their password. |
 | `registration_closed` | Sign-ups are closed | To admit particular people, [use `invite`](manage-people.md#who-may-join). If you did not close them, look for `Sign-ups refused: cannot read the sign-up setting`: the node closes when it cannot read your choice. |
 | `invite_required` | They came without an invite link | [Send them one](manage-people.md#mint-an-invite). |
 | `invite_unknown` | No such invite. The link was cut short, or belongs to another node | Send the link again, whole. |
 | `invite_expired`, `invite_revoked`, `invite_used_up` | The link no longer works | Mint a new one. |
-| `wrong_credentials` | The username and password do not match, or the current password was wrong when changing it. For a sign-in, the log does not say which was wrong, or whether the username exists | They try again, or recover their account. |
+| `wrong_credentials` | The username and password do not match, or the current password was wrong when changing it or unlocking admin access. For a sign-in, the log does not say which was wrong, or whether the username exists | They try again, or recover their account. |
 | `recovery_code_unknown` | Not a current recovery code. Each works once, and using it issues a new one | They look for the newest one they saved. |
 | `recovery_off` | The node is `shielded`, which has no self-service recovery | See [Security modes](security-modes.md). |
 | `account_disabled` | An admin disabled the account | Nothing, if that was intended. |

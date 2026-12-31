@@ -1,6 +1,6 @@
-"""One log line for every sign-up, sign-in, recovery and password change.
+"""One log line for every sign-up, sign-in, recovery, password change and admin unlock.
 
-All but the last are counted too.
+The first three are counted too.
 
 The request middleware records the attempt once it is over. Whatever refuses it
 in between notes its reason on the request.
@@ -28,6 +28,7 @@ _ACTIONS = {
     "/v1/api/identity/login": "sign_in",
     "/v1/api/identity/recover": "recovery",
     "/v1/api/identity/password": "password_change",
+    "/v1/api/identity/admin/unlock": "admin_unlock",
 }
 # A node that reads the counts fails on an action it does not know, so adding one
 # here would break an older version sharing the storage, or a roll-back to it.

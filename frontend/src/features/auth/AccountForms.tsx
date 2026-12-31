@@ -9,6 +9,7 @@ import {
   type InputHTMLAttributes,
 } from "react";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { FIELD, HINT, LABEL } from "../../components/ui/field";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError } from "../../api/ohm/client";
@@ -18,11 +19,12 @@ import {
   redeemRecoveryCode,
   registerPerson,
   signOutSettled,
+  unlockAdmin,
   type RegistrationResponse,
 } from "../../api/ohm/identity";
 import {
-  PASSWORD_HINT,
   USERNAME_HINT,
+  passwordHint,
   passwordProblem,
   usernameProblem,
 } from "./accountRules";
@@ -35,7 +37,7 @@ import {
 import { formRefusal, type AccountAction, type Problems } from "./formRefusal";
 
 /**
- * The sign-up, sign-in, recovery and change-password forms.
+ * The sign-up, sign-in, recovery, change-password and admin-password forms.
  *
  * One of each, wherever it appears: the pages and the box that opens on top of
  * a page share these, so their rules and messages cannot differ.
@@ -120,6 +122,9 @@ function useAccountForm<T>(
   const { noteSession, reportAuthFailure } = useAuth();
   const policy = useSecurityPolicy().data;
   const ref = useRef<HTMLFormElement>(null);
+  // These two are for someone who is signed in, and stays so.
+  const signedInAlready =
+    action === "password_change" || action === "admin_unlock";
   const [problems, setProblems] = useState<Problems>({});
   const [submitting, setSubmitting] = useState(false);
   useCountOpened(action);
@@ -137,15 +142,10 @@ function useAccountForm<T>(
     try {
       await signOutSettled();
       const result = await send();
-      // Changing a password keeps the session they already have.
-      if (action !== "password_change") await noteSession();
+      if (!signedInAlready) await noteSession();
       onDone(result);
     } catch (err) {
-      if (
-        action === "password_change" &&
-        err instanceof ApiError &&
-        err.status === 401
-      ) {
+      if (signedInAlready && err instanceof ApiError && err.status === 401) {
         // The session ended while the form was open.
         return reportAuthFailure(err);
       }
@@ -231,7 +231,7 @@ export function SignUpForm({
       <Field
         label="Password"
         type="password"
-        hint={PASSWORD_HINT}
+        hint={passwordHint()}
         problem={problems.password}
         value={password}
         onChange={setPassword}
@@ -345,7 +345,7 @@ export function RecoverForm({
       <Field
         label="New password"
         type="password"
-        hint={PASSWORD_HINT}
+        hint={passwordHint()}
         problem={problems.password}
         value={password}
         onChange={setPassword}
@@ -360,13 +360,14 @@ export function RecoverForm({
 
 export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
   const { recover } = useEntrance();
+  const admin = useAuth().user?.admin_role;
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const { form, problems, submitting } = useAccountForm(
     "password_change",
     () => ({
       currentPassword: current ? undefined : "Enter your current password.",
-      password: passwordProblem(password),
+      password: passwordProblem(password, admin),
     }),
     () => changePassword(current, password),
     onDone,
@@ -385,7 +386,7 @@ export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
       <Field
         label="New password"
         type="password"
-        hint={PASSWORD_HINT}
+        hint={passwordHint(admin)}
         problem={problems.password}
         value={password}
         onChange={setPassword}
@@ -399,6 +400,61 @@ export function ChangePasswordForm({ onDone }: { onDone: () => void }) {
           Forgot your current password?
         </Link>
       </p>
+    </form>
+  );
+}
+
+/** Unlock admin access. Asks for a better password when the node says so. */
+export function UnlockForm({ onDone }: { onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [current, setCurrent] = useState("");
+  const [password, setPassword] = useState("");
+  const [weak, setWeak] = useState(false);
+  const { form, problems, submitting } = useAccountForm(
+    "admin_unlock",
+    () => ({
+      currentPassword: current ? undefined : "Enter your password.",
+      password: weak ? passwordProblem(password, true) : undefined,
+    }),
+    async () => {
+      try {
+        await unlockAdmin(current, weak ? password : undefined);
+      } catch (err) {
+        if (err instanceof ApiError && err.reason === "admin_password_weak") {
+          setWeak(true);
+        }
+        throw err;
+      }
+      // What they may see has changed, starting with who they are.
+      await queryClient.invalidateQueries({ queryKey: ["identity"] });
+    },
+    onDone,
+  );
+
+  return (
+    <form {...form}>
+      <Field
+        label="Your password"
+        type="password"
+        problem={problems.currentPassword}
+        value={current}
+        onChange={setCurrent}
+        autoComplete="current-password"
+      />
+      {weak && (
+        <Field
+          label="New password"
+          type="password"
+          hint={`${passwordHint(true)} It replaces the one you sign in with, and signs you out in other browsers.`}
+          problem={problems.password}
+          value={password}
+          onChange={setPassword}
+          autoComplete="new-password"
+        />
+      )}
+      <Submit problem={problems.form} submitting={submitting} busy="Unlocking…">
+        Unlock admin access
+      </Submit>
     </form>
   );
 }

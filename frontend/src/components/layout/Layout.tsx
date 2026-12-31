@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { SiteHeader } from "./SiteHeader";
 import { SiteFooter } from "./SiteFooter";
+import { AdminPasswordDialog } from "../../features/auth/AdminAccess";
 import { AuthBanner } from "../../features/auth/AuthBanner";
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -51,6 +52,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <SiteFooter />
+      <AdminPasswordDialog />
     </div>
   );
 }

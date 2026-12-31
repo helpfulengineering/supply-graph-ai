@@ -840,7 +840,7 @@ async def keys_renew(
 
 @identity_group.group(name="accounts")
 def accounts_group() -> None:
-    """Create, list, and disable accounts."""
+    """Create, list and disable accounts, and choose who is an admin."""
     pass
 
 
@@ -920,6 +920,8 @@ async def accounts_list(
     cli_ctx.log(f"Accounts ({len(result)})", "success")
     for acc in result:
         state = "disabled" if acc.get("disabled") else "active"
+        if acc.get("admin"):
+            state += ", admin"
         click.echo(
             f"  {acc.get('id')}  {acc.get('display_name')}  "
             f"({acc.get('kind')})  [{state}]"
@@ -955,6 +957,75 @@ async def accounts_disable(
         click.echo(format_llm_output(result, cli_ctx))
         return
     cli_ctx.log(f"Disabled account {account_id}", "success")
+
+
+@accounts_group.command(name="make-admin")
+@standard_cli_command(help_text="Make an account an admin.", async_cmd=True)
+@click.argument("account_id")
+@click.pass_context
+async def accounts_make_admin(
+    ctx: click.Context,
+    account_id: str,
+    verbose: bool,
+    output_format: str,
+    use_llm: bool,
+    llm_provider: str,
+    llm_model: Optional[str],
+    quality_level: str,
+    strict_mode: bool,
+) -> None:
+    """Make an account an admin, by account id.
+
+    They enter their password in the browser to use it. OHM_API_KEY must be an
+    admin key.
+    """
+    cli_ctx: CLIContext = ctx.obj
+    cli_ctx.verbose = verbose
+    try:
+        result = await _request(cli_ctx, "PUT", f"/accounts/{account_id}/admin")
+    except httpx.HTTPStatusError as e:
+        if _handle_auth_error(cli_ctx, e):
+            return
+        raise
+
+    if output_format == "json":
+        click.echo(format_llm_output(result, cli_ctx))
+        return
+    cli_ctx.log(f"{account_id} is an admin", "success")
+
+
+@accounts_group.command(name="remove-admin")
+@standard_cli_command(help_text="Remove an account's admin role.", async_cmd=True)
+@click.argument("account_id")
+@click.pass_context
+async def accounts_remove_admin(
+    ctx: click.Context,
+    account_id: str,
+    verbose: bool,
+    output_format: str,
+    use_llm: bool,
+    llm_provider: str,
+    llm_model: Optional[str],
+    quality_level: str,
+    strict_mode: bool,
+) -> None:
+    """Stop an account being an admin, and revoke its admin keys.
+
+    Refused for the only admin on the node.
+    """
+    cli_ctx: CLIContext = ctx.obj
+    cli_ctx.verbose = verbose
+    try:
+        result = await _request(cli_ctx, "DELETE", f"/accounts/{account_id}/admin")
+    except httpx.HTTPStatusError as e:
+        if _handle_auth_error(cli_ctx, e):
+            return
+        raise
+
+    if output_format == "json":
+        click.echo(format_llm_output(result, cli_ctx))
+        return
+    cli_ctx.log(f"{account_id} is no longer an admin", "success")
 
 
 @identity_group.group(name="identities")

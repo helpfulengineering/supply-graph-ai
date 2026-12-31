@@ -7,11 +7,17 @@
  */
 const USERNAME_PATTERN = /^[a-z0-9._-]{3,32}$/;
 const MIN_PASSWORD_LENGTH = 10;
+const MIN_ADMIN_PASSWORD_LENGTH = 15;
 const MAX_PASSWORD_LENGTH = 256;
 
 export const USERNAME_HINT =
   "You sign in with this. 3 to 32 characters: letters, digits, dots, underscores and hyphens. Not an email address.";
-export const PASSWORD_HINT = `At least ${MIN_PASSWORD_LENGTH} characters, and not one that many people use. A few unrelated words are easy to remember and hard to guess.`;
+
+const shortest = (admin: boolean) =>
+  admin ? MIN_ADMIN_PASSWORD_LENGTH : MIN_PASSWORD_LENGTH;
+
+export const passwordHint = (admin = false) =>
+  `At least ${shortest(admin)} characters${admin ? ", because you are an admin" : ""}, and not one that many people use. A few unrelated words are easy to remember and hard to guess.`;
 
 export function usernameProblem(raw: string): string | undefined {
   const username = raw.normalize("NFKC").trim().toLowerCase();
@@ -24,11 +30,14 @@ export function usernameProblem(raw: string): string | undefined {
   }
 }
 
-export function passwordProblem(password: string): string | undefined {
+export function passwordProblem(
+  password: string,
+  admin = false,
+): string | undefined {
   const length = [...password].length;
   if (!length) return "Enter a password.";
-  if (length < MIN_PASSWORD_LENGTH) {
-    return `Use at least ${MIN_PASSWORD_LENGTH} characters. This one has ${length}.`;
+  if (length < shortest(admin)) {
+    return `Use at least ${shortest(admin)} characters. This one has ${length}.`;
   }
   if (length > MAX_PASSWORD_LENGTH) {
     return `Use at most ${MAX_PASSWORD_LENGTH} characters.`;

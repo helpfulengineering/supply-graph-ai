@@ -46,6 +46,13 @@ class Account(BaseModel):
     password_hash: Optional[str] = Field(default=None, exclude=True)
 
 
+class AccountSummary(Account):
+    """An account as an admin sees it."""
+
+    # Stored on its own (see auth/admin_role.py), never on the account
+    admin: bool = False
+
+
 class AccountCreate(BaseModel):
     """Request payload for creating an account."""
 

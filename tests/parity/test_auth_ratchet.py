@@ -46,6 +46,8 @@ AUTH_DEPENDENCY_QUALNAMES = frozenset(
     {
         "require_permission.<locals>.dependency",
         "require_admin_strict",
+        # The same, with the password entered in the last five minutes.
+        "require_recent_admin",
         # A coordinator is not an admin. The invites they mint still authorize:
         # admin, or a node-scoped coordinate grant, and development does not
         # relax it. Same shape as require_admin_strict — it calls

@@ -110,6 +110,7 @@ const WRITE_ONLY = [
   "/api/identity/bindings/oauth",
   "/api/identity/accounts/{account_id}",
   "/api/identity/accounts/{account_id}/disable",
+  "/api/identity/accounts/{account_id}/admin",
   "/api/identity/identities/{did}/rotate",
   "/api/identity/keys/{key_id}",
   "/api/identity/grants/{grant_id}",

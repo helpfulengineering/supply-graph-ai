@@ -16,7 +16,7 @@ import pytest
 
 from src.config import settings
 from src.core.api.account_attempts import COUNTS
-from src.core.auth import invites
+from src.core.auth import admin_role, invites
 from src.core.auth.login_limit import clear_login_attempts, note_login_failure
 from src.core.auth.refusals import RefusalReason
 from src.core.services.auth_service import AuthenticationService
@@ -26,6 +26,8 @@ pytestmark = pytest.mark.integration
 
 PASSWORD = "a rather secret phrase"
 NEW_PASSWORD = "a newer secret phrase"
+# Long enough for a member, and not for an admin
+SHORT = "correct horse"
 NAME = "Zebedee Quux"
 
 
@@ -211,6 +213,22 @@ def _change_without_one(node):
     return node.change_password(Authorization=f"Bearer {made['key']['token']}")
 
 
+def _unlock(node, password=PASSWORD, chosen=PASSWORD):
+    account_id = node.sign_up(password=chosen).json()["account_id"]
+
+    async def grant():
+        service = await AuthenticationService.get_instance()
+        manager = service._settings_manager()
+        await admin_role.grant(manager, account_id, account_id)
+
+    node.client.portal.call(grant)
+    return node.client.post(
+        "/api/identity/admin/unlock",
+        json={"password": password},
+        headers={"X-OHM-CSRF": node.client.cookies.get("ohm_csrf")},
+    )
+
+
 R = RefusalReason
 CASES = [
     ("sign_up", R.USERNAME_TAKEN, 409, _taken),
@@ -262,6 +280,8 @@ CASES = [
         lambda n: _change(n, PASSWORD, "password123"),
     ),
     ("password_change", R.NO_PASSWORD, 409, _change_without_one),
+    ("admin_unlock", R.WRONG_CREDENTIALS, 403, lambda n: _unlock(n, "not it")),
+    ("admin_unlock", R.ADMIN_PASSWORD_WEAK, 422, lambda n: _unlock(n, SHORT, SHORT)),
 ]
 
 
@@ -288,7 +308,9 @@ def test_the_reason_is_in_the_response_and_in_the_log(
 
 
 def test_every_reason_is_covered_above():
-    assert {reason for _, reason, _, _ in CASES} == set(RefusalReason)
+    # Any admin request can be refused for this one: see test_admin_role.py.
+    elsewhere = {R.ADMIN_PASSWORD_NEEDED}
+    assert {reason for _, reason, _, _ in CASES} | elsewhere == set(RefusalReason)
 
 
 def test_an_attempt_that_works_is_one_line_too(node, log):
