@@ -50,12 +50,19 @@ Installation and configuration are two steps, deliberately. The installer
 finishes at a healthy node running on local storage; everything that needs a
 decision happens afterwards, in the running node.
 
-It prints a URL and an admin key, and saves the key and the node's encryption secrets in `~/.ohm/<name>-secrets.env`. Keep that file with your backups.
+It ends with a **setup link**, and saves the node's admin key and encryption secrets in `~/.ohm/<name>-secrets.env`. Keep that file with your backups.
 
-1. Open the URL, go to `/settings/session`, and paste the key.
-2. Go to `/settings/storage` to point the node at real storage, if you want to.
-   Local storage works in the meantime, and switching later can migrate what is
-   already there.
+1. Open the link and choose a username and a password of at least 15 characters.
+   Save the recovery code it shows. You are now the node's admin.
+2. Go to **Settings → Storage** to point the node at real storage, if you want to.
+   OHM asks for your password again first. Local storage works in the meantime, and
+   switching later can migrate what is already there.
+
+You do not need the admin key for any of this. Keep it for scripts and emergencies.
+
+The link works once, for 24 hours. The installer prints one only while the node has no
+admin, so a reinstall does not hand out a new way in. If yours ran out, get another as
+in [The first admin](#the-first-admin).
 
 Pin a version, or move the ports, with environment variables:
 
@@ -120,6 +127,37 @@ real progress instead of blocking an HTTP request — see
 [running without the web interface](#running-without-the-web-interface) for why
 that matters more than it sounds.
 
+## The first admin
+
+The installer does this for you. For a node started another way, or a setup link that
+ran out, run the node's own `ohm` command. It needs `API_KEYS` to be set on the node.
+
+```bash
+# Compose
+docker compose exec -u ohm ohm-api \
+  sh -c 'OHM_API_KEY="${API_KEYS%%,*}" ohm identity setup-link create --admin'
+
+# Installed with install.sh (the container is <name>-api)
+docker exec -u ohm ohm-api \
+  sh -c 'OHM_API_KEY="${API_KEYS%%,*}" ohm identity setup-link create --admin'
+```
+
+It prints `/setup#...`. Put your node's web address in front, such as
+`http://localhost:8080/setup#...`, open it, and choose a username and password. The link
+works once, for 24 hours. A new one replaces it. Do not share it: whoever uses it runs
+the node.
+
+Once the node has an admin, the command is refused. That admin
+[makes others admins](manage-people.md#make-someone-an-admin).
+
+**Already have an account on this node?** Make that one the admin instead:
+
+```bash
+docker exec -u ohm ohm-api sh -c 'OHM_API_KEY="${API_KEYS%%,*}" ohm identity accounts list'
+docker exec -u ohm ohm-api \
+  sh -c 'OHM_API_KEY="${API_KEYS%%,*}" ohm identity accounts make-admin ACCOUNT_ID'
+```
+
 ## Before anyone else can reach it
 
 **A node in its default configuration accepts anonymous writes.** Anyone who can
@@ -150,9 +188,8 @@ whatever `ENVIRONMENT` says.
 Reads stay open in every posture. It is writes that are gated.
 
 Requests carry the credential as `Authorization: Bearer <token>`, the same way
-the CLI and web interface do. This is also how you bootstrap the first
-credential on a new instance: there are no users yet, so `API_KEYS` is what you
-authenticate with to create everything else — see
+the CLI and web interface do. On a new node, use `API_KEYS` once to
+[set up the first admin](#the-first-admin), then sign in as yourself. For scripts, see
 [get a write key](get-a-write-key.md) for creating narrower, revocable keys from
 it, which is what you want for anything beyond the first few minutes.
 

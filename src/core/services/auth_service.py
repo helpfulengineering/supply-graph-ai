@@ -73,6 +73,7 @@ from ..models.auth import (
     APIKeyCreate,
     APIKeyResponse,
     AuthenticatedUser,
+    LinkUse,
     RegistrationResponse,
 )
 from ..models.capability import (
@@ -1361,15 +1362,18 @@ class AuthenticationService:
         by: AuthenticatedUser,
         account_id: Optional[UUID] = None,
         display_name: Optional[str] = None,
+        first_admin: Optional[bool] = None,
         ttl_days: Optional[int] = None,
     ) -> tuple[setup_links.SetupLink, setup_links.LinkKind, str]:
-        """A link for an account, or for a new one with ``display_name``.
+        """A link for an account, a new one with ``display_name``, or the first admin.
 
         Changes nothing on the account. Replaces the link it had before. The
         returned token is not stored.
         """
         if account_id:
             account = await self._managed_account(account_id)
+        elif first_admin:
+            account = await self._first_admin_account()
         else:
             account = await self.create_account(
                 AccountCreate(display_name=display_name)
@@ -1388,12 +1392,14 @@ class AuthenticationService:
         previous = await setup_links.load(manager, account.id)
         token = f"{account.id.hex}.{self._generate_token()}"
         now = datetime.utcnow()
+        lasts = setup_links.LASTS["reset" if first_admin else kind]
         link = setup_links.SetupLink(
             account_id=account.id,
             digest=self._token_digest(token),
             created_at=now,
-            expires_at=now
-            + (timedelta(days=ttl_days) if ttl_days else setup_links.LASTS[kind]),
+            created_by=by.account_id,
+            expires_at=now + (timedelta(days=ttl_days) if ttl_days else lasts),
+            admin=bool(first_admin),
             uses=previous.uses if previous else [],
         )
         await setup_links.save(manager, link)
@@ -1401,6 +1407,28 @@ class AuthenticationService:
             f"Created a {kind} link for account {account.id} by {by.account_id}"
         )
         return link, kind, token
+
+    async def _first_admin_account(self) -> Account:
+        """The account for the first admin: one still waiting for them, or a new one.
+
+        Asking again must not leave an account behind each time.
+        """
+        for admin in await self._role_holders():
+            if not await self._is_disabled(admin):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "This node already has an admin. An admin makes someone else "
+                        "one under People → Members. If the only one is locked out, "
+                        "create a reset link for their account."
+                    ),
+                )
+        for link, _name in await self.list_setup_links():
+            if link.admin and not link.used:
+                account = await self._managed_account(link.account_id)
+                if self._link_kind(account) == "setup":
+                    return account
+        return await self.create_account(AccountCreate(display_name="Admin"))
 
     async def list_setup_links(self) -> List[Tuple[setup_links.SetupLink, str]]:
         """Each account's latest link, newest first, with the account's name."""
@@ -1424,10 +1452,16 @@ class AuthenticationService:
         logger.info(f"Cancelled the link for account {account_id} by {by.account_id}")
         return link
 
-    async def link_uses(self, account_id: UUID) -> List[datetime]:
-        """When a link was used to set this account's password."""
+    async def link_uses(self, account_id: UUID) -> List[LinkUse]:
+        """When links set this account's password, and which admin made them."""
         link = await setup_links.load(self._settings_manager(), account_id)
-        return link.uses if link else []
+        uses = []
+        for use in link.uses if link else []:
+            # The root account is not stored. It is the key the node was set up with.
+            maker = await self._account_storage.load_account(use.by)
+            name = maker.display_name if maker else "the node's admin key"
+            uses.append(LinkUse(at=use.at, by=name))
+        return uses
 
     async def open_setup_link(
         self, token: str
@@ -1485,7 +1519,7 @@ class AuthenticationService:
             password,
             username or account.username or "",
             account.display_name,
-            admin=await self.has_admin_role(account.id),
+            admin=link.admin or await self.has_admin_role(account.id),
         )
         if problem:
             raise Refusal(status.HTTP_422_UNPROCESSABLE_ENTITY, *problem)
@@ -1498,8 +1532,12 @@ class AuthenticationService:
         else:
             await self._ensure_identity(account)
             signed_in = await self._sign_in_anew(account, password)
+        if link.admin:
+            manager = self._settings_manager()
+            await admin_role.grant(manager, account.id, link.created_by)
+            logger.info(f"Account {account.id} made an admin by {link.created_by}")
         link.used = True
-        link.uses.append(datetime.utcnow())
+        link.uses.append(setup_links.LinkUse(datetime.utcnow(), link.created_by))
         await setup_links.save(self._settings_manager(), link)
         logger.info(f"Account {account.id} was opened with a {kind} link")
         return signed_in

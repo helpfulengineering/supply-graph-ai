@@ -269,6 +269,11 @@ account with no username is set up, one with a username is reset.
   revoked. It is marked used last, so a refused or broken attempt can be repeated.
 - **Creating one changes nothing on the account.** It needs an admin password entered in
   the last 5 minutes (`require_recent_admin`), or an admin key. Coordinators cannot.
+- **The first admin** gets a link too (`first_admin`, or `--admin` on the command line).
+  The account gets the role when the link is **used**, never before. The node refuses to make
+  one once anybody holds the role, so a reinstall gives nobody a new way in, and asking again
+  replaces the link rather than adding an account. It lasts 1 day. The installer prints it in
+  place of the admin key, which stays in the secrets file.
 - **A setup link** keeps the keys and records the account has. **A reset link** revokes
   every session and key and issues a new recovery code, as recovery does.
 - The person's identity is made when they use the link, not before.
@@ -279,8 +284,8 @@ account with no username is set up, one with a username is reset.
 **What an admin gains.** With a reset link an admin can take over a member's account and
 read its private records, which the role alone does not allow. Anyone who can write to the
 node's storage could already do this. The defence is that it shows: the member's password
-stops working, the account page lists when links were used (a later link does not clear the
-list), and the log names the admin who created it.
+stops working, the account page lists when links were used and which admin made each (a later
+link does not clear the list), and the log records it.
 
 ### 8. Registration and the API
 

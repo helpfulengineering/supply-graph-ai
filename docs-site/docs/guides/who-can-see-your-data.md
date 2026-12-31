@@ -196,7 +196,7 @@ An admin can let you back in with a
 [reset link](join-a-node.md#lost-your-recovery-code). Whoever uses that link gets into
 your account, so an admin could use one to act as you and see your private records. It
 cannot happen without a trace: your password stops working, and **Account** shows when a
-link was used.
+link was used and which admin made it.
 
 ## What this doesn't cover
 

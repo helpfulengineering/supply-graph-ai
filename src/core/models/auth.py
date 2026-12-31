@@ -77,6 +77,13 @@ class APIKeyResponse(BaseModel):
     token: Optional[str] = None  # Only returned on creation
 
 
+class LinkUse(BaseModel):
+    """A link from an admin set this account's password."""
+
+    at: datetime
+    by: str = Field(description="The admin who made the link")
+
+
 class AuthenticatedUser(BaseModel):
     """Model representing the identity behind an authenticated request.
 
@@ -95,9 +102,9 @@ class AuthenticatedUser(BaseModel):
     # The account holds the admin role. ``permissions`` has ``admin`` only while
     # it is unlocked. Filled by whoami and sign-in; False anywhere else.
     admin_role: bool = False
-    # When a link from an admin was used to set this account's password. Filled by
-    # whoami, so that its owner can spot one that was not theirs.
-    link_uses: List[datetime] = Field(default_factory=list)
+    # Links from admins that set this account's password. Filled by whoami, so that
+    # its owner can spot one that was not theirs.
+    link_uses: List[LinkUse] = Field(default_factory=list)
     # A browser session, and when its password was last entered for admin work
     # (None while locked). For the node's own checks, never sent.
     is_session: bool = Field(default=False, exclude=True)

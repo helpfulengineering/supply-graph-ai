@@ -376,7 +376,10 @@ export function SetupForm({
   const isNew = link.kind === "setup";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [displayName, setDisplayName] = useState(link.display_name);
+  const [displayName, setDisplayName] = useState(
+    // The first admin was not named by anyone. The node calls them "Admin".
+    isNew && link.admin ? "" : link.display_name,
+  );
   const { form, problems, submitting } = useAccountForm(
     isNew ? "sign_up" : "recovery",
     () => ({

@@ -138,8 +138,17 @@ missing, it logs `… member(s) have no identity on this node`.
 ## After the first apply
 
 1. Open `https://<fqdn>/health` and confirm the instance reports healthy storage.
-2. Authenticate with the outputted `API_KEYS` value
-   (`Authorization: Bearer …`).
+2. Make yourself the first admin. On your own computer, with the
+   [`ohm` command](use-the-cli.md) and the `API_KEYS` value from the output:
+
+    ```bash
+    OHM_API_KEY=<the API_KEYS value> \
+      ohm --server-url https://<fqdn> identity setup-link create --admin
+    ```
+
+    It prints `/setup#...`. Put the address of the node's **web interface** in front,
+    open it, and choose a username and password. This stack deploys only the API, so
+    without a web interface, keep using the key (`Authorization: Bearer …`).
 3. If you set `environment = "production"`, add an LLM provider under
    **Settings → LLM providers** (or keep using process env keys).
 4. Choose who may use it, under **Who can use the language model** on the same

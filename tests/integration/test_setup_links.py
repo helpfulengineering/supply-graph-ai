@@ -117,8 +117,10 @@ def test_a_locked_out_member_gets_back_in_and_keeps_their_records(node):
     assert "Ada's shop" in json.dumps(mine)
 
     # And they can see that a link was used, and when.
-    (used_at,) = member.me()["link_uses"]
-    assert datetime.utcnow() - datetime.fromisoformat(used_at) < timedelta(minutes=1)
+    (link_use,) = member.me()["link_uses"]
+    age = datetime.utcnow() - datetime.fromisoformat(link_use["at"])
+    assert age < timedelta(minutes=1)
+    assert link_use["by"] == "the node's admin key"
     assert node.member().me()["link_uses"] == []
 
 
@@ -128,6 +130,14 @@ def test_every_use_stays_visible_after_another_link(node):
         assert use(node, token_for(node, account_id=member.id)).status_code == 200
     member.sign_in(NEW)
     assert len(member.me()["link_uses"]) == 2
+
+
+def test_the_member_sees_which_admin_made_the_link(node):
+    member, admin = node.member(), node.admin(unlock=True)
+    made = admin.send("POST", LINKS, json={"account_id": member.id})
+    assert use(node, made.json()["token"]).status_code == 200
+    member.sign_in(NEW)
+    assert [use["by"] for use in member.me()["link_uses"]] == [admin.me()["name"]]
 
 
 # --- Adding a person ---------------------------------------------------------
@@ -182,6 +192,68 @@ def test_a_shielded_node_lets_an_added_person_in(node, monkeypatch):
     assert node.client.post(f"{LINKS}/use", json=body).status_code == 403
     answer = node.client.post(f"https://testserver/v1{LINKS}/use", json=body)
     assert answer.status_code == 200, answer.text
+
+
+# --- The first admin ---------------------------------------------------------
+
+
+def test_the_first_admin_gets_the_role_by_using_the_link(node):
+    made = create(node, first_admin=True)
+    assert made.status_code == 201, made.text
+    account_id, token = made.json()["account_id"], made.json()["token"]
+    left = datetime.fromisoformat(made.json()["expires_at"]) - datetime.utcnow()
+    assert timedelta(hours=23) < left <= timedelta(days=1)
+    assert account(node, account_id)["admin"] is False  # not before it is used
+    listed = node.client.get(LINKS, headers=node.key).json()
+    assert [r["account_id"] for r in listed if r["admin"]] == [account_id]
+    assert check(node, token).json()["admin"] is True
+
+    username = name()
+    weak = use(node, token, username=username, password="correct horse")
+    assert weak.json()["reason"] == "password_too_short"
+    assert account(node, account_id)["admin"] is False
+    assert use(node, token, username=username, display_name="Ada").status_code == 200
+
+    ada = Browser(node.client, account_id, username, NEW)
+    assert (ada.me()["admin_role"], ada.unlocked) == (True, False)
+    assert ada.unlock(NEW).status_code == 204
+    assert ada.send("GET", "/api/storage/config").status_code == 200
+
+
+def test_there_is_no_first_admin_link_once_the_node_has_an_admin(node):
+    admin = node.admin()
+    before = len(node.client.get("/api/identity/accounts", headers=node.key).json())
+    answer = create(node, first_admin=True)
+    assert answer.status_code == 409
+    assert "already has an admin" in answer.json()["detail"]
+    after = len(node.client.get("/api/identity/accounts", headers=node.key).json())
+    assert after == before
+
+    # One who cannot sign in does not count.
+    disabled = node.client.post(
+        f"/api/identity/accounts/{admin.id}/disable", headers=node.key
+    )
+    assert disabled.status_code == 200, disabled.text
+    assert create(node, first_admin=True).status_code == 201
+
+
+def test_asking_again_replaces_the_link_and_not_the_account(node):
+    first = create(node, first_admin=True).json()
+    second = create(node, first_admin=True).json()
+    assert second["account_id"] == first["account_id"]
+    assert check(node, first["token"]).json()["reason"] == "setup_link_unknown"
+    change_link(node, first["account_id"], expires_at=datetime.utcnow())
+    third = create(node, first_admin=True).json()
+    assert third["account_id"] == first["account_id"]
+    assert use(node, third["token"], username=name()).status_code == 200
+
+
+def test_an_ordinary_link_for_that_account_does_not_make_an_admin(node):
+    account_id = create(node, first_admin=True).json()["account_id"]
+    token = token_for(node, account_id=account_id)
+    assert check(node, token).json()["admin"] is False
+    assert use(node, token, username=name()).status_code == 200
+    assert account(node, account_id)["admin"] is False
 
 
 # --- A link that does not work -----------------------------------------------
@@ -339,7 +411,11 @@ def test_who_a_link_cannot_be_made_for(node):
         assert answer.status_code == status, answer.text
     assert account(node, disabled.id)["link_kind"] is None
     assert account(node, space_id)["link_kind"] is None
-    for body in ({}, {"account_id": disabled.id, "display_name": "Both"}):
+    for body in (
+        {},
+        {"account_id": disabled.id, "display_name": "Both"},
+        {"account_id": disabled.id, "first_admin": True},
+    ):
         assert create(node, **body).status_code == 422
 
 

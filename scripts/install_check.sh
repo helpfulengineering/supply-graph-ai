@@ -133,15 +133,17 @@ OHM_PORT="$PORT" \
 OHM_API_PORT="$API_PORT" \
     sh "$INSTALLER" >"$INSTALL_LOG" 2>&1
 install_status=$?
-KEY=$(sed -n 's/^ *Admin key *\(ohm_[a-f0-9]*\).*/\1/p' "$INSTALL_LOG" | head -n 1)
+saved_key() { sed -n 's/^API_KEYS=//p' "$OHM_SECRETS_FILE" 2>/dev/null; }
+setup_token() { sed -n 's/^ *http[^ ]*\/setup#\([^ ]*\).*/\1/p' "$1" | head -n 1; }
+KEY=$(saved_key)
 
 printf '\nChecks\n'
 
-# 1. It ran, and told the operator the one thing they need.
+# 1. It ran, and kept the key that everything below uses.
 if [ "$install_status" -eq 0 ] && [ -n "$KEY" ]; then
-    pass "the installer exits 0 and prints an admin key"
+    pass "the installer exits 0 and saves an admin key"
 else
-    fail "the installer exits 0 and prints an admin key" \
+    fail "the installer exits 0 and saves an admin key" \
         "exit status ${install_status}; key found: $([ -n "$KEY" ] && echo yes || echo no)"
     diagnostics
     exit 1   # nothing below means anything without a node
@@ -166,6 +168,35 @@ code=$(http_code -H "Authorization: Bearer ${KEY}" "http://localhost:${PORT}/v1/
 [ "$code" = "200" ] \
     && pass "the admin key authenticates through the web proxy" \
     || fail "the admin key authenticates through the web proxy" "GET /v1/api/identity/whoami -> HTTP ${code}"
+
+# 3b. The first admin: follow the printed link as a browser does, unlock admin access
+#     with the password just chosen, and save the storage settings. No key.
+ID_URL="http://localhost:${PORT}/v1/api/identity"
+JAR="${WORK}/cookies"
+ADMIN_PASSWORD="install check long phrase"
+csrf() { awk '$6 == "ohm_csrf" { print $7 }' "$JAR"; }
+as_admin() { http_code -b "$JAR" -c "$JAR" -H "X-OHM-CSRF: $(csrf)" "$@"; }
+unlock() {
+    as_admin -H 'Content-Type: application/json' \
+        -d "{\"password\":\"${ADMIN_PASSWORD}\"}" "${ID_URL}/admin/unlock"
+}
+TOKEN=$(setup_token "$INSTALL_LOG")
+page=$(http_code "http://localhost:${PORT}/setup")
+used=$(http_code -c "$JAR" -H 'Content-Type: application/json' "${ID_URL}/setup-links/use" \
+    -d "{\"token\":\"${TOKEN}\",\"username\":\"operator\",\"password\":\"${ADMIN_PASSWORD}\"}")
+locked=$(as_admin "http://localhost:${PORT}/v1/api/storage/config")
+unlocked=$(unlock)
+opened=$(as_admin -H 'Content-Type: application/json' "http://localhost:${PORT}/v1/api/storage/config" \
+    -d '{"provider":"local","bucket":"/app/storage/objects"}')
+[ "$page $used $locked $unlocked $opened" = "200 200 403 204 200" ] \
+    && pass "the printed link makes an admin, who configures storage with a password" \
+    || fail "the printed link makes an admin, who configures storage with a password" \
+        "link found: $([ -n "$TOKEN" ] && echo yes || echo no)" \
+        "page ${page}, use ${used}, locked ${locked}, unlock ${unlocked}, save storage ${opened}" \
+        "(expected 200, 200, 403, 204, 200)"
+grep -q "$KEY" "$INSTALL_LOG" \
+    && fail "the installer does not print the admin key" \
+    || pass "the installer does not print the admin key"
 
 # 4. The raw API is published on loopback only. A bare `-p 8001:8001` binds every
 #    interface, which is how the API used to be exposed to a cafe network.
@@ -318,13 +349,13 @@ OHM_PORT="$PORT" \
 OHM_API_PORT="$API_PORT" \
     sh "$INSTALLER" >"$REINSTALL_LOG" 2>&1
 reinstall_status=$?
-KEY2=$(sed -n 's/^ *Admin key *\(ohm_[a-f0-9]*\).*/\1/p' "$REINSTALL_LOG" | head -n 1)
+KEY2=$(saved_key)
 if [ "$reinstall_status" -ne 0 ]; then
     fail "a reinstall over the same data succeeds" "exit status ${reinstall_status}"
     cat "$REINSTALL_LOG"
 elif [ "$KEY2" != "$KEY" ]; then
     fail "a reinstall keeps the node's admin key" \
-        "the first install printed ${KEY}; the second printed ${KEY2:-nothing}"
+        "the key in ${OHM_SECRETS_FILE} changed"
 else
     pass "a reinstall keeps the node's admin key"
     code=$(http_code -H "Authorization: Bearer ${KEY}" "http://localhost:${PORT}/v1/api/identity/identities/${DID}")
@@ -332,6 +363,11 @@ else
         && pass "the old key still reads the identity minted before the reinstall" \
         || fail "the old key still reads the identity minted before the reinstall" \
             "GET /v1/api/identity/identities/${DID} -> HTTP ${code} after reinstall"
+    code=$(unlock)
+    [ -z "$(setup_token "$REINSTALL_LOG")" ] && grep -q "sign in as usual" "$REINSTALL_LOG" && [ "$code" = "204" ] \
+        && pass "a node that has an admin gets no new link, and its admin is still one" \
+        || fail "a node that has an admin gets no new link, and its admin is still one" \
+            "link printed: $([ -n "$(setup_token "$REINSTALL_LOG")" ] && echo yes || echo no); unlock -> HTTP ${code}"
 fi
 
 # --- Verdict -------------------------------------------------------------------

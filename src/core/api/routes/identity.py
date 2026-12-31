@@ -767,6 +767,8 @@ async def create_setup_link(
     to yet, or lets a member who can no longer sign in choose a new password. The
     account does not change until the link is used, and its last link stops working.
 
+    With `first_admin`, the person who uses it becomes the node's first admin.
+
     From a browser, needs your own password entered in the last five minutes.
     """
     link, kind, token = await svc.create_setup_link(admin, **payload.model_dump())
@@ -790,6 +792,7 @@ async def list_setup_links(
             account_id=link.account_id,
             display_name=display_name,
             status=link.status,
+            admin=link.admin,
             created_at=link.created_at,
             expires_at=link.expires_at,
         )
@@ -829,12 +832,12 @@ async def check_setup_link(
     Deliberately unauthenticated: the link is the credential. Does not spend it.
     """
     assert_allowed_origin(request)
-    _link, account, kind = await svc.open_setup_link(payload.token)
+    link, account, kind = await svc.open_setup_link(payload.token)
     return OpenedSetupLink(
         kind=kind,
         display_name=account.display_name,
         username=account.username,
-        admin=await svc.has_admin_role(account.id),
+        admin=link.admin or await svc.has_admin_role(account.id),
     )
 
 

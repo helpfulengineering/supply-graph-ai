@@ -27,15 +27,24 @@ LASTS = {"setup": timedelta(days=7), "reset": timedelta(days=1)}
 
 
 @dataclass
+class LinkUse:
+    at: datetime
+    by: UUID  # Who made the link, not who used it
+
+
+@dataclass
 class SetupLink:
     account_id: UUID
     digest: str
     created_at: datetime
+    created_by: UUID
     expires_at: datetime
+    # Using it also makes the account an admin
+    admin: bool = False
     used: bool = False
     revoked: bool = False
-    # When this account's links were used, this one and those before it
-    uses: List[datetime] = field(default_factory=list)
+    # The uses of this account's links, this one and those before it
+    uses: List[LinkUse] = field(default_factory=list)
 
     @property
     def status(self) -> LinkStatus:
@@ -85,8 +94,12 @@ def _load(data: bytes) -> SetupLink:
             **body,
             "account_id": UUID(body["account_id"]),
             "created_at": datetime.fromisoformat(body["created_at"]),
+            "created_by": UUID(body["created_by"]),
             "expires_at": datetime.fromisoformat(body["expires_at"]),
-            "uses": [datetime.fromisoformat(at) for at in body["uses"]],
+            "uses": [
+                LinkUse(datetime.fromisoformat(use["at"]), UUID(use["by"]))
+                for use in body["uses"]
+            ],
         }
     )
 

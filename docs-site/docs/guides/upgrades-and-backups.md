@@ -57,7 +57,8 @@ Three things follow from that table.
 
 The node needs two secrets that are not in the data directory:
 
-- **The admin key.** It is how you sign in as the node's administrator.
+- **The admin key.** It can change everything on the node. It is your way back in if no
+  admin can sign in.
 - **The encryption pair**, `OHM_ENCRYPTION_SALT` and `OHM_ENCRYPTION_PASSWORD`. They
   protect **members' signing keys**, the **LLM provider keys** you add in Settings,
   and the **credentials for cloud storage**. Change either value and the node can no
@@ -219,7 +220,9 @@ docker rm -f ohm-api ohm-web
 OHM_DATA_DIR=<your data dir> sh install.sh
 ```
 
-The second run prints `Credentials: reused from …` and the same admin key.
+The second run prints `Credentials: reused from …`, and the admin key stays the same.
+Everybody signs in as before. If the node has no admin yet, the installer prints a
+[setup link](run-your-own-node.md#the-first-admin).
 
 !!! warning "A node installed by an older installer"
 

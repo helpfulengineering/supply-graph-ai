@@ -62,7 +62,7 @@ describe("PasswordPanel", () => {
       http.get("*/v1/api/identity/whoami", () =>
         HttpResponse.json({
           ...whoamiAdminFixture,
-          link_uses: ["2026-01-02T12:00:00"],
+          link_uses: [{ at: "2026-01-02T12:00:00", by: "Grace" }],
         }),
       ),
     );
@@ -75,7 +75,9 @@ describe("PasswordPanel", () => {
     );
 
     expect(
-      await screen.findByText(/link from an admin was used.*2026/),
+      await screen.findByText(
+        /link from an admin was used.*2026.*made by Grace/,
+      ),
     ).toBeInTheDocument();
   });
 

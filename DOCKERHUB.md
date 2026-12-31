@@ -37,10 +37,11 @@ They are two steps, deliberately. The installer finishes at a healthy node on
 local storage, and everything needing a decision happens afterwards in the
 running node — which is what lets the install itself ask nothing.
 
-It prints a URL and an admin key. **Save the key: it is shown once.**
+It prints a setup link that works once, for 24 hours. The node's admin key and
+encryption secrets are saved in `~/.ohm/<name>-secrets.env`: **keep that file.**
 
-1. Open the URL, go to `/settings/session`, paste the key.
-2. Point the node at real storage at `/settings/storage`, if you want to. Local
+1. Open the link and choose a username and password. You are now the node's admin.
+2. Point the node at real storage under **Settings → Storage**, if you want to. Local
    storage works meanwhile, and switching later can bring existing data with it.
 
 ## Running the container by hand

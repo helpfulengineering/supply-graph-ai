@@ -78,6 +78,23 @@ browser and looks for those three forms. It creates no account. If it fails, new
 people may not be able to join: look at the site before anything else. To run the
 same check by hand: `cd frontend && npm run check:live`.
 
+### Admins on our own node
+
+Admins sign in as themselves. Nobody needs the production `API_KEYS` value day to day.
+0.20.0 is the first release with the admin role, so do this once after deploying it:
+
+1. Sign in on the public site with your ordinary account.
+2. From your own computer, with the `API_KEYS` value in `OHM_API_KEY`:
+
+    ```bash
+    ohm --server-url <API address> identity accounts list
+    ohm --server-url <API address> identity accounts make-admin <your account ID>
+    ```
+
+3. Open **Settings**, enter your password, and check that it unlocks.
+4. Make a second admin under **People → Members**, so that one lost password does not
+   send you back to the key.
+
 ### Why it is not automatic
 
 It used to be. `deploy-worker`, `deploy-azure` and `deploy-frontend-azure` all

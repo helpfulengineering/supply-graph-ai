@@ -50,10 +50,14 @@ export function SetupView() {
     gcTime: 0,
     retry: false,
   });
-  const [done, setDone] = useState<{ code: string; isNew: boolean }>();
+  const [done, setDone] = useState<{
+    code: string;
+    isNew: boolean;
+    admin: boolean;
+  }>();
   const [finished, setFinished] = useState(false);
 
-  if (finished) return <FirstSteps />;
+  if (finished) return <FirstSteps admin={done?.admin} />;
 
   if (done) {
     return (
@@ -133,9 +137,11 @@ export function SetupView() {
             : `Your username is ${link.data.username}`}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          {isNew
-            ? `This account works only on ${policy?.node_name || "this node"}, run by ${operatorName(policy)}. You are not asked for an email address.`
-            : "You keep the same account and everything in it. This signs you in here, signs you out everywhere else, and turns off any keys you made for scripts."}
+          {isNew && link.data.admin
+            ? "This makes you the admin of this node. You use the same account every day, and enter your password again to change the node. You are not asked for an email address."
+            : isNew
+              ? `This account works only on ${policy?.node_name || "this node"}, run by ${operatorName(policy)}. You are not asked for an email address.`
+              : "You keep the same account and everything in it. This signs you in here, signs you out everywhere else, and turns off any keys you made for scripts."}
         </p>
         {user && (
           <p className="mt-2 text-sm text-muted-foreground">
@@ -150,7 +156,11 @@ export function SetupView() {
           onDone={({ recovery_code }) => {
             // Spent, and not something to leave in the address bar.
             window.history.replaceState(null, "", "/setup");
-            setDone({ code: recovery_code ?? "", isNew });
+            setDone({
+              code: recovery_code ?? "",
+              isNew,
+              admin: link.data.admin,
+            });
           }}
         />
       </section>

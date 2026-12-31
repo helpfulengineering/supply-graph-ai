@@ -121,7 +121,8 @@ the designs and facilities of the old one. Ask whoever runs the node for a
 You keep the same account and everything in it. As with a recovery code, you are
 signed out everywhere else and every key the account had stops working.
 
-Your account page then says when a link was used. If you see one you did not use,
+Your account page then says when a link was used and which admin made it. If you see one
+you did not use,
 tell the person who runs the node.
 
 ## What an account does not do

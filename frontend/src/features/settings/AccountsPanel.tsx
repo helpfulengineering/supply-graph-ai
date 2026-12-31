@@ -76,11 +76,11 @@ export function AccountsPanel() {
   const waiting = new Map(
     (links.data ?? [])
       .filter((l) => l.status === "waiting")
-      .map((l) => [l.account_id, l.expires_at]),
+      .map((l) => [l.account_id, l]),
   );
 
   function row(account: AccountSummary) {
-    const until = waiting.get(account.id!);
+    const sent = waiting.get(account.id!);
     const called = account.display_name;
     return (
       <li
@@ -101,9 +101,10 @@ export function AccountsPanel() {
               <Badge variant="yellow">Cannot sign in yet</Badge>
             )}
           </div>
-          {until && (
+          {sent && (
             <p className="mt-1 text-xs text-muted-foreground">
-              Has a link that works until {utcTime(until)}
+              Has a link that works until {utcTime(sent.expires_at)}
+              {sent.admin && " and makes them an admin"}
             </p>
           )}
         </div>
@@ -120,7 +121,7 @@ export function AccountsPanel() {
                 Create {account.link_kind} link
               </button>
             )}
-            {until && (
+            {sent && (
               <button
                 type="button"
                 className={BUTTON}

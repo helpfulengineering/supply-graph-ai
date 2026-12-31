@@ -26,9 +26,11 @@ export function PasswordPanel() {
       </p>
       {linkUses.length > 0 && (
         <p className="mt-2 text-sm text-muted-foreground">
-          A link from an admin was used to set it on{" "}
-          {linkUses.map(utcTime).join("; ")}. If one of these was not you, tell
-          the person who runs this node.
+          A link from an admin was used to set it:{" "}
+          {linkUses
+            .map(({ at, by }) => `${utcTime(at)}, made by ${by}`)
+            .join("; ")}
+          . If one of these was not you, tell the person who runs this node.
         </p>
       )}
       <p role="status" className="mt-2 text-sm text-foreground empty:hidden">
